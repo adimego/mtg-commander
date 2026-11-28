@@ -13,6 +13,7 @@ import { DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, Te
 import type { TSlot, Modes } from './engine/types';
 import { tick, waitingForHuman, shouldAutoPass, PassOpts } from './engine/controller';
 import { groupTiles, stackCaption, crowdedCardWidth, pickFromStack, type Tile } from './stacks';
+import { landChipActor, landChipClickAction, landHasNonManaAbility } from './ui/landRow';
 
 const HUMAN = 0;
 const PCOLORS = ['#4fc3f7', '#ef5350', '#ffb300', '#66bb6a'];
@@ -95,7 +96,7 @@ interface UI {
   isTarget: (t: Target) => boolean; cardDown: (c: Card, e: React.PointerEvent) => void; blockCtx: (c: Card, e: React.MouseEvent) => void; why: (c: Card) => string | null; dropOn: (t: Target, e: DragEvent) => void; dragStart: (c: Card, e: DragEvent) => void;
   clickPlayer: (pid: number) => void; atkPlan: Record<number, number>; atkPw: Record<number, number>; atkWalker: number | null; atkTarget?: number; declaring: boolean; openZone: (pid: number, zone: 'graveyard' | 'exile') => void; clickCommand: (c: Card) => void; canTapMana: (cs: Card[]) => boolean; tapMana: (cs: Card[]) => void;
   compact: boolean; wide: boolean; targeting: boolean; viewOpp: number | null; toggleBoard: (pid: number) => void; focusOpp: (pid: number) => void;
-  pressStart: (h: Hover, e: React.PointerEvent) => void; eat: () => boolean; peek: (h: Hover) => void; previewCard: (h: { id: string; uid?: number }) => void; castCommander: (c: Card) => void; unlockDoor?: (c: Card, i: number) => void;
+  pressStart: (h: Hover, e: React.PointerEvent) => void; eat: () => boolean; peek: (h: Hover, o?: { zoom?: boolean }) => void; previewCard: (h: { id: string; uid?: number }) => void; castCommander: (c: Card) => void; unlockDoor?: (c: Card, i: number) => void;
   stackOpen: boolean; toggleStack: () => void;
 }
 
@@ -146,9 +147,20 @@ function Permanent({ ui, c, stack }: { ui: UI; c: Card; stack?: Card[] }) {
 }
 function LandRow({ ui, cards }: { ui: UI; cards: Card[] }) {
   const groups = Object.values(cards.reduce((m, c) => ((m[c.id] ??= []).push(c), m), {} as Record<string, Card[]>));
-  return <div className="lands">{groups.map(gr => { const d = def(gr[0]); const un = gr.filter(c => !c.tapped).length; return (
-    <div key={d.id} className={`landchip ${un ? '' : 'alltapped'} ${ui.canTapMana(gr) ? 'tappable' : ''}`} data-land={d.id} onPointerDown={e => ui.pressStart({ id: d.id }, e)} onClick={() => { if (ui.eat()) return; if (ui.canTapMana(gr)) ui.tapMana(gr); else ui.peek({ id: d.id }); }} onMouseEnter={() => ui.setHover({ id: d.id })} onMouseLeave={() => ui.setHover(null)} title={`${d.name}: ${un} untapped of ${gr.length}${ui.canTapMana(gr) ? ' · tap to tap one for mana (it floats in your pool)' : ''}`}>
+  return <div className="lands">{groups.map(gr => {
+    const d = def(gr[0]); const un = gr.filter(c => !c.tapped).length;
+    const actor = landChipActor(gr, HUMAN);
+    const hover: NonNullable<Hover> = { id: d.id, uid: actor.uid };
+    const hasAb = landHasNonManaAbility(ui.g, actor);
+    const canTap = ui.canTapMana(gr);
+    const click = landChipClickAction(canTap, hasAb);
+    const abs = hasAb && actor.owner === HUMAN ? abilitiesOf(ui.g, actor).map((a, i) => ({ a, i, ok: canActivate(ui.g, HUMAN, actor, i) })).filter(x => !x.a.zone) : [];
+    return (
+    <div key={d.id} className={`landchip ${un ? '' : 'alltapped'} ${canTap ? 'tappable' : ''} ${hasAb ? 'hasab' : ''}`} data-land={d.id} data-uid={actor.uid} onPointerDown={e => ui.pressStart(hover, e)} onClick={() => { if (ui.eat()) return; if (click === 'tapMana') ui.tapMana(gr); else ui.peek(hover, { zoom: click === 'openActivate' }); }} onMouseEnter={() => ui.setHover(hover)} onMouseLeave={() => ui.setHover(null)} title={`${d.name}: ${un} untapped of ${gr.length}${canTap ? ' · tap to tap one for mana (it floats in your pool)' : ''}${hasAb ? ' · activate a listed ability, or long-press / open the card to activate' : ''}`}>
       <div className="landart" style={{ backgroundImage: `url(${d.art})` }} /><span className="landname">{d.name}</span><span className="landcount"><b>{un}</b>/{gr.length}</span>
+      {abs.length > 0 && <div className="abstrip landabs" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>{abs.map(({ a, i, ok }) => (
+        <button key={i} type="button" disabled={!ok} title={`${abCost(a)}: ${a.label}`} onClick={e => { e.stopPropagation(); ui.activateAb(actor, i); }}><b>{abCost(a)}</b> {a.label}</button>
+      ))}</div>}
     </div>); })}</div>;
 }
 function tileRow(ui: UI, cards: Card[], cls: string) {
@@ -634,7 +646,7 @@ export default function App() {
   }
   function pressEnd() { const pr = pressRef.current; if (!pr) return; window.clearTimeout(pr.timer); pressRef.current = null; }
   function eat() { if (!eatenRef.current) return false; eatenRef.current = false; return true; }
-  function peek(h: Hover) { setHover(h); if (compact) setZoom(h); }
+  function peek(h: Hover, o?: { zoom?: boolean }) { setHover(h); if (compact || o?.zoom) setZoom(h); }
   function clickHand(c: Card) {
     if (eat()) return;
     if (!g) return;

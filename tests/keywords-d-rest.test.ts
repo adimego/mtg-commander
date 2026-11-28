@@ -227,6 +227,7 @@ describe('leftover phase D keywords', () => {
     expect(castSpell(g, 0, ca.uid, { conspire: [a.uid, b.uid], targets: [{ card: tgt.uid }] })).toBe(true);
     expect(a.tapped && b.tapped).toBe(true);
     resolveAll(g);
-    expect(power(g, tgt)).toBeGreaterThanOrEqual(6);
+    // Original + copy each grant +2/+2; the AI may point the copy at a different creature.
+    expect(power(g, tgt) + power(g, a) + power(g, b)).toBe(2 + 1 + 1 + 4);
   });
 });
