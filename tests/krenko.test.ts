@@ -180,11 +180,13 @@ describe('Krenko, Mob Boss', () => {
     const sp = give(g, 0, card('Shattering Spree'));
     mana(g, 0, 3, 'R');
     expect(castSpell(g, 0, sp.uid, { targets: [{ card: a1.uid }], replicate: 1 })).toBe(true);
-    expect(g.stack.filter(s => s.kind === 'spell').length).toBe(2);
-    // retarget the copy at a2 if it still points at a1
-    const copy = g.stack.find(s => s.label.startsWith('copy of'));
-    if (copy) { copy.targets = [{ card: a2.uid }]; copy.target = { card: a2.uid }; }
-    run(g);
+    // Copies are an on-cast trigger (like Storm), not immediate stack clones.
+    expect(g.stack.filter(s => s.kind === 'spell').length).toBe(1);
+    expect(g.pending.some(p => /replicate/i.test(p.trig.label)) || g.stack.some(s => /replicate/i.test(s.label))).toBe(true);
+    run(g, { may: t => /choose new targets/i.test(t), pick: (cards, text) => {
+      if (/copy/i.test(text)) { const hit = cards.find(c => c.uid === a2.uid); return [hit ? hit.uid : cards[0]!.uid]; }
+      return cards.slice(0, 1).map(c => c.uid);
+    } });
     expect(findCard(g, a1.uid)).toBeUndefined();
     expect(findCard(g, a2.uid)).toBeUndefined();
   });

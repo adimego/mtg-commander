@@ -376,7 +376,7 @@ describe('precon scripts: batch 6 (clones)', () => {
 describe('precon scripts: batch 7 (spell copies)', () => {
   it('Ancestral Communion: copy with a new target while you control your commander', () => {
     const g = setup(); const cm = put(g, 0, BEAR()); g.players[0].commanderIds = [cm.id]; const a = mk(g, 0, ROCK()); const b = mk(g, 0, ROCK()); g.players[0].graveyard.push(a, b);
-    cast(g, 0, pc('Ancestral Communion'), { targets: [{ card: a.uid }] }, { pick: u => u.slice(0, 1) }); expect(g.players[0].hand.map(c => c.uid).sort()).toEqual([a.uid, b.uid].sort());
+    cast(g, 0, pc('Ancestral Communion'), { targets: [{ card: a.uid }] }, { may: true, pick: u => u.slice(0, 1) }); expect(g.players[0].hand.map(c => c.uid).sort()).toEqual([a.uid, b.uid].sort());
   });
   it('Hatut Zeraze: one token copy per commander cast from the command zone', () => {
     const g = setup(); const cm = put(g, 0, BEAR()); g.players[0].commanderIds = [cm.id]; g.players[0].casts[cm.id] = 2;

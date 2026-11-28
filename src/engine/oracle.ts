@@ -983,6 +983,7 @@ export function effects(text: string, cx: Cx): Effect[] | null {
     out.push(...e);
     const st = e.find(x => x.op === 'steal' && typeof x.who === 'object'); if (st) { cx.it = st.who as never; cx.that = st.who as never; }
     const firstT = e.find(x => typeof x.who === 'string' && /^t\d+$/.test(x.who as string)); if (firstT) { cx.it = firstT.who as string; cx.that = firstT.who as string; }
+    if (e.some(x => x.op === 'search')) { cx.it = 'chosen'; cx.that = 'chosen'; }
   }
   return out;
 }

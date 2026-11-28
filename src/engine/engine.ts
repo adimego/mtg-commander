@@ -1711,31 +1711,13 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
   emit(g, 'cast', { player: pid, mv: cmc(pub), spent, nth: { ...p.spells } }, c);
   if (!o.morph) for (const t of d.triggers ?? []) if (t.on === 'x' && t.ev === 'castSelf') g.pending.push({ controller: pid, sourceId: c.id, sourceUid: c.uid, trig: t, event: { player: pid }, evCard: c });
   if ((o.squad ?? 0) > 0) c.squadN = o.squad;
-  if ((o.replicate ?? 0) > 0) {
-    const slots0 = item.tslots ?? (item.targetSpec ? [slotOf(item.targetSpec)] : []);
-    const ts0 = item.targets ?? (item.target ? [item.target] : []);
-    for (let i = 0; i < o.replicate!; i++) {
-      const nts = ts0.map((tg, j) => {
-        if (!tg || !slots0[j]) return tg;
-        const legal = legalTargets(g, pid, slots0[j]);
-        if (legal.length <= 1) return tg;
-        if (!p.human) return legal.find(x => JSON.stringify(x) !== JSON.stringify(tg)) ?? tg;
-        // human retargets later via stack copies using original targets by default
-        return tg;
-      });
-      const card: Card = { ...c, uid: g.nextUid++, isCopy: true, token: isPermanentCard(d) ? true : c.token };
-      g.stack.push({ ...item, id: g.nextUid++, card, targets: nts, target: nts.find(Boolean), label: `copy of ${item.label}` });
-      log(g, `${p.name} copies ${d.name} (replicate).`);
-    }
-  }
-  const copyN = (o.casualty !== undefined && d.casualty ? 1 : 0) + (o.conspire && o.conspire.length >= 2 ? 1 : 0);
-  if (copyN > 0) {
-    for (let i = 0; i < copyN; i++) {
-      const card: Card = { ...c, uid: g.nextUid++, isCopy: true, token: isPermanentCard(d) ? true : c.token };
-      g.stack.push({ ...item, id: g.nextUid++, card, label: `copy of ${item.label}` });
-      log(g, `${p.name} copies ${d.name} (${o.casualty !== undefined && i === 0 && d.casualty ? 'casualty' : 'conspire'}).`);
-    }
-  }
+  const paidCopy = (n: number, why: string, label: string) => {
+    if (n <= 0) return;
+    g.pending.push({ controller: pid, sourceId: c.id, sourceUid: c.uid, trig: { on: 'x', ev: 'castSelf', label, effects: [{ op: 'script', kind: 'paidCopies', n, text: why }] }, event: { player: pid }, evCard: c });
+  };
+  paidCopy(o.replicate ?? 0, 'replicate', `Replicate — copy ${d.name}${(o.replicate ?? 0) > 1 ? ` ${o.replicate} times` : ''}`);
+  if (o.casualty !== undefined && d.casualty) paidCopy(1, 'casualty', `Casualty — copy ${d.name}`);
+  if (o.conspire && o.conspire.length >= 2) paidCopy(1, 'conspire', `Conspire — copy ${d.name}`);
   if (now) { delete g.castNow; delete c.mayFree; if (g.decision?.kind === 'cast') answerDecision(g, true); return true; }
   acted(g); return true;
 }
@@ -2799,6 +2781,67 @@ function ask<T>(g: Game, ctx: ResCtx, key: string, d: DOmit<Decision, 'key'>): T
   const dd = { ...d, key, src: ctx.item.sourceId } as Decision;
   if (!g.players[d.pid].human) { const a = AI.decide(g, dd); ctx.ans[key] = a; return a as T; }
   g.decision = dd; throw WAIT;
+}
+const sameTarget = (a?: Target, b?: Target) => !!a && !!b && a.card === b.card && a.player === b.player && a.stack === b.stack;
+/** Pick among legal targets for one slot, covering card, player, and any-target (card or player). */
+function pickTargetAmong(g: Game, ctx: ResCtx, key: string, pid: number, legal: Target[], cur: Target, text: string): Target {
+  const cards = legal.filter(x => x.card !== undefined);
+  const players = legal.filter(x => x.player !== undefined);
+  const stacks = legal.filter(x => x.stack !== undefined);
+  const kinds: string[] = [];
+  if (cards.length) kinds.push('A permanent or card');
+  if (players.length) kinds.push('A player');
+  if (stacks.length) kinds.push('A spell or ability');
+  const kind = kinds.length <= 1 ? kinds[0] : ask<string>(g, ctx, `${key}:kind`, { pid, kind: 'color', options: kinds, text: `${text} Choose a kind of target.` });
+  if (kind === 'A player') {
+    const ids = [...new Set(players.map(x => x.player!))];
+    const p = ids.length === 1 ? ids[0] : ask<number>(g, ctx, `${key}:p`, { pid, kind: 'player', players: ids, text });
+    return { player: p };
+  }
+  if (kind === 'A spell or ability') {
+    if (stacks.length <= 1) return stacks[0] ?? cur;
+    const labels = stacks.map(s => { const it = g.stack.find(x => x.id === s.stack); const base = it ? it.label : `spell #${s.stack}`; return `${base} (#${s.stack})`; });
+    const pick = ask<string>(g, ctx, `${key}:s`, { pid, kind: 'color', options: labels, text });
+    return stacks[Math.max(0, labels.indexOf(pick))] ?? stacks[0];
+  }
+  const cands = cards.map(x => locate(g, x.card!)?.c).filter((c): c is Card => !!c);
+  if (cands.length <= 1) return cands[0] ? { card: cands[0].uid } : cur;
+  cands.sort((a, b) => (a.uid === cur.card ? 1 : 0) - (b.uid === cur.card ? 1 : 0));
+  const a = ask<number[]>(g, ctx, `${key}:c`, { pid, kind: 'pick', cards: cands, min: 1, max: 1, zone: 'any', text });
+  return { card: a[0] };
+}
+/** You may choose new targets for a copy (Replicate, Storm, Casualty, Conspire, Twincast). May keep the original. */
+function chooseTargetsForCopy(g: Game, ctx: ResCtx, key: string, pid: number, orig: StackItem): (Target | undefined)[] {
+  const slots = orig.tslots ?? (orig.targetSpec ? [slotOf(orig.targetSpec)] : []);
+  const ts0 = orig.targets ?? (orig.target ? [orig.target] : []);
+  if (!ts0.some(Boolean)) return ts0;
+  const tctx = { selfStackId: orig.id, srcId: orig.sourceId, srcUid: orig.sourceUid };
+  const legalPer = ts0.map((_, j) => slots[j] ? slotTargets(g, pid, slots[j], tctx) : [] as Target[]);
+  const hasAlt = ts0.some((t, j) => legalPer[j].some(x => !sameTarget(x, t)));
+  if (!hasAlt) return ts0;
+  if (!g.players[pid].human) {
+    // Prefer a different legal card target when one exists (existing Replicate AI). Leave player/stack targets alone so Storm / pings keep their aimed player.
+    return ts0.map((t, j) => {
+      if (!t || t.card === undefined) return t;
+      return legalPer[j].find(x => x.card !== undefined && !sameTarget(x, t)) ?? t;
+    });
+  }
+  const name = orig.card ? nm(orig.card) : orig.label;
+  if (!ask<boolean>(g, ctx, `${key}:may`, { pid, kind: 'may', text: `Choose new targets for the copy of ${name}?` })) return ts0;
+  return ts0.map((t, j) => {
+    const legal = legalPer[j];
+    if (!t || !slots[j] || !legal.some(x => !sameTarget(x, t))) return t;
+    return pickTargetAmong(g, ctx, `${key}:t${j}`, pid, legal, t, `Choose a target for the copy of ${name}.`);
+  });
+}
+const stackSpell = (g: Game, ctx: ResCtx) => g.stack.find(s => s.kind === 'spell' && s.card && (s.card.uid === ctx.item.evCard?.uid || s.card.uid === ctx.item.sourceUid || s.sourceUid === ctx.item.sourceUid));
+function pushSpellCopies(g: Game, orig: StackItem, pid: number, copies: (Target | undefined)[][], logLine: string) {
+  if (!orig.card) return;
+  for (const nts of copies) {
+    const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token };
+    g.stack.push({ ...orig, id: g.nextUid++, controller: pid, card, targets: nts, target: nts.find(Boolean), label: `copy of ${orig.label}` });
+  }
+  log(g, logLine);
 }
 /** Mirrormind Crown: the first time you would create tokens this turn, you may create that many copies of the equipped creature instead. Returns a card id (the copy) or the original token spec. */
 function crownInstead(g: Game, ctx: ResCtx, key: string, pid: number, tok: TokenSpec): string | TokenSpec {
@@ -3865,26 +3908,18 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
     case 'copySame': case 'copySpell': case 'copySpellOnce': case 'copySpellCmd': { const sc = ctx.item.evCard; const orig = g.stack.find(s => s.kind === 'spell' && !!s.card && !!sc && s.card.uid === sc.uid); if (!orig || !orig.card) break;
       if (e.kind === 'copySame') { once('c', () => { const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token }; g.stack.push({ ...orig, id: g.nextUid++, controller: me, card, label: `copy of ${orig.label}` }); log(g, `${P.name} copies ${nm(orig.card!)}.`); }); break; }
       if (e.kind === 'copySpellOnce') { const s = findCard(g, ctx.item.sourceUid); if (!s || (s.copyT === g.turn && !ctx.ans[`t:${key}`])) break; if (!ask<boolean>(g, ctx, key + 'm', { pid: me, kind: 'may', text: `${srcName}: copy ${nm(orig.card)}? (only once each turn)` })) break; once('t', () => { s.copyT = g.turn; ctx.ans[`t:${key}`] = true; }); }
-      const N = e.kind === 'copySpellCmd' ? P.commanderIds.reduce((s, id) => s + (P.casts[id] ?? 0), 0) : 1; const slots = orig.tslots ?? (orig.targetSpec ? [slotOf(orig.targetSpec)] : []); const ts0 = orig.targets ?? (orig.target ? [orig.target] : []);
+      const N = e.kind === 'copySpellCmd' ? P.commanderIds.reduce((s, id) => s + (P.casts[id] ?? 0), 0) : 1;
       for (let i = 0; i < N; i++) {
-        const nts = ts0.map((t, j) => { if (!t || t.card === undefined || !slots[j]) return t; const cands = legalTargets(g, me, slots[j]).map(x => x.card !== undefined ? locate(g, x.card)?.c : undefined).filter((c): c is Card => !!c); if (cands.length <= 1) return t;
-          cands.sort((a, b) => (a.uid === t.card ? 1 : 0) - (b.uid === t.card ? 1 : 0)); const cur = locate(g, t.card)?.c;
-          const a = ask<number[]>(g, ctx, `${key}:${i}:${j}`, { pid: me, kind: 'pick', cards: cands, min: 1, max: 1, zone: 'any', text: `Choose a target for the copy of ${nm(orig.card!)}${cur ? ` (the original targets ${nm(cur)})` : ''}.` }); return { card: a[0] } as Target; });
+        const nts = chooseTargetsForCopy(g, ctx, `${key}:${i}`, me, orig);
         once(`c${i}`, () => { const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token }; g.stack.push({ ...orig, id: g.nextUid++, controller: me, card, targets: nts, target: nts.find(Boolean), label: `copy of ${orig.label}` }); log(g, `${P.name} copies ${nm(orig.card!)}.`); });
       } break; }
     case 'copyTrigMay': { const orig = g.stack.find(s => s.inst === e.n && s.kind === 'trigger'); if (!orig) break;
       if (!ask<boolean>(g, ctx, key, { pid: me, kind: 'may', text: `${srcName}: copy "${orig.label}"?` })) break;
-      const slots = orig.tslots ?? []; const ts0 = orig.targets ?? [];
-      const change = ts0.some(Boolean) && ask<boolean>(g, ctx, key + ':n', { pid: me, kind: 'may', text: `${srcName}: choose new targets for the copy?` });
-      const nts = !change ? ts0 : ts0.map((t, j) => { if (!t || !slots[j]) return t; const cands = legalTargets(g, me, slots[j]).map(x => x.card !== undefined ? locate(g, x.card)?.c : undefined).filter((c): c is Card => !!c); if (cands.length <= 1 && t.card !== undefined) return t;
-        if (t.card !== undefined && cands.length) { const a = ask<number[]>(g, ctx, `${key}:t${j}`, { pid: me, kind: 'pick', cards: cands, min: 1, max: 1, zone: 'any', text: `Choose a new target for the copy.` }); return { card: a[0] } as Target; } return t; });
+      const nts = chooseTargetsForCopy(g, ctx, key, me, orig);
       once('c', () => { g.stack.push({ ...orig, id: g.nextUid++, controller: me, targets: nts, target: nts.find(Boolean), inst: undefined, label: `copy of ${orig.label}` }); log(g, `${P.name} copies "${orig.label}".`); }); break; }
     case 'copyTrig': { const t0 = ctx.item.targets?.[0] ?? ctx.item.target; const orig = g.stack.find(s => s.id === t0?.stack && s.kind === 'trigger' && s.controller === me); if (!orig) break;
-      const slots = orig.tslots ?? []; const ts0 = orig.targets ?? (orig.target ? [orig.target] : []);
       for (let i = 0; i < 2; i++) {
-        const nts = ts0.map((t, j) => { if (!t || t.card === undefined || !slots[j]) return t; const cands = legalTargets(g, me, slots[j]).map(x => x.card !== undefined ? locate(g, x.card)?.c : undefined).filter((c): c is Card => !!c); if (cands.length <= 1) return t;
-          cands.sort((a, b) => (a.uid === t.card ? 1 : 0) - (b.uid === t.card ? 1 : 0)); const cur = locate(g, t.card)?.c;
-          const a = ask<number[]>(g, ctx, `${key}:${i}:${j}`, { pid: me, kind: 'pick', cards: cands, min: 1, max: 1, zone: 'any', text: `Choose a target for copy ${i + 1} of "${orig.label}"${cur ? ` (the original targets ${nm(cur)})` : ''}.` }); return { card: a[0] } as Target; });
+        const nts = chooseTargetsForCopy(g, ctx, `${key}:${i}`, me, orig);
         once(`c${i}`, () => { g.stack.push({ ...orig, id: g.nextUid++, targets: nts, target: nts.find(Boolean), label: `copy of ${orig.label}` }); log(g, `${P.name} copies "${orig.label}".`); });
       } break; }
     case 'laser': once('x', () => { const s = findCard(g, ctx.item.sourceUid); if (!s) return; const k = P.discT === g.turn ? P.discN ?? 0 : 0; for (let i = 0; i < k; i++) tokenCopyAtk(g, ctx, me, s, s, { end: 'exile' }); }); break;
@@ -4215,17 +4250,21 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       if (top) { Q.exile.push(top); log(g, `Ingest: ${Q.name} exiles ${nm(top)}.`); }
       break;
     }
+    case 'paidCopies': {
+      const n = amt(g, ctx, e.n ?? 0);
+      const spell = stackSpell(g, ctx);
+      if (spell?.card && n > 0) {
+        const copies = Array.from({ length: n }, (_, i) => chooseTargetsForCopy(g, ctx, `${key}:${i}`, me, spell));
+        once('c', () => { pushSpellCopies(g, spell, me, copies, `${P.name} copies ${nm(spell.card!)} (${e.text ?? 'copy'})${n > 1 ? ` ${n} times` : ''}.`); });
+      }
+      break;
+    }
     case 'storm': {
       const n = Math.max(0, (P.spells?.turn === g.turn ? P.spells.n : 1) - 1);
-      const spell = g.stack.find(s => s.kind === 'spell' && s.card && (s.card.uid === ctx.item.evCard?.uid || s.card.uid === ctx.item.sourceUid || s.sourceUid === ctx.item.sourceUid));
+      const spell = stackSpell(g, ctx);
       if (spell?.card && n > 0) {
-        once('storm', () => {
-          for (let i = 0; i < n; i++) {
-            const card: Card = { ...spell.card!, uid: g.nextUid++, isCopy: true };
-            g.stack.push({ ...spell, id: g.nextUid++, card, label: `copy of ${spell.label}` });
-          }
-          log(g, `Storm: copy ${nm(spell.card!)} ${n} time${n > 1 ? 's' : ''}.`);
-        });
+        const copies = Array.from({ length: n }, (_, i) => chooseTargetsForCopy(g, ctx, `${key}:${i}`, me, spell));
+        once('storm', () => { pushSpellCopies(g, spell, me, copies, `Storm: copy ${nm(spell.card!)} ${n} time${n > 1 ? 's' : ''}.`); });
       }
       break;
     }
