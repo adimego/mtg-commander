@@ -810,3 +810,18 @@ html:not(.compact) .centercol .stackview{
   position:relative!important;top:auto!important;left:auto!important;right:auto!important;transform:none!important;
   width:min(28vw,100%);max-height:36vh;z-index:60;align-self:center;margin:0;
 }
+
+
+/* P6: coach marks, juice levels, sound credit */
+.coach{
+  position:fixed;z-index:55;left:50%;bottom:calc(env(safe-area-inset-bottom, 0px) + 5.6rem);
+  transform:translateX(-50%);width:min(28rem,92vw);pointer-events:auto;
+  background:linear-gradient(180deg,#f4e6c8,#e8d4a8);color:#2a1a10;
+  border:2px solid var(--brass);border-radius:.8rem;padding:.7rem .9rem;
+  box-shadow:0 .8rem 2rem #000c;
+}
+.coach p{margin:0 0 .45rem;font-weight:600;line-height:1.35}
+.coachbtns{display:flex;gap:.4rem;justify-content:flex-end}
+html.compact .coach{bottom:calc(env(safe-area-inset-bottom, 0px) + 5.2rem)}
+.app.anim-full .hcard.playable .hinner{box-shadow:0 0 0 .18rem var(--brass-hi),0 0 1.1rem #e0b422aa}
+.app.anim-full .sitem.top{box-shadow:inset 0 0 0 1px #e0b42288,0 0 1.2rem #e0b42244}
