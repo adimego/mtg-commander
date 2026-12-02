@@ -209,7 +209,8 @@ test('desktop still shows opponent boards inline', async ({ browser }) => {
   await expect(page.locator('.boardtoggle')).toHaveCount(0);
   await expect(page.locator('[data-opp-view]')).toHaveCount(0);
   await expect(page.locator('.player.opp .bf')).toHaveCount(3);
-  expect(await page.locator('.hand').evaluate(el => getComputedStyle(el).position)).toBe('absolute');
+  await expect(page.locator('.handdock')).toHaveCSS('position', 'absolute');
+  await expect(page.locator('.handdock .hand')).toBeVisible();
   await expect(page.locator('.player.opp[data-seat="left"]')).toBeVisible();
   await expect(page.locator('.player.opp[data-seat="top"]')).toBeVisible();
   await expect(page.locator('.player.opp[data-seat="right"]')).toBeVisible();

@@ -1,4 +1,4 @@
-import { abilitiesOf, type Card, type Game } from '../engine/engine';
+import { abilitiesOf, subtypes, type Card, type CardDef, type Game } from '../engine/engine';
 
 /** Battlefield activated abilities on a land, excluding hand/graveyard ones (e.g. cycling). Mana is on def().mana, not here. */
 export function landBattlefieldAbs(g: Game, c: Card) {
@@ -25,4 +25,24 @@ export function landChipClickAction(canTapMana: boolean, hasNonManaAbility: bool
   if (canTapMana) return 'tapMana';
   if (hasNonManaAbility) return 'openActivate';
   return 'peek';
+}
+
+/** Typeline shown on the chip: subtypes, else the type line, else "Land". */
+export function landTypeLabel(d: Pick<CardDef, 'typeLine' | 'types' | 'sub'>): string {
+  if (d.sub?.length) return d.sub.join(' ');
+  const fromEngine = subtypes(d as CardDef);
+  if (fromEngine.length) return fromEngine.join(' ');
+  const tl = (d.typeLine ?? '').split('//')[0].trim();
+  const parts = tl.split(/\s*[—–-]\s*/);
+  if (parts.length > 1 && parts[1]?.trim()) return parts[1].trim();
+  if (tl) return tl;
+  return 'Land';
+}
+
+/** Short button text; the full oracle line stays in the title and hover preview. */
+export function landActivateLabel(label: string): string {
+  const s = label.replace(/~/g, '').replace(/\s+/g, ' ').trim();
+  if (!s) return 'Activate';
+  if (s.length <= 22) return s;
+  return 'Activate';
 }

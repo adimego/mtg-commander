@@ -16,7 +16,7 @@ import { DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, Te
 import type { TSlot, Modes } from './engine/types';
 import { tick, waitingForHuman, shouldAutoPass, PassOpts } from './engine/controller';
 import { groupTiles, stackCaption, crowdedCardWidth, pickFromStack, type Tile } from './stacks';
-import { landChipActor, landChipClickAction, landHasNonManaAbility } from './ui/landRow';
+import { landChipActor, landChipClickAction, landHasNonManaAbility, landTypeLabel, landActivateLabel } from './ui/landRow';
 
 const HUMAN = 0;
 const PCOLORS = ['#4fc3f7', '#ef5350', '#ffb300', '#66bb6a'];
@@ -157,12 +157,13 @@ function LandRow({ ui, cards }: { ui: UI; cards: Card[] }) {
     const hasAb = landHasNonManaAbility(ui.g, actor);
     const canTap = ui.canTapMana(gr);
     const click = landChipClickAction(canTap, hasAb);
+    const typeLabel = landTypeLabel(d);
     const abs = hasAb && actor.owner === HUMAN ? abilitiesOf(ui.g, actor).map((a, i) => ({ a, i, ok: canActivate(ui.g, HUMAN, actor, i) })).filter(x => !x.a.zone) : [];
     return (
-    <div key={d.id} className={`landchip ${un ? '' : 'alltapped'} ${canTap ? 'tappable' : ''} ${hasAb ? 'hasab' : ''}`} data-land={d.id} data-uid={actor.uid} onPointerDown={e => ui.pressStart(hover, e)} onClick={() => { if (ui.eat()) return; if (click === 'tapMana') ui.tapMana(gr); else ui.peek(hover, { zoom: click === 'openActivate' }); }} onMouseEnter={() => ui.setHover(hover)} onMouseLeave={() => ui.setHover(null)} title={`${d.name}: ${un} untapped of ${gr.length}${canTap ? ' · tap to tap one for mana (it floats in your pool)' : ''}${hasAb ? ' · activate a listed ability, or long-press / open the card to activate' : ''}`}>
-      <div className="landart" style={{ backgroundImage: `url(${d.art})` }} /><span className="landname">{d.name}</span><span className="landcount"><b>{un}</b>/{gr.length}</span>
+    <div key={d.id} className={`landchip ${un ? '' : 'alltapped'} ${canTap ? 'tappable' : ''} ${hasAb ? 'hasab' : ''}`} data-land={d.id} data-uid={actor.uid} onPointerDown={e => ui.pressStart(hover, e)} onClick={() => { if (ui.eat()) return; if (click === 'tapMana') ui.tapMana(gr); else ui.peek(hover, { zoom: click === 'openActivate' }); }} onMouseEnter={() => ui.setHover(hover)} onMouseLeave={() => ui.setHover(null)} title={`${d.name}${d.text ? ` — ${d.text}` : ''}: ${un} untapped of ${gr.length}${canTap ? ' · tap to tap one for mana (it floats in your pool)' : ''}${hasAb ? ' · activate a listed ability, or long-press / open the card to activate' : ''}`}>
+      <div className="landart" style={{ backgroundImage: `url(${d.art})` }} /><span className="landname">{d.name}</span><span className="landtype" data-land-type={typeLabel}>{typeLabel}</span><span className="landcount"><b>{un}</b>/{gr.length}</span>
       {abs.length > 0 && <div className="abstrip landabs" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>{abs.map(({ a, i, ok }) => (
-        <button key={i} type="button" disabled={!ok} title={`${abCost(a)}: ${a.label}`} onClick={e => { e.stopPropagation(); ui.activateAb(actor, i); }}><b>{abCost(a)}</b> {a.label}</button>
+        <button key={i} type="button" disabled={!ok} title={`${abCost(a)}: ${a.label}`} onClick={e => { e.stopPropagation(); ui.activateAb(actor, i); }}><b>{abCost(a)}</b> {landActivateLabel(a.label)}</button>
       ))}</div>}
     </div>); })}</div>;
 }
@@ -1072,6 +1073,7 @@ export default function App() {
           {wide ? <GlanceBoard ui={ui} pid={HUMAN} /> : <><div className="meside"><PlayerHeader ui={ui} pid={HUMAN} big /><CmdDamage g={g} pid={HUMAN} /><Emblems g={g} pid={HUMAN} /></div>
           <Battlefield ui={ui} pid={HUMAN} /></>}
         </section>
+        <div className="handdock">
         <div className="hand" style={{ ['--n' as string]: n }}>
           {(() => { const top = me.library[me.library.length - 1]; if (!top || (!topLook(g, HUMAN) && !topCastable(g, HUMAN, top))) return null; const ok = topCastable(g, HUMAN, top) && (canCast(g, HUMAN, top) || canCast(g, HUMAN, top, { omni: true })); return (
             <div key={top.uid} data-hand={top.uid} className={`hcard ${ok ? 'playable' : ''}`} title="Top of your library" onPointerDown={e => pressStart({ id: top.id, uid: top.uid }, e)} onContextMenu={e => e.preventDefault()} onClick={() => { if (eat()) return; if (ok) startCast(top); else peek({ id: top.id, uid: top.uid }); }} onMouseEnter={() => setHover({ id: top.id })} onMouseLeave={() => setHover(null)}>
@@ -1092,11 +1094,6 @@ export default function App() {
               {abilitiesOf(g, c).some(a => a.zone === 'hand') && <div className="handab">{abilitiesOf(g, c).map((a, i) => a.zone === 'hand' ? <button key={i} data-handab={i} disabled={!canActivate(g, HUMAN, c, i)} title={a.label} onClick={e => { e.stopPropagation(); activateAb(c, i); }}>{abCost(a)}: {a.label.length > 22 ? a.label.slice(0, 20) + '…' : a.label}</button> : null)}</div>}
             </div>); })}
         </div>
-        {(() => { const gy = [...me.graveyard, ...me.exile].flatMap(c => [
-          ...(castZone(g, HUMAN, c) && canCast(g, HUMAN, c) ? [<button key={`c${c.uid}`} data-gycast={c.uid} onClick={() => startCast(c)} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}>{castZone(g, HUMAN, c) === 'mayhem' ? '▶ Mayhem' : castZone(g, HUMAN, c) === 'flashback' ? (def(c).flashback ? '↺ Flashback' : '♫ Harmonize') : '▶ Cast'} {def(c).name}</button>] : []),
-          ...(backCastable(g, HUMAN, c) && canCast(g, HUMAN, c, { back: true }) ? [<button key={`ab${c.uid}`} data-aftermath={c.uid} onClick={() => { flipFace(c); startCast(c); }} onMouseEnter={() => setHover({ id: def(c).back?.id ?? c.id })} onMouseLeave={() => setHover(null)}>▶ Aftermath {def(c).back?.name ?? def(c).name}</button>] : []),
-          ...abilitiesOf(g, c).map((a, i) => a.zone === 'graveyard' && canActivate(g, HUMAN, c, i) ? <button key={`a${c.uid}-${i}`} onClick={() => activateAb(c, i)} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}>🪦 {def(c).name}: {abCost(a)}</button> : null).filter(Boolean)]);
-          return gy.length ? <div className="gyplay">{gy}</div> : null; })()}
         <div className="actionbar">
           {secondary.map(b => <button key={b.label} className="sec" onClick={b.run}>{b.label}{b.key && <kbd>{b.key}</kbd>}</button>)}
           {g?.started && g.winner === null && <button type="button" className={`sec${payArmed ? ' on' : ''}`} data-pay-mana={payArmed ? 'choose' : 'auto'} onClick={() => setPayArmed(a => !a)}>{payArmed ? 'Pay mana: choose' : 'Pay mana: auto'}</button>}
@@ -1104,6 +1101,12 @@ export default function App() {
             {primary ? <>{primary.label}<kbd>Space</kbd></> : <span className="spin">Waiting…</span>}
           </button>
         </div>
+        </div>
+        {(() => { const gy = [...me.graveyard, ...me.exile].flatMap(c => [
+          ...(castZone(g, HUMAN, c) && canCast(g, HUMAN, c) ? [<button key={`c${c.uid}`} data-gycast={c.uid} onClick={() => startCast(c)} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}>{castZone(g, HUMAN, c) === 'mayhem' ? '▶ Mayhem' : castZone(g, HUMAN, c) === 'flashback' ? (def(c).flashback ? '↺ Flashback' : '♫ Harmonize') : '▶ Cast'} {def(c).name}</button>] : []),
+          ...(backCastable(g, HUMAN, c) && canCast(g, HUMAN, c, { back: true }) ? [<button key={`ab${c.uid}`} data-aftermath={c.uid} onClick={() => { flipFace(c); startCast(c); }} onMouseEnter={() => setHover({ id: def(c).back?.id ?? c.id })} onMouseLeave={() => setHover(null)}>▶ Aftermath {def(c).back?.name ?? def(c).name}</button>] : []),
+          ...abilitiesOf(g, c).map((a, i) => a.zone === 'graveyard' && canActivate(g, HUMAN, c, i) ? <button key={`a${c.uid}-${i}`} onClick={() => activateAb(c, i)} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}>🪦 {def(c).name}: {abCost(a)}</button> : null).filter(Boolean)]);
+          return gy.length ? <div className="gyplay">{gy}</div> : null; })()}
       </main>
 
       <aside>
@@ -1125,7 +1128,7 @@ export default function App() {
       {toast && <div className="toast">{toast}</div>}
       {g && !hintsBlocked() && hintTick >= 0 && (() => { const id = nextHint(g, declaring); return id ? <CoachHint id={id} onDismiss={d => { dismissHint(d); setHintTick(n => n + 1); }} /> : null; })()}
       {stackPick && g && <StackPicker g={g} cards={stackPick.cards} mode={stackPick.mode} defender={curAtkTarget !== undefined ? g.players[curAtkTarget]?.name : undefined} Face={CardFace} onCancel={() => setStackPick(null)} onPick={(cs, mode) => applyStackPick(cs, mode)} />}
-      {blockDec && <DecisionDialog key={blockDec.key + blockDec.kind} g={g} d={blockDec} castNow={u => { const c = g.players[HUMAN].exile.find(x => x.uid === u); if (c) startCast(c); }} answer={a => act(g => { answerDecision(g, a); })} Face={CardFace} setHover={id => setHover(id ? { id } : null)} />}
+      {blockDec && <DecisionDialog key={blockDec.key + blockDec.kind} g={g} d={blockDec} castNow={u => { const c = g.players[HUMAN].exile.find(x => x.uid === u); if (c) startCast(c); }} answer={a => act(g => { answerDecision(g, a); })} Face={CardFace} setHover={id => setHover(id ? { id } : null)} onPeek={id => { setHover({ id }); setZoom({ id }); }} />}
       {!blockDec && flow && flowStage === 'alt' && flowCard && <AltCostDialog name={flowName} opts={[...(canCast(g, HUMAN, flowCard) ? [{ k: '', label: `Cast normally: ${costText(def(flowCard).cost)}` }] : []), ...(def(flowCard).exileAlt && canCast(g, HUMAN, flowCard, { exileAlt: true }) ? [{ k: 'exile', label: `Exile ${def(flowCard).exileAlt!.n} blue cards instead of paying its mana cost` }] : []), ...(me.hand.includes(flowCard) && omniOn(g, HUMAN) && canCast(g, HUMAN, flowCard, { omni: true }) ? [{ k: 'omni', label: 'Cast without paying its mana cost (Omniscience)' }] : []), ...(def(flowCard).surge && canCast(g, HUMAN, flowCard, { surge: true }) ? [{ k: 'surge', label: `Surge: ${costText(def(flowCard).surge!)}` }] : []), ...(def(flowCard).freeCmdr && canCast(g, HUMAN, flowCard, { free: true }) ? [{ k: 'free', label: 'Cast it free (you control a commander)' }] : []), ...(evokeCost(g, HUMAN, flowCard) && canCast(g, HUMAN, flowCard, { evoke: true }) ? [{ k: 'evoke', label: `Evoke: ${costText(evokeCost(g, HUMAN, flowCard)!)}${def(flowCard).evokeExile ? ` — exile a ${({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as const)[def(flowCard).evokeExile!]} card from your hand` : ''} — sacrificed when it enters` }] : []), ...(def(flowCard).overload && canCast(g, HUMAN, flowCard, { overload: true }) ? [{ k: 'overload', label: `Overload: ${costText(def(flowCard).overload!.cost)} — "target" becomes "each"` }] : []), ...(def(flowCard).webSling && canCast(g, HUMAN, flowCard, { webSling: true }) ? [{ k: 'web', label: `Web-slinging: ${costText(def(flowCard).webSling!)} — return a tapped creature you control to hand` }] : [])]} cancel={() => setPending(null)} pick={k => startCast(flowCard, { alt: k as Flow['alt'] })} />}
       {!blockDec && flow && flowStage === 'or' && flowCard && <AltCostDialog name={flowName} opts={[{ k: 'sac', label: 'Sacrifice a legendary creature' }, { k: 'pay', label: `Pay {${def(flowCard).costOr!.pay}} instead` }]} cancel={() => setPending(null)} pick={k => startCast(flowCard, { ...flow, orPay: k === 'pay' })} />}
       {!blockDec && flow && flowStage === 'warp' && flowCard && <WarpDialog name={flowName} cost={costText(def(flowCard).warp!)} normal={costText(def(flowCard).cost)} cancel={() => setPending(null)} pick={w => startCast2({ ...flow, warp: w }, flowCard)} />}
@@ -1164,11 +1167,11 @@ export default function App() {
           const used = [...pl.srcs, ...pl.conv, ...(pl.delve ?? []), ...(pl.imp ?? [])];
           return { ok: true, text: used.length ? `Will use: ${used.map(c => def(c).name).join(', ')}` : 'Paid from your mana pool.' };
         };
-        return <PayManaDialog name={flowName} costLabel={costText(cost)} groups={groups} Face={CardFace} setHover={id => setHover(id ? { id } : null)} preview={preview} cancel={() => setPending(null)} pick={prefer => advance({ ...flow, payAsked: true, prefer })} />;
+        return <PayManaDialog name={flowName} costLabel={costText(cost)} groups={groups} Face={CardFace} setHover={id => setHover(id ? { id } : null)} onPeek={id => { setHover({ id }); setZoom({ id }); }} preview={preview} cancel={() => setPending(null)} pick={prefer => advance({ ...flow, payAsked: true, prefer })} />;
       })()}
       {!blockDec && curSlot?.who === 'card' && (() => { const cands = g.players.flatMap(q => [...q.graveyard]).filter(c => validSlot(g, HUMAN, curSlot, { card: c.uid }, tctx)); return (
         <div className="modal choice actionsheet"><div className="mbox wide" data-dialog="gytarget" data-sheet="1"><h2>{flowName}: choose {curSlot.label ?? 'a card'}</h2><p className="csub">Target a card in a graveyard.</p>
-          <div className="zgrid pickgrid">{cands.map(c => <div key={c.uid} className="zcard pick" data-pick={c.uid} onClick={() => targetClick({ card: c.uid })} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}><CardFace d={def(c)} /><span className="pickn">{g.players[c.owner].name}</span></div>)}</div>
+          <div className="zgrid pickgrid">{cands.map(c => <div key={c.uid} className="zcard pick" data-pick={c.uid} onPointerDown={e => pressStart({ id: c.id, uid: c.uid }, e)} onClick={() => { if (eat()) return; targetClick({ card: c.uid }); }} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}><CardFace d={def(c)} /><span className="pickn">{g.players[c.owner].name}</span></div>)}</div>
           <div className="cbtns">{curSlot.opt && <button className="sec" onClick={skipSlot}>Skip</button>}{flow!.kind !== 'trigger' && <button className="sec" onClick={() => setPending(null)}>Cancel</button>}</div></div></div>); })()}
 
       {modal && typeof modal === 'object' && <ZoneViewer g={g} pid={modal.pid} zone={modal.zone} close={() => setModal(null)} setHover={setHover} onPeek={h => { setHover(h); setZoom(h); }} />}

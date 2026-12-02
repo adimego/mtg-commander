@@ -100,8 +100,8 @@ test('desktop keeps its close controls and Escape dismisses a view', async ({ br
   const page = await ctx.newPage();
   await start(page);
   await expect(page.locator('html')).not.toHaveClass(/compact/);
-  const pos = await page.locator('.hand').evaluate(el => getComputedStyle(el).position);
-  expect(pos).toBe('absolute');
+  await expect(page.locator('.handdock')).toHaveCSS('position', 'absolute');
+  await expect(page.locator('.handdock .hand')).toBeVisible();
   await page.locator('.me button[title="View graveyard"]').click();
   await expect(page.locator('.modal h2')).toContainText('Graveyard');
   await expect(page.locator('[data-back]')).toHaveCount(0);

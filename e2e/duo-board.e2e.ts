@@ -147,7 +147,8 @@ test('desktop uses a four-seat table and is not wide', async ({ browser }) => {
   await expect(page.locator('[data-wide]')).toHaveAttribute('data-wide', '0');
   await expect(page.locator('.player.opp .bf')).toHaveCount(3);
   await expect(page.locator('[data-combat]')).toHaveCount(0);
-  await expect(page.locator('.hand')).toHaveCSS('position', 'absolute');
+  await expect(page.locator('.handdock')).toHaveCSS('position', 'absolute');
+  await expect(page.locator('.handdock .hand')).toBeVisible();
   const left = await page.locator('.player.opp[data-seat="left"]').boundingBox();
   const top = await page.locator('.player.opp[data-seat="top"]').boundingBox();
   const right = await page.locator('.player.opp[data-seat="right"]').boundingBox();

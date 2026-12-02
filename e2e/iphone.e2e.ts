@@ -341,8 +341,8 @@ test('desktop layout stays a full table', async ({ browser }) => {
   await page.locator('.big', { hasText: 'Start game' }).click();
   await page.locator('.primary', { hasText: 'Keep hand' }).click();
   await page.locator('.hand').waitFor();
-  const handPos = await page.locator('.hand').evaluate(el => getComputedStyle(el).position);
-  expect(handPos).toBe('absolute');
+  await expect(page.locator('.handdock')).toHaveCSS('position', 'absolute');
+  await expect(page.locator('.handdock .hand')).toBeVisible();
   await expect(page.locator('aside')).toBeVisible();
   const cols = await page.locator('.app').evaluate(el => getComputedStyle(el).gridTemplateColumns);
   expect(cols.trim().split(/\s+/).length).toBe(2);

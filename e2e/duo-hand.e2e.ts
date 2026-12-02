@@ -115,6 +115,7 @@ test('portrait phone and desktop hands are unchanged', async ({ browser }) => {
   const dpage = await desk.newPage();
   await boot(dpage);
   await expect(dpage.locator('html')).not.toHaveClass(/compact/);
-  expect(await dpage.locator('.hand').evaluate(el => getComputedStyle(el).position)).toBe('absolute');
+  await expect(dpage.locator('.handdock')).toHaveCSS('position', 'absolute');
+  await expect(dpage.locator('.handdock .hand')).toBeVisible();
   await desk.close();
 });
