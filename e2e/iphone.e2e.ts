@@ -68,8 +68,8 @@ async function settle(page: Page): Promise<boolean> {
 }
 
 async function tapUid(page: Page, uid: number) {
-  const face = page.locator(`[data-uid="${uid}"] .cimg, [data-uid="${uid}"] .perm > .frame`).first();
-  await face.scrollIntoViewIfNeeded();
+  const face = page.locator(`[data-uid="${uid}"] .cimg, [data-uid="${uid}"] .perm > .frame, [data-uid="${uid}"] .perm, [data-uid="${uid}"]`).first();
+  await face.scrollIntoViewIfNeeded({ timeout: 8_000 });
   await face.tap();
 }
 
