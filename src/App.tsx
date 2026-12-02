@@ -9,6 +9,8 @@ import { backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, can
 import { AI_RANDOM, buildAiPool, normalizeAiPicks, resolveAiDecks } from './setup/aiDecks';
 import { AttackDock, BlockDock, GlanceBoard, commanderCastInfo } from './Duo';
 import { StatusChips } from './StatusChips';
+import { sfx, soundOn, setSoundOn } from './sfx';
+import { CoachHint, nextHint, dismissHint, hintsBlocked, type HintId } from './CoachHints';
 import { needsBack, type BoardViews } from './setup/views';
 import { DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, TeamworkDialog, XDialog, ModesDialog, BlightCostDialog, WardBlightDialog, StationDialog, BroodshipDialog, PayManaDialog } from './Dialogs';
 import type { TSlot, Modes } from './engine/types';
@@ -478,7 +480,19 @@ export default function App() {
   const [cmdChoice, setCmdChoice] = useState<{ deckId: string; faces: string[] } | null>(null);
   const [speed, setSpeed] = useState(() => /[?&]fast\b/.test(location.search) ? 40 : 600);
   const [stopAll, setStopAll] = useState(false);
-  const [anim, setAnim] = useState(true);
+  type AnimLevel = 'off' | 'light' | 'full';
+  const [anim, setAnim] = useState<AnimLevel>(() => {
+    try {
+      const saved = localStorage.getItem('ca_anim');
+      if (saved === 'off' || saved === 'light' || saved === 'full') return saved;
+    } catch { /* ignore */ }
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 'off';
+    return 'light';
+  });
+  const [sound, setSound] = useState(() => soundOn());
+  const [hintTick, setHintTick] = useState(0);
+  const pickAnim = (v: AnimLevel) => { setAnim(v); try { localStorage.setItem('ca_anim', v); } catch { /* ignore */ } };
+  const pickSound = (on: boolean) => { setSoundOn(on); setSound(on); };
   const [passUntil, setPassUntil] = useState<number | null>(null);
   const [pending, setPending] = useState<PendingAct | null>(null);
   const [payArmed, setPayArmed] = useState(false);
@@ -512,7 +526,7 @@ export default function App() {
   // a back face / Adventure chosen in hand turns face up again if the cast is cancelled
   useEffect(() => { const gg = gref.current; if (!gg || pending) return; const hs = gg.players[HUMAN].hand.filter(c => c.face); if (hs.length) act(() => hs.forEach(frontFace)); }, [pending, act]);
   // test/debug hook (only with ?debug in the URL): lets scripted screenshots stage a board
-  useEffect(() => { if (/[?&]debug\b/.test(location.search)) (window as unknown as Record<string, unknown>).__ca = { game: () => gref.current, act, CARDS, castSpell, visibleSpell, checkState: () => { if (gref.current) { checkState(gref.current); bump(); } }, compile: (o: Record<string, unknown>) => { const d = compileScry({ colors: [], color_identity: [], keywords: [], mana_cost: '', ...o } as unknown as ScryCard).def; registerCards([d, ...(d.prepDef ? [d.prepDef] : [])]); return d.id; } }; }, [act]);
+  useEffect(() => { if (/[?&]debug\b/.test(location.search)) (window as unknown as Record<string, unknown>).__ca = { game: () => gref.current, act, CARDS, castSpell, visibleSpell, checkState: () => { if (gref.current) { checkState(gref.current); bump(); } }, compile: (o: Record<string, unknown>) => { const d = compileScry({ colors: [], color_identity: [], keywords: [], mana_cost: '', ...o } as unknown as ScryCard).def; registerCards([d, ...(d.prepDef ? [d.prepDef] : [])]); return d.id; }, sfx, soundOn }; }, [act]);
   function beginMatch(deckId: string, commanderId?: string) {
     setCmdChoice(null); setZoom(null);
     localStorage.setItem('ca_deck', deckId);
@@ -638,7 +652,7 @@ export default function App() {
     setPending(null);
     act(g => {
       if (f.kind === 'trigger') chooseTriggerTargets(g, full, f.modes);
-      else if (f.kind === 'cast') { if (!castSpell(g, HUMAN, f.uid, { targets: full, modes: f.modes, x: f.alt === 'omni' ? 0 : f.x, kicked: f.kicked, blightPaid: f.blightPaid, blightUids: f.blightUids, free: f.alt === 'free', omni: f.alt === 'omni', surge: f.alt === 'surge', orPay: f.orPay, evoke: f.alt === 'evoke', overload: f.alt === 'overload', webSling: f.alt === 'web', warp: f.warp, morph: f.morph, impending: f.impending, sneak: f.sneak, teamwork: f.teamwork, exileAlt: f.alt === 'exile', door: f.door, replicate: f.replicate, squad: f.squad, sacs: f.sacs, gift: f.gift, fuse: f.fuse, prefer: f.prefer })) flash("Couldn't cast that (targets or mana no longer valid)."); }
+      else if (f.kind === 'cast') { if (!(() => { const ok = castSpell(g, HUMAN, f.uid, { targets: full, modes: f.modes, x: f.alt === 'omni' ? 0 : f.x, kicked: f.kicked, blightPaid: f.blightPaid, blightUids: f.blightUids, free: f.alt === 'free', omni: f.alt === 'omni', surge: f.alt === 'surge', orPay: f.orPay, evoke: f.alt === 'evoke', overload: f.alt === 'overload', webSling: f.alt === 'web', warp: f.warp, morph: f.morph, impending: f.impending, sneak: f.sneak, teamwork: f.teamwork, exileAlt: f.alt === 'exile', door: f.door, replicate: f.replicate, squad: f.squad, sacs: f.sacs, gift: f.gift, fuse: f.fuse, prefer: f.prefer }); if (ok) sfx('cast'); return ok; })()) flash("Couldn't cast that (targets or mana no longer valid)."); }
       else if (!activate(g, HUMAN, f.uid, f.idx!, { targets: full, modes: f.modes, x: f.x, crew: f.crew, prefer: f.prefer })) flash("Couldn't activate that.");
     });
   }
@@ -695,7 +709,7 @@ export default function App() {
     }
     const hov = { id: c.id, uid: c.uid };
     setHover(hov);
-    if (canPlayLand(g, HUMAN, c)) return act(g => playLand(g, HUMAN, c.uid));
+    if (canPlayLand(g, HUMAN, c)) { sfx('land'); return act(g => playLand(g, HUMAN, c.uid)); }
     if (!(['', 'warp', 'morph', 'impending', 'sneak', 'evoke', 'free', 'webSling', 'overload', 'omni', 'surge'] as const).some(k => canCast(g, HUMAN, c, k ? { [k]: true } : {})) && !canCast(g, HUMAN, c, { exileAlt: true })) { peek(hov); return; }
     startCast(c);
   }
@@ -826,8 +840,8 @@ export default function App() {
     if (w && uid && w.owner !== HUMAN && isType(w, 'Planeswalker')) { e?.stopPropagation?.(); const c = me!.battlefield.find(x => x.uid === uid); if (c && canAttack(g!, c)) { setAtkPlan({ ...atkPlan, [uid]: w.owner }); setAtkPwPlan({ ...atkPwPlan, [uid]: w.uid }); setAtkTarget(w.owner); setAtkWalker(w.uid); } }
   }
   const attackAll = () => { if (!g || curAtkTarget === undefined) return; const p = { ...atkPlan }; for (const c of me!.battlefield) if (canAttack(g, c) && p[c.uid] === undefined && power(g, c) > 0) p[c.uid] = curAtkTarget; setAtkPlan(p); if (atkWalker !== null && findCard(g, atkWalker)?.owner === curAtkTarget) { const pw = { ...atkPwPlan }; for (const u of Object.keys(p)) if (atkPlan[+u] === undefined) pw[+u] = atkWalker; setAtkPwPlan(pw); } };
-  const confirmAttacks = () => { act(g => { declareAttackers(g, HUMAN, Object.entries(atkPlan).map(([u, d]) => ({ uid: +u, defender: d, pw: atkPwPlan[+u] }))); }); setAtkPlan({}); setAtkPwPlan({}); setAtkWalker(null); };
-  const confirmBlocks = () => { act(g => { declareBlockers(g, HUMAN, Object.entries(blkPlan).map(([b, a]) => ({ blocker: +b, attacker: a }))); }); setBlkPlan({}); setSelBlocker(null); };
+  const confirmAttacks = () => { if (Object.keys(atkPlan).length) sfx('attack'); else sfx('ui'); act(g => { declareAttackers(g, HUMAN, Object.entries(atkPlan).map(([u, d]) => ({ uid: +u, defender: d, pw: atkPwPlan[+u] }))); }); setAtkPlan({}); setAtkPwPlan({}); setAtkWalker(null); };
+  const confirmBlocks = () => { if (Object.keys(blkPlan).length) sfx('block'); else sfx('ui'); act(g => { declareBlockers(g, HUMAN, Object.entries(blkPlan).map(([b, a]) => ({ blocker: +b, attacker: a }))); }); setBlkPlan({}); setSelBlocker(null); };
   function attackWith(c: Card, defender: number, pwUid?: number) {
     if (!g || !canAttack(g, c)) { if (atkPlan[c.uid] !== undefined) { const p = { ...atkPlan }; const w = { ...atkPwPlan }; delete p[c.uid]; delete w[c.uid]; setAtkPlan(p); setAtkPwPlan(w); } return; }
     const same = atkPlan[c.uid] === defender && (atkPwPlan[c.uid] ?? undefined) === pwUid;
@@ -1028,7 +1042,7 @@ export default function App() {
   const hand = me.hand; const n = hand.length;
 
   return (
-    <div className={`app ${anim ? 'anim' : 'noanim'} ${logOpen ? 'logopen' : 'logclosed'} ${blocking ? 'isblocking' : ''} ${compact && viewOpp !== null ? 'oppopen' : ''} ${cleanupDiscard ? 'discarding' : ''} ${wide && (declaring || blocking) ? 'incombat' : ''}`} data-compact={compact ? '1' : '0'} data-wide={wide ? '1' : '0'} data-discard-need={cleanupDiscard?.min} data-discard-sel={cleanupDiscard ? discardSel.length : undefined}>
+    <div className={`app ${anim === 'off' ? 'noanim' : anim === 'full' ? 'anim anim-full' : 'anim'} ${logOpen ? 'logopen' : 'logclosed'} ${blocking ? 'isblocking' : ''} ${compact && viewOpp !== null ? 'oppopen' : ''} ${cleanupDiscard ? 'discarding' : ''} ${wide && (declaring || blocking) ? 'incombat' : ''}`} data-compact={compact ? '1' : '0'} data-wide={wide ? '1' : '0'} data-anim={anim} data-sound={sound ? 'on' : 'off'} data-discard-need={cleanupDiscard?.min} data-discard-sel={cleanupDiscard ? discardSel.length : undefined}>
       <header>
         <b className="logo">Commander Arena</b>
         <div className="turninfo" style={{ borderColor: PCOLORS[g.active] }}>Turn {Math.ceil(g.turn / 4) || 1}<small> ({g.turn})</small> · <b style={{ color: PCOLORS[g.active] }}>{g.active === HUMAN ? 'Your turn' : `${g.players[g.active].name}'s turn`}</b></div>
@@ -1037,6 +1051,7 @@ export default function App() {
         {passUntil === g.turn && <span className="autopass">⏩ Auto-passing this turn</span>}
         {stopAll && <span className="autopass hold">✋ Holding priority</span>}
         <button className="ghost logbtn" onClick={() => setLogOpen(o => !o)}>{logOpen ? 'Close log' : 'Log'}</button>
+        {g && <button type="button" className="ghost soundtoggle" data-sound-toggle={sound ? 'on' : 'off'} title={sound ? 'Mute sound' : 'Unmute sound'} onClick={() => pickSound(!sound)}><span aria-hidden="true">{sound ? '🔊' : '🔇'}</span><span className="deskonly"> {sound ? 'Sound' : 'Muted'}</span></button>}
         <button className="ghost" onClick={() => setModal('settings')} title="Settings">⚙ Settings</button>
         <button className="ghost deskonly" onClick={() => setModal('help')} title="Keyboard shortcuts (?)">⌨ Keys</button>
         <button className="ghost deskonly" onClick={toggleFs} title="Full screen (F)">{fs ? '⤡ Exit full screen' : '⛶ Full screen'}</button>
@@ -1070,7 +1085,7 @@ export default function App() {
               {(() => { const b = def(c).back; const bs: ReactElement[] = [];
                 if (b && backCastable(g, HUMAN, c) && canCast(g, HUMAN, c, { back: true })) bs.push(<button key="b" data-back={c.uid} title={b.name} onMouseEnter={e => { e.stopPropagation(); setHover({ id: b.id }); }} onClick={e => { e.stopPropagation(); flipFace(c); startCast(c); }}>▶ {b.aftermath ? 'Aftermath' : b.adventure ? 'Adventure' : def(c).split ? 'Other half' : 'Back'}: {b.name.length > 18 ? b.name.slice(0, 16) + '…' : b.name}</button>);
                 if (def(c).fuse && canCast(g, HUMAN, c, { fuse: true })) bs.push(<button key="fuse" data-fuse={c.uid} title={`Cast both halves (${costText(costOf(g, c, { fuse: true }))})`} onClick={e => { e.stopPropagation(); startCast(c, { fuse: true }); }}>⚡ Fuse {costText(costOf(g, c, { fuse: true }))}</button>);
-                if (b && canPlayLand(g, HUMAN, c, true)) bs.push(<button key="l" data-backland={c.uid} title={b.name} onMouseEnter={e => { e.stopPropagation(); setHover({ id: b.id }); }} onClick={e => { e.stopPropagation(); act(g => playLand(g, HUMAN, c.uid, true)); }}>⛰ Play {b.name.length > 18 ? b.name.slice(0, 16) + '…' : b.name}</button>);
+                if (b && canPlayLand(g, HUMAN, c, true)) bs.push(<button key="l" data-backland={c.uid} title={b.name} onMouseEnter={e => { e.stopPropagation(); setHover({ id: b.id }); }} onClick={e => { e.stopPropagation(); sfx('land'); act(g => playLand(g, HUMAN, c.uid, true)); }}>⛰ Play {b.name.length > 18 ? b.name.slice(0, 16) + '…' : b.name}</button>);
                 if (canForetell(g, HUMAN, c)) bs.push(<button key="f" data-foretell={c.uid} title="Pay {2}: exile it face down; cast it on a later turn for its foretell cost" onClick={e => { e.stopPropagation(); act(g => foretell(g, HUMAN, c.uid)); }}>Foretell {'{2}'}</button>);
                 if (canNinjutsu(g, HUMAN, c)) bs.push(<button key="nj" data-ninjutsu={c.uid} title="Return an unblocked attacker you control to hand: put this card onto the battlefield tapped and attacking" onClick={e => { e.stopPropagation(); const rets = sneakRets(g, HUMAN); const ret = rets[0]; if (ret) act(gg => ninjutsu(gg, HUMAN, c.uid, ret.uid)); }}>Ninjutsu {costText(def(c).ninjutsu!)}</button>);
                 return bs.length ? <div className="handab">{bs}</div> : null; })()}
@@ -1108,6 +1123,7 @@ export default function App() {
       <Arrows g={g} plan={atkPlan} blk={blkPlan} pw={atkPwPlan} aim={flow && flow.ts.some(Boolean) ? { uid: flow.uid, targets: flow.ts } : undefined} />
       {bdrag?.moved && <DragLine uid={bdrag.uid} x={bdrag.x} y={bdrag.y} color={bdrag.over === null ? '#9ec3ff' : blockReason(g, findCard(g, bdrag.uid)!, findCard(g, bdrag.over)!) ? '#ef5350' : '#42a5f5'} />}
       {toast && <div className="toast">{toast}</div>}
+      {g && !hintsBlocked() && hintTick >= 0 && (() => { const id = nextHint(g, declaring); return id ? <CoachHint id={id} onDismiss={d => { dismissHint(d); setHintTick(n => n + 1); }} /> : null; })()}
       {stackPick && g && <StackPicker g={g} cards={stackPick.cards} mode={stackPick.mode} defender={curAtkTarget !== undefined ? g.players[curAtkTarget]?.name : undefined} Face={CardFace} onCancel={() => setStackPick(null)} onPick={(cs, mode) => applyStackPick(cs, mode)} />}
       {blockDec && <DecisionDialog key={blockDec.key + blockDec.kind} g={g} d={blockDec} castNow={u => { const c = g.players[HUMAN].exile.find(x => x.uid === u); if (c) startCast(c); }} answer={a => act(g => { answerDecision(g, a); })} Face={CardFace} setHover={id => setHover(id ? { id } : null)} />}
       {!blockDec && flow && flowStage === 'alt' && flowCard && <AltCostDialog name={flowName} opts={[...(canCast(g, HUMAN, flowCard) ? [{ k: '', label: `Cast normally: ${costText(def(flowCard).cost)}` }] : []), ...(def(flowCard).exileAlt && canCast(g, HUMAN, flowCard, { exileAlt: true }) ? [{ k: 'exile', label: `Exile ${def(flowCard).exileAlt!.n} blue cards instead of paying its mana cost` }] : []), ...(me.hand.includes(flowCard) && omniOn(g, HUMAN) && canCast(g, HUMAN, flowCard, { omni: true }) ? [{ k: 'omni', label: 'Cast without paying its mana cost (Omniscience)' }] : []), ...(def(flowCard).surge && canCast(g, HUMAN, flowCard, { surge: true }) ? [{ k: 'surge', label: `Surge: ${costText(def(flowCard).surge!)}` }] : []), ...(def(flowCard).freeCmdr && canCast(g, HUMAN, flowCard, { free: true }) ? [{ k: 'free', label: 'Cast it free (you control a commander)' }] : []), ...(evokeCost(g, HUMAN, flowCard) && canCast(g, HUMAN, flowCard, { evoke: true }) ? [{ k: 'evoke', label: `Evoke: ${costText(evokeCost(g, HUMAN, flowCard)!)}${def(flowCard).evokeExile ? ` — exile a ${({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as const)[def(flowCard).evokeExile!]} card from your hand` : ''} — sacrificed when it enters` }] : []), ...(def(flowCard).overload && canCast(g, HUMAN, flowCard, { overload: true }) ? [{ k: 'overload', label: `Overload: ${costText(def(flowCard).overload!.cost)} — "target" becomes "each"` }] : []), ...(def(flowCard).webSling && canCast(g, HUMAN, flowCard, { webSling: true }) ? [{ k: 'web', label: `Web-slinging: ${costText(def(flowCard).webSling!)} — return a tapped creature you control to hand` }] : [])]} cancel={() => setPending(null)} pick={k => startCast(flowCard, { alt: k as Flow['alt'] })} />}
@@ -1166,8 +1182,15 @@ export default function App() {
         <label className="setrow">AI speed <select value={speed} onChange={e => setSpeed(+e.target.value)}><option value={1100}>Slow</option><option value={600}>Normal</option><option value={200}>Fast</option><option value={40}>Instant</option></select></label>
         <label className="setrow"><input type="checkbox" checked={!stopAll} onChange={e => setStopAll(!e.target.checked)} /> Smart auto-pass <small>Only stop when you can respond, something targets you, or it's your main phase</small></label>
         <label className="setrow"><input type="checkbox" data-hold checked={stopAll} onChange={e => setStopAll(e.target.checked)} /> Hold priority <small>Stop at every priority point, including on your own spells</small></label>
-        <label className="setrow"><input type="checkbox" checked={anim} onChange={e => setAnim(e.target.checked)} /> Animations</label>
+        <label className="setrow">Animations <select data-anim-level value={anim} onChange={e => pickAnim(e.target.value as AnimLevel)}>
+          <option value="off">Off</option>
+          <option value="light">Light (default)</option>
+          <option value="full">Full</option>
+        </select>
+        <small>Also respects your system reduced-motion setting.</small></label>
+        <label className="setrow"><input type="checkbox" data-sound-pref checked={sound} onChange={e => pickSound(e.target.checked)} /> Sound <small>On by default. Short synthesized cues — no sample pack or AI audio. Mute anytime with the Sound button.</small></label>
         <button className="sec" onClick={() => setModal('tips')}>Show tips again</button>
+        <p className="credit">Sound effects are synthesized in the browser with the Web Audio API (CC0 / no third-party samples).</p>
       </div></div>}
       {modal === 'tips' && <div className="modal tips"><div className="mbox">
         <h2>Quick tips</h2>
