@@ -103,6 +103,10 @@ test('iPhone touch: deck, commander, land, spell, attack, block', async ({ page 
   await page.locator('.importbox .x').tap();
   await expect(page.locator('.importbox')).toHaveCount(0);
 
+  // Official precons are grouped and only the newest set starts open; MSC is collapsed.
+  const msc = page.locator('[data-set-toggle="MSC"]');
+  await msc.scrollIntoViewIfNeeded();
+  if (await msc.getAttribute('aria-expanded') !== 'true') await msc.tap();
   const deck = page.locator('[data-deck="precon-msc-the-fantastic-four"]');
   await deck.scrollIntoViewIfNeeded();
   await deck.tap();
