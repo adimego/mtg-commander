@@ -46,7 +46,8 @@ html:not(.compact) .opps{display:contents}
 html:not(.compact) .player.opp[data-seat="left"]{grid-area:seat-left}
 html:not(.compact) .player.opp[data-seat="top"]{grid-area:seat-top}
 html:not(.compact) .player.opp[data-seat="right"]{grid-area:seat-right}
-html:not(.compact) .prompt{grid-area:felt;align-self:center;justify-self:center;padding:0;z-index:5;width:100%}
+html:not(.compact) .centercol{grid-area:felt;align-self:center;justify-self:center;padding:0;z-index:5;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;gap:.35vh}
+html:not(.compact) .prompt{padding:0;z-index:5;width:100%}
 html:not(.compact) .player.me{grid-area:me;min-height:0}
 html:not(.compact) .player.opp[data-seat="left"],
 html:not(.compact) .player.opp[data-seat="right"]{
@@ -177,15 +178,15 @@ html:not(.compact) .stackview{
 .app.discarding .hand,.app.discarding .actionbar,.app.discarding .prompt{z-index:360}
 
 /* stack */
-.stackview{position:absolute;left:calc(50% + var(--meside)/2 - 8vw);top:30vh;transform:translateX(-50%);width:30vw;z-index:60;background:#08110ef2;border:2px solid #ce93d8;border-radius:1rem;box-shadow:0 1.2rem 3rem #000d,0 0 2rem #ce93d855;padding:.6vh .6vw}
-.stackhead{font-weight:900;color:#ce93d8;letter-spacing:.2em;font-size:.95rem;padding:.2rem .3rem .5rem}.stackhead span{letter-spacing:0;color:var(--muted);font-weight:400;margin-left:.4rem}
+.stackview{position:absolute;left:calc(50% + var(--meside)/2 - 8vw);top:30vh;transform:translateX(-50%);width:30vw;z-index:60;background:linear-gradient(180deg,#2a1c12f5,#140c08f5);border:2px solid var(--brass);border-radius:1rem;box-shadow:0 1.2rem 3rem #000d,0 0 1.4rem #e0b42233;padding:.6vh .6vw}
+.stackhead{font-weight:900;color:var(--gold);letter-spacing:.2em;font-size:.95rem;padding:.2rem .3rem .5rem}.stackhead span{letter-spacing:0;color:var(--parchment);opacity:.7;font-weight:400;margin-left:.4rem}
 .sitems{display:flex;flex-direction:column;gap:.4vh;max-height:34vh;overflow:auto}
 .sitem{display:flex;gap:.7vw;align-items:center;background:#ffffff0a;border:2px solid;border-radius:.6rem;padding:.4vh .5vw;position:relative;cursor:default}
 .anim .sitem{animation:zoom .3s cubic-bezier(.2,1.4,.5,1)}@keyframes zoom{from{transform:scale(.6);opacity:0}}
-.sitem.top{background:#ce93d81f}.sitem:not(.top){opacity:.82}.sitem.targetable{outline:.22rem dashed #76ff03;cursor:crosshair;opacity:1}
+.sitem.top{background:#e0b42222;box-shadow:inset 0 0 0 1px #e0b42255}.sitem:not(.top){opacity:.82}.sitem.targetable{outline:.22rem dashed #76ff03;cursor:crosshair;opacity:1}
 .scard{width:6.5vh;flex:none}.sinfo{display:flex;flex-direction:column;gap:.15rem;min-width:0;font-size:1rem}.smeta{color:var(--muted);font-size:.85rem}
 .kind{font-size:.65rem;font-weight:900;padding:.05rem .35rem;border-radius:.25rem;align-self:flex-start}.k-spell{background:#7e57c2;color:#fff}.k-trigger{background:#ff9800;color:#000}.k-ability{background:#26a69a;color:#fff}
-.next{position:absolute;right:.5rem;top:.35rem;font-size:.65rem;font-weight:900;color:#ce93d8}
+.next{position:absolute;right:.5rem;top:.35rem;font-size:.65rem;font-weight:900;color:var(--gold)}
 
 /* sidebar */
 .preview{padding:1vh .8vw;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:.6vh;flex:none}
@@ -436,7 +437,8 @@ html.compact .atkrow{display:flex;flex-wrap:wrap;gap:.35rem;overflow-x:hidden;ov
 html.compact .atkrow .slot{flex:0 0 auto;width:var(--cw);min-width:var(--cw);height:calc(var(--cw) * 1.4);min-height:calc(var(--cw) * 1.4)}
 html.compact .atkrow .slot.tapped,html.compact .opp .slot.tapped{width:var(--cw);min-width:var(--cw)}
 html.compact.short .opps{max-height:112px}
-html.compact .prompt{grid-row:2;padding:.1rem .4rem;font-size:.82rem}
+html.compact .centercol{grid-row:2;display:flex;flex-direction:column;min-height:0;gap:.15rem;padding:.1rem .4rem}
+html.compact .prompt{padding:0;font-size:.82rem}
 html.compact .prompt span{padding:.28rem .7rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 html.compact .player.me{grid-row:3;display:flex;flex-direction:column;min-height:0;overflow:auto;padding:.15rem .35rem .55rem;margin:0;gap:.2rem;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 html.compact .hand{
@@ -517,7 +519,7 @@ html.compact .boardtoggle{flex:none;min-width:44px;min-height:44px;padding:0 .45
 html.compact .app.oppopen .opps{display:none}
 html.compact .app.oppopen .table{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto auto}
 html.compact .app.oppopen .oppview{grid-area:1/1;min-height:0}
-html.compact .app.oppopen .prompt{grid-area:2/1}
+html.compact .app.oppopen .centercol{grid-area:2/1}
 html.compact .app.oppopen .hand{grid-area:3/1}
 html.compact .app.oppopen .actionbar{grid-area:4/1}
 html.compact .app.oppopen:not(.isblocking) .player.me{display:none}
@@ -528,29 +530,13 @@ html.compact .app.oppopen.isblocking .actionbar{grid-area:5/1}
 html.compact.wide .app.oppopen .table,
 html.compact.wide .app.oppopen.isblocking .table{grid-template-columns:minmax(0,1.8fr) minmax(240px,1fr);grid-template-rows:auto minmax(0,1fr) auto auto}
 html.compact.wide .app.oppopen .oppview{grid-area:1/1/-1/2}
-html.compact.wide .app.oppopen .prompt{grid-area:1/2}
+html.compact.wide .app.oppopen .centercol{grid-area:1/2}
 html.compact.wide .app.oppopen .player.me{display:flex;grid-area:2/2}
 html.compact.wide .app.oppopen .hand{grid-area:3/2}
 html.compact.wide .app.oppopen .actionbar{grid-area:4/2}
 /* Keep the stack in the flow so it does not cover the hand or the enemy cards. */
 html.compact .app.oppopen .stackview{position:relative!important;inset:auto!important;transform:none!important;width:auto!important;max-height:8rem;z-index:5;margin:0 .3rem}
-html.compact .app.oppopen:has(.stackview) .table{grid-template-rows:minmax(0,1fr) auto auto auto auto}
-html.compact .app.oppopen:has(.stackview) .stackview{grid-area:2/1}
-html.compact .app.oppopen:has(.stackview) .prompt{grid-area:3/1}
-html.compact .app.oppopen:has(.stackview) .hand{grid-area:4/1}
-html.compact .app.oppopen:has(.stackview) .actionbar{grid-area:5/1}
-html.compact .app.oppopen.isblocking:has(.stackview) .table{grid-template-rows:minmax(0,1.3fr) auto auto minmax(100px,.8fr) auto auto}
-html.compact .app.oppopen.isblocking:has(.stackview) .player.me{grid-area:4/1}
-html.compact .app.oppopen.isblocking:has(.stackview) .hand{grid-area:5/1}
-html.compact .app.oppopen.isblocking:has(.stackview) .actionbar{grid-area:6/1}
-html.compact.wide .app.oppopen:has(.stackview) .table,
-html.compact.wide .app.oppopen.isblocking:has(.stackview) .table{grid-template-columns:minmax(0,1.8fr) minmax(240px,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto}
-html.compact.wide .app.oppopen:has(.stackview) .oppview{grid-area:1/1/-1/2}
-html.compact.wide .app.oppopen:has(.stackview) .prompt{grid-area:1/2}
-html.compact.wide .app.oppopen:has(.stackview) .stackview{grid-area:2/2;max-height:6.5rem}
-html.compact.wide .app.oppopen:has(.stackview) .player.me{display:flex;grid-area:3/2}
-html.compact.wide .app.oppopen:has(.stackview) .hand{grid-area:4/2}
-html.compact.wide .app.oppopen:has(.stackview) .actionbar{grid-area:5/2}
+html.compact.wide .app.oppopen .stackview,html.compact .app.oppopen .stackview.open{max-height:8rem}
 html.compact .oppview.lost{opacity:.45;filter:grayscale(.8)}
 html.compact .oppview{
   --cw:116px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
@@ -699,7 +685,7 @@ html.compact.wide .player.opp:nth-child(1){grid-column:1;grid-row:1}
 html.compact.wide .player.opp:nth-child(2){grid-column:2;grid-row:1}
 html.compact.wide .player.opp:nth-child(3){grid-column:3;grid-row:1}
 html.compact.wide .player.me{grid-column:1 / -1;grid-row:2;overflow:hidden;min-height:0;display:flex;flex-direction:column;padding:.15rem .3rem}
-html.compact.wide .prompt{grid-column:1 / -1;grid-row:3}
+html.compact.wide .centercol{grid-column:1 / -1;grid-row:3}
 html.compact.wide .hand{
   grid-column:1 / -1;grid-row:4;max-height:none;height:auto;
   min-height:calc(var(--hand-h) + .75rem);align-items:center;overflow-x:auto;overflow-y:hidden;
@@ -713,7 +699,7 @@ html.compact.wide .app.discarding .hcard{width:var(--hand-w);min-width:var(--han
 html.compact.wide .app.discarding .hinner .cimg,html.compact.wide .app.discarding .hinner .frame{max-height:none;width:100%;height:100%;object-fit:contain;object-position:center top}
 html.compact.wide .actionbar{grid-column:1 / -1;grid-row:5}
 html.compact.wide .app.incombat .player.opp,html.compact.wide .app.incombat .player.me{visibility:hidden}
-html.compact.wide .combatdock{grid-column:1 / -1;grid-row:1 / 3;z-index:40;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:#0c1412f5;border:1px solid var(--line);border-radius:.5rem}
+html.compact.wide .combatdock{grid-column:1 / -1;grid-row:1 / 3;z-index:40;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:linear-gradient(180deg,#2a1c12f7,#140c08f7);border:1px solid var(--brass);border-radius:.6rem;box-shadow:inset 0 1px 0 #fff1,0 .4rem 1.2rem #0008}
 html.compact.wide .combatbar{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;padding:.25rem .35rem;flex:none}
 html.compact.wide .combatbar button,html.compact.wide .defbtns button,html.compact.wide .blockerchips .gtile,html.compact.wide .combatrow .gtile.big,html.compact.wide .brow .gtile.big{min-height:44px;min-width:44px}
 html.compact.wide .combatscroll{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:.2rem .35rem .4rem}
@@ -793,3 +779,34 @@ html.compact.wide .boardtoggle{min-width:44px;min-height:32px}
 html.compact .modal.choice.maybanner{padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 5.2rem)}
 .paygroup .pickgrid{margin-bottom:.2rem}
 .actionbar [data-pay-mana="choose"]{box-shadow:0 0 0 2px var(--brass-hi)}
+
+
+/* P5: center-column stack, status chips, dock polish */
+html:not(.compact) .stackview{align-self:center;margin-bottom:0}
+.statuschips{display:inline-flex;flex-wrap:wrap;gap:.25rem;align-items:center;margin-left:.2rem}
+.monarchchip,.speedchip,.phasedchip{
+  display:inline-flex;align-items:center;gap:.2rem;padding:.1rem .4rem;border-radius:.4rem;
+  font-size:.72rem;font-weight:800;letter-spacing:.02em;border:1px solid var(--brass);color:#1a1300;
+}
+.monarchchip{background:linear-gradient(180deg,var(--brass-hi),var(--brass));}
+.speedchip{background:linear-gradient(180deg,#f0c14b,#c48920);color:#1a1300}
+.speedchip[data-speed="4"]{background:linear-gradient(180deg,#ffe082,#e0b422)}
+.phasedchip{position:relative;background:#3a2818;color:var(--parchment)}
+.phasedtray{display:none;position:absolute;left:0;top:calc(100% + .2rem);z-index:8;min-width:8rem;padding:.3rem .45rem;background:#1a1008f5;border:1px solid var(--brass);border-radius:.4rem;color:var(--parchment);font-weight:600;white-space:nowrap}
+.phasedchip:hover .phasedtray,.phasedchip:focus-within .phasedtray{display:flex;flex-direction:column;gap:.15rem}
+html.compact .phasedtray{display:flex;position:static;background:none;border:0;padding:0 0 0 .25rem;min-width:0}
+html.compact .phasedtray span{font-size:.68rem;opacity:.85}
+
+/* Stack lives in the center column with the prompt, so it cannot cover the hand or action bar. */
+html.compact .centercol .stackview{
+  position:relative!important;inset:auto!important;transform:none!important;
+  width:auto!important;max-height:28dvh;z-index:5;margin:0;
+  left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;
+}
+html.compact.wide .centercol .stackview{max-height:16dvh}
+html.compact.wide.short .centercol .stackview{max-height:12dvh}
+html.compact .centercol .stackview.shut{max-height:none}
+html:not(.compact) .centercol .stackview{
+  position:relative!important;top:auto!important;left:auto!important;right:auto!important;transform:none!important;
+  width:min(28vw,100%);max-height:36vh;z-index:60;align-self:center;margin:0;
+}

@@ -8,6 +8,7 @@ import { DragEvent, type ReactElement, useCallback, useEffect, useLayoutEffect, 
 import { backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, canNinjutsu, ninjutsu, sneakRets, emblemsOf, teamworkPick, modesMax, sorceryTiming, Game, Card, CardDef, Target, TargetSpec, StackItem, Cost, newGame, layer, startGame, mulligan, def, isType, hasKw, power, toughness, costOf, canCast, canPlayLand, castSpell, playLand, validTarget, canAttack, declareAttackers, declareBlockers, attackers, canBlock, opponents, findCard, locate, COLORS, STEPS, DECKS, CARDS, manaAvailable, pass, activate, canActivate, chooseTriggerTargets, describeTarget, validSlot, spellSlots, abilitySlots, trigSlots, answerDecision, maxX, modeRange, castZone, tapForMana, ctr, costText, defenders, isCommander, blockReason, menaceShort, registerCards, omniOn, topLook, topCastable, faceCommanders, visibleSpell, log, checkState, abilitiesOf, canUnlockDoor, unlockDoor, spellReplicate , evokeCost, wardBlightAmounts, payBlight, crewCands, broodshipCastOk, broodshipLandCands, manaSources, planPayment} from './engine/engine';
 import { AI_RANDOM, buildAiPool, normalizeAiPicks, resolveAiDecks } from './setup/aiDecks';
 import { AttackDock, BlockDock, GlanceBoard, commanderCastInfo } from './Duo';
+import { StatusChips } from './StatusChips';
 import { needsBack, type BoardViews } from './setup/views';
 import { DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, TeamworkDialog, XDialog, ModesDialog, BlightCostDialog, WardBlightDialog, StationDialog, BroodshipDialog, PayManaDialog } from './Dialogs';
 import type { TSlot, Modes } from './engine/types';
@@ -215,6 +216,7 @@ function PlayerHeader({ ui, pid, big, trail }: { ui: UI; pid: number; big?: bool
         </div>
       </div>
       <LifeTotal v={p.life} big={big} />{p.poison ? <span className="poison" data-poison={p.poison} title="poison counters (10 loses)">☠ {p.poison}</span> : null}{(p.energy ?? 0) > 0 ? <span className="energy" data-energy={p.energy} title="energy counters">{'{E}'.repeat(Math.min(p.energy!, 8))}{p.energy! > 8 ? ` ×${p.energy}` : ` ${p.energy}`}</span> : null}
+      <StatusChips g={g} pid={pid} />
       {trail}
       <CommandZone ui={ui} pid={pid} />
     </div>
@@ -300,7 +302,7 @@ function StackView({ g, ui }: { g: Game; ui: UI }) {
   const items = [...g.stack].reverse();
   const shown = !ui.compact || ui.stackOpen;
   return (
-    <div className={`stackview ${shown ? 'open' : 'shut'}`} data-stack-open={shown ? '1' : '0'}>
+    <div className={`stackview ${shown ? 'open' : 'shut'}`} data-stack-open={shown ? '1' : '0'} data-stack-col="1">
       {ui.compact
         ? <button type="button" className="stackhead" aria-expanded={shown} onClick={() => ui.toggleStack()}>THE STACK <span>{items.length} item{items.length > 1 ? 's' : ''} · {shown ? '▾ hide' : '▸ show'}</span></button>
         : <div className="stackhead">THE STACK <span>{items.length} item{items.length > 1 ? 's' : ''} · top resolves first</span></div>}
@@ -357,7 +359,8 @@ function Arrows({ g, plan, blk, pw, aim }: { g: Game; plan: Record<number, numbe
         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - Math.abs(a.x - b.x) * 0.15;
         const dash = dashed ? 'stroke-dasharray="12 8"' : '';
         const glow = reduce ? '' : ' filter="url(#glow)"';
-        lines.push('<path data-aim="' + kind + '" d="M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y + '" fill="none" stroke="' + color + '" stroke-width="5" stroke-linecap="round" ' + dash + ' marker-end="url(#ah-' + color.slice(1) + ')" opacity="0.92"' + glow + '/>');
+        lines.push('<path data-aim-shadow="' + kind + '" d="M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y + '" fill="none" stroke="#1a1008" stroke-width="8" stroke-linecap="round" ' + dash + ' opacity="0.55"/>');
+        lines.push('<path data-aim="' + kind + '" d="M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y + '" fill="none" stroke="' + color + '" stroke-width="5" stroke-linecap="round" ' + dash + ' marker-end="url(#ah-' + color.slice(1) + ')" opacity="0.96"' + glow + '/>');
       };
       for (const a of attackers(g)) {
         for (const b of a.blockedBy ?? []) add(q(`[data-uid="${b}"]`), q(`[data-uid="${a.uid}"]`), '#42a5f5', false, 'block');
@@ -1045,7 +1048,10 @@ export default function App() {
         {wide && blocking && <BlockDock g={g} plan={blkPlan} selected={selBlocker} onPick={toggleBlocker} onAssign={uid => { if (selBlocker === null) return; const b = findCard(g, selBlocker); const a = findCard(g, uid); if (!b || !a) return; const r = blockReason(g, b, a); if (r) flash(r); else setBlkPlan({ ...blkPlan, [selBlocker]: uid }); setSelBlocker(null); }} onUnassign={uid => { const p = { ...blkPlan }; delete p[uid]; setBlkPlan(p); }} onMove={moveBlocker} onPreview={c => { setHover({ id: c.id, uid: c.uid }); if (compact) setZoom({ id: c.id, uid: c.uid }); }} />}
         {compact && viewOpp !== null && <OppBoardView ui={ui} pid={viewOpp} />}
         <div className="opps">{[1, 2, 3].map(i => <OppPanel key={i} ui={ui} pid={i} />)}</div>
+        <div className="centercol">
         <div className={`prompt ${tone}`}><span>{prompt}</span></div>
+        <StackView g={g} ui={ui} />
+        </div>
         <section className={`player me ${g.active === HUMAN ? 'active' : ''} ${isTarget({ player: HUMAN }) ? 'targetable' : ''}`} style={{ ['--pc' as string]: PCOLORS[0] }} data-player={HUMAN}
           onClick={() => isTarget({ player: HUMAN }) && targetClick({ player: HUMAN })} onDragOver={e => { if (isTarget({ player: HUMAN })) e.preventDefault(); }} onDrop={e => dropOn({ player: HUMAN }, e)}>
           {wide ? <GlanceBoard ui={ui} pid={HUMAN} /> : <><div className="meside"><PlayerHeader ui={ui} pid={HUMAN} big /><CmdDamage g={g} pid={HUMAN} /><Emblems g={g} pid={HUMAN} /></div>
@@ -1076,7 +1082,6 @@ export default function App() {
           ...(backCastable(g, HUMAN, c) && canCast(g, HUMAN, c, { back: true }) ? [<button key={`ab${c.uid}`} data-aftermath={c.uid} onClick={() => { flipFace(c); startCast(c); }} onMouseEnter={() => setHover({ id: def(c).back?.id ?? c.id })} onMouseLeave={() => setHover(null)}>▶ Aftermath {def(c).back?.name ?? def(c).name}</button>] : []),
           ...abilitiesOf(g, c).map((a, i) => a.zone === 'graveyard' && canActivate(g, HUMAN, c, i) ? <button key={`a${c.uid}-${i}`} onClick={() => activateAb(c, i)} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}>🪦 {def(c).name}: {abCost(a)}</button> : null).filter(Boolean)]);
           return gy.length ? <div className="gyplay">{gy}</div> : null; })()}
-        <StackView g={g} ui={ui} />
         <div className="actionbar">
           {secondary.map(b => <button key={b.label} className="sec" onClick={b.run}>{b.label}{b.key && <kbd>{b.key}</kbd>}</button>)}
           {g?.started && g.winner === null && <button type="button" className={`sec${payArmed ? ' on' : ''}`} data-pay-mana={payArmed ? 'choose' : 'auto'} onClick={() => setPayArmed(a => !a)}>{payArmed ? 'Pay mana: choose' : 'Pay mana: auto'}</button>}
