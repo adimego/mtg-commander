@@ -77,6 +77,52 @@ async function stageBoard(page: Page, o: { stuffed: boolean; withStack: boolean;
   }, o);
 }
 
+async function stageCrowdedLands(page: Page, withStack: boolean) {
+  await page.evaluate((withStack) => {
+    const w = window as unknown as { __ca: { act: (f: (g: any) => void) => void; compile: (spec: Record<string, unknown>) => string } };
+    const ca = w.__ca;
+    const mkSpec = (name: string, type_line: string, oracle_text: string, ci: string[] = []) =>
+      ca.compile({ name, type_line, oracle_text, colors: [], color_identity: ci, mana_cost: '', keywords: [] });
+    const island = mkSpec('Island', 'Basic Land — Island', '{T}: Add {U}.', ['U']);
+    const plains = mkSpec('Plains', 'Basic Land — Plains', '{T}: Add {W}.', ['W']);
+    const passage = mkSpec('Fabled Passage', 'Land', '{T}, Sacrifice Fabled Passage: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.');
+    const wilds = mkSpec('Evolving Wilds', 'Land', '{T}, Sacrifice Evolving Wilds: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.');
+    const myriad = mkSpec('Myriad Landscape', 'Land', '{T}: Add {C}.\n{2}, {T}, Sacrifice Myriad Landscape: Search your library for two basic land cards that share a land type, put them onto the battlefield tapped, then shuffle.');
+    const castle = mkSpec('Castle Ardenvale', 'Land', 'Castle Ardenvale enters the battlefield tapped unless you control a Plains.\n{T}: Add {W}.\n{2}{W}{W}, {T}: Create a 1/1 white Human creature token.', ['W']);
+    const war = mkSpec('War Room', 'Land', '{T}: Add {C}.\n{3}, {T}, Pay 1 life: Draw a card.');
+    const bastion = mkSpec("Karn's Bastion", 'Land', '{T}: Add {C}.\n{4}, {T}: Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)');
+    const bear = ca.compile({ name: 'Grizzly Bears', type_line: 'Creature — Bear', oracle_text: '', colors: ['G'], color_identity: ['G'], mana_cost: '{1}{G}', power: '2', toughness: '2', keywords: [] });
+    const rock = ca.compile({ name: 'Sol Ring', type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}.', colors: [], color_identity: [], mana_cost: '{1}', keywords: [] });
+    const shock = ca.compile({ name: 'Shock', type_line: 'Instant', oracle_text: 'Shock deals 2 damage to any target.', colors: ['R'], color_identity: ['R'], mana_cost: '{R}', keywords: [] });
+    const specials = [passage, wilds, myriad, castle, war, bastion];
+    ca.act(g => {
+      const mk = (id: string, owner: number) => ({ uid: g.nextUid++, id, owner, tapped: false, sick: false, damage: 0, pp: 0, pt: 0 });
+      for (const p of g.players) {
+        const lands = p.id === 0
+          ? [...Array.from({ length: 4 }, () => mk(island, 0)), ...Array.from({ length: 4 }, () => mk(plains, 0)), ...specials.map(id => mk(id, 0))]
+          : Array.from({ length: 4 }, () => mk(island, p.id));
+        p.battlefield = [
+          ...Array.from({ length: 3 }, () => mk(bear, p.id)),
+          ...Array.from({ length: 2 }, () => mk(rock, p.id)),
+          ...lands,
+        ];
+        if (p.id === 0) p.hand = Array.from({ length: 7 }, () => mk(shock, 0));
+      }
+      g.active = 0; g.step = 'main1'; g.awaiting = null; g.priority = 0; g.passes = 0;
+      g.pending = []; g.decision = null; g.choice = null; g.res = null; g.winner = null;
+      if (withStack) {
+        const src = g.players[0].hand[0];
+        g.stack = [0, 1, 2].map(i => ({
+          id: 1000 + i, kind: 'spell', controller: 0, sourceId: shock, sourceUid: src ? src.uid : 1,
+          card: src, effects: [], label: 'Shock',
+        }));
+      } else {
+        g.stack = [];
+      }
+    });
+  }, withStack);
+}
+
 async function stageDecision(page: Page, kind: 'scry' | 'surveil' | 'orderTop' | 'pick') {
   await page.evaluate((kind) => {
     const w = window as unknown as { __ca: { act: (f: (g: any) => void) => void; compile: (spec: Record<string, unknown>) => string } };
@@ -208,6 +254,46 @@ async function assertNoOverlap(page: Page, label: string) {
   expect(hits, hits.join('\n')).toEqual([]);
 }
 
+async function assertActionBarClear(page: Page, label: string) {
+  const buttons: { name: string; box: Box }[] = [];
+  for (const btn of await page.locator('.actionbar button').all()) {
+    const b = await visibleBox(btn);
+    const name = ((await btn.innerText()).replace(/\s+/g, ' ').trim()) || 'button';
+    if (b && b.w > 0 && b.h > 0) buttons.push({ name, box: b });
+  }
+  expect(buttons.length, `no action-bar buttons visible (${label})`).toBeGreaterThan(0);
+
+  const targets: { name: string; box: Box }[] = [];
+  const add = async (name: string, loc: Locator) => {
+    const n = await loc.count();
+    for (let i = 0; i < n; i++) {
+      const vis = await visibleBox(loc.nth(i));
+      if (vis && vis.w > 0 && vis.h > 0) targets.push({ name: n > 1 ? `${name}[${i}]` : name, box: vis });
+    }
+  };
+  await add('land chip', page.locator('.player.me .lands .landchip, [data-glance="0"] [data-group="lands"] .gtile, [data-glance="0"] [data-group="lands"] button'));
+  await add('activate', page.locator('.player.me .lands .landabs button'));
+  await add('hand face', page.locator('.hand .hinner'));
+  for (const seat of ['left', 'top', 'right']) {
+    await add(`${seat} seat`, page.locator(`.player.opp[data-seat="${seat}"]`));
+  }
+  await add('stack', page.locator('.stackview'));
+  await add('prompt', page.locator('.prompt span, .prompt'));
+
+  const hits: string[] = [];
+  for (const btn of buttons) {
+    for (const t of targets) {
+      const ix = Math.max(0, Math.min(btn.box.r, t.box.r) - Math.max(btn.box.l, t.box.l));
+      const iy = Math.max(0, Math.min(btn.box.b, t.box.b) - Math.max(btn.box.t, t.box.t));
+      const area = ix * iy;
+      if (area >= 20 && ix >= 3 && iy >= 3) {
+        hits.push(`${btn.name} overlaps ${t.name} by ${Math.round(area)}px (${ix.toFixed(1)}x${iy.toFixed(1)}) (${label})`);
+      }
+    }
+  }
+  expect(hits, hits.join('\n')).toEqual([]);
+}
+
 async function runDesktop(browser: Browser, size: [number, number], scenario: 'modest' | 'stuffed-stack') {
   const [w, h] = size;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: false });
@@ -237,6 +323,29 @@ test.describe('desktop table overlap', () => {
   }
 });
 
+test.describe('desktop action bar on a crowded land row', () => {
+  for (const size of DESKTOP) {
+    test(`bar stays off lands, hand, seats, stack and prompt at ${size[0]}x${size[1]}`, async ({ browser }) => {
+      const [w, h] = size;
+      for (const withStack of [false, true]) {
+        const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: false });
+        const page = await ctx.newPage();
+        try {
+          await boot(page);
+          await expect(page.locator('html.compact')).toHaveCount(0);
+          await stageCrowdedLands(page, withStack);
+          await page.waitForTimeout(80);
+          if (withStack) await expect(page.locator('.stackview')).toBeVisible();
+          await expect(page.locator('.actionbar button').first()).toBeVisible();
+          await assertActionBarClear(page, `${w}x${h} crowded${withStack ? '+stack' : ''}`);
+        } finally {
+          await ctx.close();
+        }
+      }
+    });
+  }
+});
+
 test('iPhone layout keeps the hand off the action bar and stack', async ({ page }) => {
   await boot(page);
   await expect(page.locator('html.compact')).toHaveCount(1);
@@ -247,6 +356,8 @@ test('iPhone layout keeps the hand off the action bar and stack', async ({ page 
   const head = page.locator('button.stackhead');
   if (await head.count() && await head.getAttribute('aria-expanded') === 'false') await head.tap();
   await assertNoOverlap(page, 'iphone stacked');
+  await stageCrowdedLands(page, false);
+  await assertActionBarClear(page, 'iphone crowded lands');
 });
 
 test('Duo layouts keep the hand off the action bar and stack', async ({ browser }) => {
@@ -263,6 +374,8 @@ test('Duo layouts keep the hand off the action bar and stack', async ({ browser 
       const head = page.locator('button.stackhead');
       if (await head.count() && await head.getAttribute('aria-expanded') === 'false') await head.tap();
       await assertNoOverlap(page, `duo ${size[0]}x${size[1]} stacked`);
+      await stageCrowdedLands(page, false);
+      await assertActionBarClear(page, `duo ${size[0]}x${size[1]} crowded lands`);
     } finally {
       await ctx.close();
     }
