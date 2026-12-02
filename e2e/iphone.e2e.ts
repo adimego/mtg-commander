@@ -275,16 +275,21 @@ test('iPhone touch: deck, commander, land, spell, attack, block', async ({ page 
   // Stage a single incoming attacker and use the same tap-to-block path.
   if (!blocked) {
     const staged = await page.evaluate(() => {
-      const w = window as unknown as { __ca: { act: (f: (g: any) => void) => void; game: () => any; CARDS: Record<string, { types: string[] }> } };
+      const w = window as unknown as { __ca: { act: (f: (g: any) => void) => void; game: () => any; CARDS: Record<string, { types: string[] }>; compile: (o: Record<string, unknown>) => string } };
       w.__ca.act(g => {
         const isC = (c: { id: string }) => (w.__ca.CARDS[c.id]?.types ?? []).includes('Creature');
-        const mine = g.players[0].battlefield.find((c: { id: string; tapped?: boolean }) => isC(c) && !c.tapped) ?? g.players[0].battlefield.find(isC);
+        const mk = (id: string, owner: number) => ({ uid: g.nextUid++, id, owner, tapped: false, sick: false, damage: 0, pp: 0, pt: 0 });
+        let mine = g.players[0].battlefield.find((c: { id: string; tapped?: boolean }) => isC(c) && !c.tapped) ?? g.players[0].battlefield.find(isC);
         let foe: { uid: number; owner: number } | undefined;
         for (const pid of [1, 2, 3]) {
           foe = g.players[pid].battlefield.find(isC);
           if (foe) break;
         }
-        if (!mine || !foe) return;
+        if (!mine || !foe) {
+          const id = w.__ca.compile({ name: 'Grizzly Bears', type_line: 'Creature — Bear', oracle_text: '', colors: ['G'], color_identity: ['G'], mana_cost: '{1}{G}', power: '2', toughness: '2', keywords: [] });
+          if (!mine) { mine = mk(id, 0); g.players[0].battlefield.push(mine); }
+          if (!foe) { foe = mk(id, 1); g.players[1].battlefield.push(foe); }
+        }
         g.active = foe.owner; g.step = 'blockers'; g.awaiting = 'block'; g.blockersDone = []; g.priority = null;
         g.stack = []; g.pending = []; g.decision = null; g.choice = null; g.winner = null;
         for (const p of g.players) for (const c of p.battlefield) { delete c.attacking; delete c.blocking; c.blockedBy = []; }
