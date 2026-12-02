@@ -5,11 +5,11 @@ import type { ScryCard } from './import/scryfall';
 import * as decks from './import/deck';
 import { createPortal } from 'react-dom';
 import { DragEvent, type ReactElement, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, canNinjutsu, ninjutsu, sneakRets, emblemsOf, teamworkPick, modesMax, sorceryTiming, Game, Card, CardDef, Target, TargetSpec, StackItem, Cost, newGame, layer, startGame, mulligan, def, isType, hasKw, power, toughness, costOf, canCast, canPlayLand, castSpell, playLand, validTarget, canAttack, declareAttackers, declareBlockers, attackers, canBlock, opponents, findCard, locate, COLORS, STEPS, DECKS, CARDS, manaAvailable, pass, activate, canActivate, chooseTriggerTargets, describeTarget, validSlot, spellSlots, abilitySlots, trigSlots, answerDecision, maxX, modeRange, castZone, tapForMana, ctr, costText, defenders, isCommander, blockReason, menaceShort, registerCards, omniOn, topLook, topCastable, faceCommanders, visibleSpell, log, checkState, abilitiesOf, canUnlockDoor, unlockDoor, spellReplicate , evokeCost, wardBlightAmounts, payBlight, crewCands, broodshipCastOk, broodshipLandCands} from './engine/engine';
+import { backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, canNinjutsu, ninjutsu, sneakRets, emblemsOf, teamworkPick, modesMax, sorceryTiming, Game, Card, CardDef, Target, TargetSpec, StackItem, Cost, newGame, layer, startGame, mulligan, def, isType, hasKw, power, toughness, costOf, canCast, canPlayLand, castSpell, playLand, validTarget, canAttack, declareAttackers, declareBlockers, attackers, canBlock, opponents, findCard, locate, COLORS, STEPS, DECKS, CARDS, manaAvailable, pass, activate, canActivate, chooseTriggerTargets, describeTarget, validSlot, spellSlots, abilitySlots, trigSlots, answerDecision, maxX, modeRange, castZone, tapForMana, ctr, costText, defenders, isCommander, blockReason, menaceShort, registerCards, omniOn, topLook, topCastable, faceCommanders, visibleSpell, log, checkState, abilitiesOf, canUnlockDoor, unlockDoor, spellReplicate , evokeCost, wardBlightAmounts, payBlight, crewCands, broodshipCastOk, broodshipLandCands, manaSources, planPayment} from './engine/engine';
 import { AI_RANDOM, buildAiPool, normalizeAiPicks, resolveAiDecks } from './setup/aiDecks';
 import { AttackDock, BlockDock, GlanceBoard, commanderCastInfo } from './Duo';
 import { needsBack, type BoardViews } from './setup/views';
-import { DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, TeamworkDialog, XDialog, ModesDialog, BlightCostDialog, WardBlightDialog, StationDialog, BroodshipDialog } from './Dialogs';
+import { DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, TeamworkDialog, XDialog, ModesDialog, BlightCostDialog, WardBlightDialog, StationDialog, BroodshipDialog, PayManaDialog } from './Dialogs';
 import type { TSlot, Modes } from './engine/types';
 import { tick, waitingForHuman, shouldAutoPass, PassOpts } from './engine/controller';
 import { groupTiles, stackCaption, crowdedCardWidth, pickFromStack, type Tile } from './stacks';
@@ -32,7 +32,7 @@ const KW_HELP: Record<string, string> = {
 type AbLike = { tap?: boolean; untap?: boolean; mana?: Cost; sac?: boolean; loyalty?: number; loyX?: boolean; sacF?: { n: number }; discard?: number; life?: number; remC?: { kind: string; n: number }; exileGy?: { n: number; self?: boolean }; tapF?: { n: number } };
 const abCost = (a: AbLike) => [a.loyalty !== undefined ? (a.loyX ? '−X' : `${a.loyalty > 0 ? '+' : a.loyalty === 0 ? '±' : '−'}${Math.abs(a.loyalty)}`) : '', a.mana ? costText(a.mana) : '', a.tap ? '{T}' : '', a.untap ? '{Q}' : '', a.sac ? 'Sac' : '', a.sacF ? `Sac ${a.sacF.n}` : '', a.discard ? `Discard ${a.discard}` : '', a.life ? `${a.life} life` : '', a.remC ? `−${a.remC.n} ${a.remC.kind}` : '', a.exileGy ? (a.exileGy.self ? 'Exile from gy' : `Exile ${a.exileGy.n} from gy`) : '', a.tapF ? `Tap ${a.tapF.n}` : ''].filter(Boolean).join(', ');
 /** A cast or activation being set up: kicker → X → modes → one target per active slot. */
-type Flow = { kind: 'cast' | 'ability' | 'trigger'; uid: number; idx?: number; alt?: 'evoke' | 'web' | 'free' | 'overload' | 'omni' | 'surge' | 'exile' | ''; warp?: boolean; morph?: boolean; impending?: boolean; sneak?: boolean; teamwork?: boolean; kicked?: boolean; blightPaid?: boolean; blightUids?: number[]; x?: number; modes?: number[]; orPay?: boolean; door?: number; replicate?: number; squad?: number; crew?: number[]; sacs?: number[]; gift?: number | false; fuse?: boolean; ts: (Target | undefined)[] };
+type Flow = { kind: 'cast' | 'ability' | 'trigger'; uid: number; idx?: number; alt?: 'evoke' | 'web' | 'free' | 'overload' | 'omni' | 'surge' | 'exile' | ''; warp?: boolean; morph?: boolean; impending?: boolean; sneak?: boolean; teamwork?: boolean; kicked?: boolean; blightPaid?: boolean; blightUids?: number[]; x?: number; modes?: number[]; orPay?: boolean; door?: number; replicate?: number; squad?: number; crew?: number[]; sacs?: number[]; gift?: number | false; fuse?: boolean; ts: (Target | undefined)[]; /** Set after the optional Pay mana sheet; empty means auto-pay. */ prefer?: number[]; payAsked?: boolean };
 type PendingAct = Flow;
 const SAVED0 = decks.activateAll();
 const PRECONS = loadPrecons();
@@ -478,6 +478,7 @@ export default function App() {
   const [anim, setAnim] = useState(true);
   const [passUntil, setPassUntil] = useState<number | null>(null);
   const [pending, setPending] = useState<PendingAct | null>(null);
+  const [payArmed, setPayArmed] = useState(false);
   const [atkTarget, setAtkTarget] = useState<number | null>(null);
   const [atkPlan, setAtkPlan] = useState<Record<number, number>>({});
   const [atkPwPlan, setAtkPwPlan] = useState<Record<number, number>>({});
@@ -574,7 +575,7 @@ export default function App() {
   const flowSlots: TSlot[] = flowModes?.repeat && flow?.modes ? flow.modes.flatMap(i => modeRange(flowModes, i).map(j => flowModes.list.flatMap(md => md.tslots ?? [])[j])) : baseSlots;
   const flowModesEff = flowModes && flow?.kind === 'cast' && g ? { ...flowModes, max: modesMax(g, HUMAN, flowModes, { teamwork: flow.teamwork }) } : flowModes;
   const flowActive = flowModes?.repeat && flow?.modes ? flowSlots.map((_, i) => i) : flowModes ? (flow?.modes ?? []).flatMap(i => modeRange(flowModes, i)) : flowSlots.map((_, i) => i);
-  const flowStage: null | 'alt' | 'or' | 'teamwork' | 'warp' | 'morph' | 'impending' | 'kicker' | 'gift' | 'blight' | 'door' | 'replicate' | 'squad' | 'x' | 'modes' | 'targets' | 'wardBlight' | 'station' | 'broodship' = !g || !flow ? null
+  const flowStage: null | 'alt' | 'or' | 'teamwork' | 'warp' | 'morph' | 'impending' | 'kicker' | 'gift' | 'blight' | 'door' | 'replicate' | 'squad' | 'x' | 'modes' | 'targets' | 'wardBlight' | 'station' | 'broodship' | 'pay' = !g || !flow ? null
     : flow.kind === 'cast' && flowCard && flow.alt === undefined && (evokeCost(g, HUMAN, flowCard) || def(flowCard).webSling || def(flowCard).freeCmdr || def(flowCard).overload || (me!.hand.includes(flowCard) && omniOn(g, HUMAN)) || (!!def(flowCard).surge && canCast(g, HUMAN, flowCard, { surge: true }))) ? 'alt'
     : flow.kind === 'cast' && flowCard && def(flowCard).costOr && flow.orPay === undefined ? 'or'
     : flow.kind === 'cast' && flowCard && flow.warp === undefined && def(flowCard).warp && me!.hand.includes(flowCard) ? 'warp'
@@ -593,6 +594,7 @@ export default function App() {
     : flowModes && !flow.modes ? 'modes'
     : flow.ts.length < flowActive.length ? 'targets'
     : flow.kind === 'cast' && flowCard && flow.blightUids === undefined && wardBlightAmounts(g, HUMAN, (() => { const full: (Target | undefined)[] = flowSlots.map(() => undefined); flowActive.forEach((i, k) => { full[i] = flow!.ts[k]; }); return full; })()).length > 0 ? 'wardBlight'
+    : payArmed && flow.kind !== 'trigger' && !flow.payAsked ? 'pay'
     : null;
   const curSlot = flowStage === 'targets' ? flowSlots[flowActive[flow!.ts.length]] : undefined;
   const tctx = flow ? { srcUid: flow.kind === 'trigger' ? humanChoice!.sourceUid : flow.kind === 'ability' ? flow.uid : undefined, srcId: flow.kind === 'trigger' ? humanChoice!.sourceId : flowCard?.id, taken: flow.ts, takenSlots: flowActive.slice(0, flow.ts.length).map(i => flowSlots[i]) } : {};
@@ -629,11 +631,12 @@ export default function App() {
     if (f.ts.length < active.length) { setPending(f); return; }
     const full: (Target | undefined)[] = repeat ? f.ts : slots.map(() => undefined); if (!repeat) active.forEach((i, k) => (full[i] = f.ts[k]));
     if (f.kind === 'cast' && card && f.blightUids === undefined && wardBlightAmounts(g, HUMAN, full).length) { setPending(f); return; }
+    if (payArmed && f.kind !== 'trigger' && !f.payAsked) { setPending(f); return; }
     setPending(null);
     act(g => {
       if (f.kind === 'trigger') chooseTriggerTargets(g, full, f.modes);
-      else if (f.kind === 'cast') { if (!castSpell(g, HUMAN, f.uid, { targets: full, modes: f.modes, x: f.alt === 'omni' ? 0 : f.x, kicked: f.kicked, blightPaid: f.blightPaid, blightUids: f.blightUids, free: f.alt === 'free', omni: f.alt === 'omni', surge: f.alt === 'surge', orPay: f.orPay, evoke: f.alt === 'evoke', overload: f.alt === 'overload', webSling: f.alt === 'web', warp: f.warp, morph: f.morph, impending: f.impending, sneak: f.sneak, teamwork: f.teamwork, exileAlt: f.alt === 'exile', door: f.door, replicate: f.replicate, squad: f.squad, sacs: f.sacs, gift: f.gift, fuse: f.fuse })) flash("Couldn't cast that (targets or mana no longer valid)."); }
-      else if (!activate(g, HUMAN, f.uid, f.idx!, { targets: full, modes: f.modes, x: f.x, crew: f.crew })) flash("Couldn't activate that.");
+      else if (f.kind === 'cast') { if (!castSpell(g, HUMAN, f.uid, { targets: full, modes: f.modes, x: f.alt === 'omni' ? 0 : f.x, kicked: f.kicked, blightPaid: f.blightPaid, blightUids: f.blightUids, free: f.alt === 'free', omni: f.alt === 'omni', surge: f.alt === 'surge', orPay: f.orPay, evoke: f.alt === 'evoke', overload: f.alt === 'overload', webSling: f.alt === 'web', warp: f.warp, morph: f.morph, impending: f.impending, sneak: f.sneak, teamwork: f.teamwork, exileAlt: f.alt === 'exile', door: f.door, replicate: f.replicate, squad: f.squad, sacs: f.sacs, gift: f.gift, fuse: f.fuse, prefer: f.prefer })) flash("Couldn't cast that (targets or mana no longer valid)."); }
+      else if (!activate(g, HUMAN, f.uid, f.idx!, { targets: full, modes: f.modes, x: f.x, crew: f.crew, prefer: f.prefer })) flash("Couldn't activate that.");
     });
   }
   const targetClick = (t: Target) => {
@@ -863,7 +866,7 @@ export default function App() {
       primary = { label: `Confirm (${discardSel.length}/${need})`, run: () => { if (discardSel.length !== need) return; const pick = [...discardSel]; setDiscardSel([]); act(g => { answerDecision(g, pick); }); } };
     }
     else if (humanDecision) { prompt = `❓ ${humanDecision.src ? `${CARDS[humanDecision.src]?.name}: ` : ''}${humanDecision.text}`; tone = 'target'; }
-    else if (flow && flowStage && flowStage !== 'targets') { prompt = `${flowName}: ${flowStage === 'alt' ? 'choose how to cast it' : flowStage === 'warp' ? 'warp it?' : flowStage === 'morph' ? 'cast it face down?' : flowStage === 'impending' ? 'cast it for impending?' : flowStage === 'teamwork' ? 'use teamwork?' : flowStage === 'kicker' ? 'kick it?' : flowStage === 'gift' ? 'promise a gift?' : flowStage === 'door' ? 'choose a door to unlock' : flowStage === 'replicate' ? 'how many times to pay replicate?' : flowStage === 'squad' ? 'how many times to pay squad?' : flowStage === 'station' ? 'choose a creature to station it' : flowStage === 'broodship' ? 'sacrifice a land to cast it from the graveyard' : flowStage === 'x' ? 'choose X' : 'choose mode(s)'}`; tone = 'target'; }
+    else if (flow && flowStage && flowStage !== 'targets') { prompt = `${flowName}: ${flowStage === 'alt' ? 'choose how to cast it' : flowStage === 'warp' ? 'warp it?' : flowStage === 'morph' ? 'cast it face down?' : flowStage === 'impending' ? 'cast it for impending?' : flowStage === 'teamwork' ? 'use teamwork?' : flowStage === 'kicker' ? 'kick it?' : flowStage === 'gift' ? 'promise a gift?' : flowStage === 'door' ? 'choose a door to unlock' : flowStage === 'replicate' ? 'how many times to pay replicate?' : flowStage === 'squad' ? 'how many times to pay squad?' : flowStage === 'station' ? 'choose a creature to station it' : flowStage === 'broodship' ? 'sacrifice a land to cast it from the graveyard' : flowStage === 'x' ? 'choose X' : flowStage === 'pay' ? 'choose how to pay' : 'choose mode(s)'}`; tone = 'target'; }
     else if (flow && curSlot) {
       const n = flowActive.length; const k = flow.ts.length + 1;
       prompt = `${flow.kind === 'trigger' ? '⚡ Your trigger' : '🎯'} ${flowName}: choose ${curSlot.label ?? 'a target'}${n > 1 ? ` (target ${k} of ${n})` : ''}${curSlot.who === 'card' ? ' from a graveyard' : ''}. Legal targets glow green.`;
@@ -1076,6 +1079,7 @@ export default function App() {
         <StackView g={g} ui={ui} />
         <div className="actionbar">
           {secondary.map(b => <button key={b.label} className="sec" onClick={b.run}>{b.label}{b.key && <kbd>{b.key}</kbd>}</button>)}
+          {g?.started && g.winner === null && <button type="button" className={`sec${payArmed ? ' on' : ''}`} data-pay-mana={payArmed ? 'choose' : 'auto'} onClick={() => setPayArmed(a => !a)}>{payArmed ? 'Pay mana: choose' : 'Pay mana: auto'}</button>}
           <button className={`primary ${primary ? '' : 'waiting'} ${primary?.tone ?? tone}`} data-discard-confirm={cleanupDiscard ? '1' : undefined} disabled={!primary || (!!cleanupDiscard && discardSel.length !== cleanupDiscard.min)} onClick={() => primary?.run()}>
             {primary ? <>{primary.label}<kbd>Space</kbd></> : <span className="spin">Waiting…</span>}
           </button>
@@ -1118,8 +1122,31 @@ export default function App() {
       {!blockDec && flow && flowStage === 'squad' && flowCard && <XDialog name={`${flowName}: squad`} max={Array.from({ length: 9 }, (_, i) => i).filter(n => canCast(g, HUMAN, flowCard, { kicked: flow.kicked, warp: flow.warp, door: flow.door, x: flow.x, replicate: flow.replicate, squad: n })).pop() ?? 0} pick={n => begin2({ ...flow, squad: n }, flowCard)} cancel={() => setPending(null)} />}
       {!blockDec && flow && flowStage === 'x' && <XDialog name={flowName} max={flow.kind === 'ability' && flowCard && flowAb?.loyX ? ctr(flowCard, 'loyalty') : flow.kind === 'ability' && flowCard ? maxX(g, HUMAN, flowCard, { abil: flowAb!.mana, exclude: flowAb!.tap ? flowCard.uid : undefined }) : flowCard ? maxX(g, HUMAN, flowCard, { kicked: flow.kicked }) : 0} cancel={() => setPending(null)} pick={x => advance({ ...flow, x })} />}
       {!blockDec && flow && flowStage === 'modes' && flowModes && <ModesDialog key={flow.uid} name={flowName} m={flowModesEff!} avail={flowModes.list.map(md => (md.tslots ?? []).every(sl => sl.opt || [...g.players.map(q => ({ player: q.id })), ...g.players.flatMap(q => [...q.battlefield, ...q.graveyard].map(c => ({ card: c.uid }))), ...g.stack.map(it => ({ stack: it.id }))].some(t => validSlot(g, HUMAN, sl, t, tctx))))} cancel={flow.kind === 'trigger' ? undefined : () => setPending(null)} pick={ms => advance({ ...flow, modes: ms })} />}
+      {!blockDec && flow && flowStage === 'pay' && flowCard && (() => {
+        const d = flowDef!;
+        const cost = flow.kind === 'ability' && flowAb?.mana
+          ? { ...flowAb.mana, generic: (flowAb.mana.generic ?? 0) + (flowAb.mana.x ?? 0) * (flow.x ?? 0), x: 0 }
+          : costOf(g, flowCard, { kicked: flow.kicked, x: flow.x, warp: flow.warp, morph: flow.morph, impending: flow.impending, fuse: flow.fuse, door: flow.door, replicate: flow.replicate, squad: flow.squad, evoke: flow.alt === 'evoke', webSling: flow.alt === 'web', free: flow.alt === 'free', omni: flow.alt === 'omni', surge: flow.alt === 'surge', sneak: flow.sneak, modes: flow.modes });
+        const convoke = !!(d.convoke && flow.kind === 'cast');
+        const improvise = !!(d.improvise && flow.kind === 'cast');
+        const delve = !!(d.delve && flow.kind === 'cast');
+        const spend = flow.kind === 'ability' ? { act: flowCard } : { spell: d, commander: isCommander(g, flowCard) };
+        const groups = [
+          { label: 'Lands and mana sources', cards: manaSources(me!), kind: 'land' },
+          ...(convoke ? [{ label: 'Convoke (tap creatures)', cards: me!.battlefield.filter(c => isType(c, 'Creature') && !c.tapped && c.uid !== flow.uid), kind: 'convoke' }] : []),
+          ...(improvise ? [{ label: 'Improvise (tap artifacts)', cards: me!.battlefield.filter(c => isType(c, 'Artifact') && !c.tapped && c.uid !== flow.uid), kind: 'improvise' }] : []),
+          ...(delve ? [{ label: 'Delve (exile from graveyard)', cards: me!.graveyard.filter(c => c.uid !== flow.uid), kind: 'delve' }] : []),
+        ];
+        const preview = (sel: number[]) => {
+          const pl = planPayment(me!, cost, { convoke, improvise, delve, prefer: sel, spend, exclude: flow.kind === 'ability' && flowAb?.tap ? flow.uid : undefined });
+          if (!pl) return { ok: false, text: "That payment doesn't cover the cost." };
+          const used = [...pl.srcs, ...pl.conv, ...(pl.delve ?? []), ...(pl.imp ?? [])];
+          return { ok: true, text: used.length ? `Will use: ${used.map(c => def(c).name).join(', ')}` : 'Paid from your mana pool.' };
+        };
+        return <PayManaDialog name={flowName} costLabel={costText(cost)} groups={groups} Face={CardFace} setHover={id => setHover(id ? { id } : null)} preview={preview} cancel={() => setPending(null)} pick={prefer => advance({ ...flow, payAsked: true, prefer })} />;
+      })()}
       {!blockDec && curSlot?.who === 'card' && (() => { const cands = g.players.flatMap(q => [...q.graveyard]).filter(c => validSlot(g, HUMAN, curSlot, { card: c.uid }, tctx)); return (
-        <div className="modal choice"><div className="mbox wide" data-dialog="gytarget"><h2>{flowName}: choose {curSlot.label ?? 'a card'}</h2><p className="csub">Target a card in a graveyard.</p>
+        <div className="modal choice actionsheet"><div className="mbox wide" data-dialog="gytarget" data-sheet="1"><h2>{flowName}: choose {curSlot.label ?? 'a card'}</h2><p className="csub">Target a card in a graveyard.</p>
           <div className="zgrid pickgrid">{cands.map(c => <div key={c.uid} className="zcard pick" data-pick={c.uid} onClick={() => targetClick({ card: c.uid })} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}><CardFace d={def(c)} /><span className="pickn">{g.players[c.owner].name}</span></div>)}</div>
           <div className="cbtns">{curSlot.opt && <button className="sec" onClick={skipSlot}>Skip</button>}{flow!.kind !== 'trigger' && <button className="sec" onClick={() => setPending(null)}>Cancel</button>}</div></div></div>); })()}
 
