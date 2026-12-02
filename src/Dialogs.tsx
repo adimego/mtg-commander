@@ -6,9 +6,9 @@ import type { Modes } from './engine/types';
 type Face = (p: { d: ReturnType<typeof def> }) => React.ReactElement;
 const COLOR_NAME: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 
-/** A dialog box that floats over the table without hiding it completely. */
-function Box({ title, sub, children, wide }: { title: string; sub?: string; children: React.ReactNode; wide?: boolean }) {
-  return <div className="modal choice"><div className={`mbox ${wide ? 'wide' : ''}`} data-dialog={title}>
+/** A tavern action sheet that floats over the table without hiding it completely. */
+function Box({ title, sub, children, wide, banner }: { title: string; sub?: string; children: React.ReactNode; wide?: boolean; banner?: boolean }) {
+  return <div className={`modal choice actionsheet${banner ? ' maybanner' : ''}`}><div className={`mbox ${wide ? 'wide' : ''}`} data-dialog={title} data-sheet="1">
     <h2>{title}</h2>{sub && <p className="csub">{sub}</p>}{children}
   </div></div>;
 }
@@ -31,7 +31,7 @@ export function DecisionDialog({ g, d, answer, Face, setHover, castNow }: { g: G
         <button className="big" data-ans="cast" disabled={!c || !castNow} onClick={() => castNow?.(d.uid)}>Cast it{d.free ? ' (free)' : ''}</button><button className="sec" data-ans="no" onClick={() => answer(false)}>Don't cast</button></div></Box>;
     }
     case 'may':
-      return <Box title={src ?? 'Choose'} sub={d.text}><div className="cbtns">
+      return <Box banner title={src ?? 'Choose'} sub={d.text}><div className="cbtns">
         <button className="big" data-ans="yes" onClick={() => answer(true)}>Yes</button><button className="sec" data-ans="no" onClick={() => answer(false)}>No</button></div></Box>;
     case 'pick': {
       const ok = sel.length >= d.min && sel.length <= d.max;
@@ -176,6 +176,38 @@ export function BroodshipDialog({ name, lands, pick, cancel }: { name: string; l
     <div className="cbtns">{lands.map(c => <button key={c.uid} className={uid === c.uid ? 'big' : 'sec'} data-ans={c.uid} onClick={() => setUid(c.uid)}>{def(c).name}</button>)}</div>
     <div className="cbtns">
       <button className="big" data-ans="brood" disabled={uid === undefined} onClick={() => uid !== undefined && pick(uid)}>Sacrifice and cast</button>
+      <button className="sec" onClick={cancel}>Cancel</button>
+    </div>
+  </Box>;
+}
+
+
+/** Optional payment sheet: pick preferred lands / convoke / delve / improvise. Auto-pay stays one confirm when the sheet is skipped. */
+export function PayManaDialog({ name, costLabel, groups, Face, setHover, preview, pick, cancel }: {
+  name: string;
+  costLabel: string;
+  groups: { label: string; cards: Card[]; kind: string }[];
+  Face: Face;
+  setHover: (id: string | null) => void;
+  preview: (sel: number[]) => { ok: boolean; text: string };
+  pick: (prefer: number[]) => void;
+  cancel: () => void;
+}) {
+  const [sel, setSel] = useState<number[]>([]);
+  const toggle = (u: number) => setSel(s => s.includes(u) ? s.filter(x => x !== u) : [...s, u]);
+  const hint = preview(sel);
+  return <Box wide title={`${name}: pay mana`} sub={`Cost ${costLabel}. Tap sources you want to use first. Auto-pay still fills any gap, or use Auto-pay to skip choosing.`}>
+    {groups.map(gr => gr.cards.length ? (
+      <div key={gr.kind} className="paygroup" data-pay-group={gr.kind}>
+        <h3>{gr.label}</h3>
+        <CardPick cards={gr.cards} sel={sel} toggle={toggle} Face={Face} setHover={setHover} />
+      </div>
+    ) : null)}
+    {!groups.some(gr => gr.cards.length) && <p className="muted">No untapped sources — this will come from your mana pool.</p>}
+    <p className={`payhint ${hint.ok ? '' : 'bad'}`} data-pay-hint>{hint.text}</p>
+    <div className="cbtns">
+      <button className="big" data-ans="confirm" disabled={!hint.ok} onClick={() => pick(sel)}>Confirm payment</button>
+      <button className="sec" data-ans="auto" onClick={() => pick([])}>Auto-pay</button>
       <button className="sec" onClick={cancel}>Cancel</button>
     </div>
   </Box>;
