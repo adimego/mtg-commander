@@ -1094,13 +1094,13 @@ export default function App() {
               {abilitiesOf(g, c).some(a => a.zone === 'hand') && <div className="handab">{abilitiesOf(g, c).map((a, i) => a.zone === 'hand' ? <button key={i} data-handab={i} disabled={!canActivate(g, HUMAN, c, i)} title={a.label} onClick={e => { e.stopPropagation(); activateAb(c, i); }}>{abCost(a)}: {a.label.length > 22 ? a.label.slice(0, 20) + '…' : a.label}</button> : null)}</div>}
             </div>); })}
         </div>
+        </div>
         <div className="actionbar">
           {secondary.map(b => <button key={b.label} className="sec" onClick={b.run}>{b.label}{b.key && <kbd>{b.key}</kbd>}</button>)}
           {g?.started && g.winner === null && <button type="button" className={`sec${payArmed ? ' on' : ''}`} data-pay-mana={payArmed ? 'choose' : 'auto'} onClick={() => setPayArmed(a => !a)}>{payArmed ? 'Pay mana: choose' : 'Pay mana: auto'}</button>}
           <button className={`primary ${primary ? '' : 'waiting'} ${primary?.tone ?? tone}`} data-discard-confirm={cleanupDiscard ? '1' : undefined} disabled={!primary || (!!cleanupDiscard && discardSel.length !== cleanupDiscard.min)} onClick={() => primary?.run()}>
             {primary ? <>{primary.label}<kbd>Space</kbd></> : <span className="spin">Waiting…</span>}
           </button>
-        </div>
         </div>
         {(() => { const gy = [...me.graveyard, ...me.exile].flatMap(c => [
           ...(castZone(g, HUMAN, c) && canCast(g, HUMAN, c) ? [<button key={`c${c.uid}`} data-gycast={c.uid} onClick={() => startCast(c)} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}>{castZone(g, HUMAN, c) === 'mayhem' ? '▶ Mayhem' : castZone(g, HUMAN, c) === 'flashback' ? (def(c).flashback ? '↺ Flashback' : '♫ Harmonize') : '▶ Cast'} {def(c).name}</button>] : []),
