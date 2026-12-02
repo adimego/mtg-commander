@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { groupTiles, stackCaption, pickFromStack } from './stacks';
 import { Game, Card, Decision, def, CARDS, power } from './engine/engine';
 import type { Modes } from './engine/types';
@@ -12,22 +12,36 @@ function Box({ title, sub, children, wide, banner }: { title: string; sub?: stri
     <h2>{title}</h2>{sub && <p className="csub">{sub}</p>}{children}
   </div></div>;
 }
-function CardPick({ cards, sel, toggle, Face, setHover, badge }: { cards: Card[]; sel: number[]; toggle: (u: number) => void; Face: Face; setHover: (id: string | null) => void; badge?: (c: Card) => string | null }) {
+function CardPick({ cards, sel, toggle, Face, setHover, badge, onPeek }: { cards: Card[]; sel: number[]; toggle: (u: number) => void; Face: Face; setHover: (id: string | null) => void; badge?: (c: Card) => string | null; onPeek?: (id: string) => void }) {
+  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const eaten = useRef(false);
+  const start = (id: string, e: React.PointerEvent) => {
+    if (!onPeek) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const timer = window.setTimeout(() => { press.current = null; eaten.current = true; setHover(id); onPeek(id); }, 480);
+    press.current = { timer, x: e.clientX, y: e.clientY };
+  };
+  const move = (e: React.PointerEvent) => {
+    const pr = press.current; if (!pr) return;
+    if (Math.hypot(e.clientX - pr.x, e.clientY - pr.y) > 12) { window.clearTimeout(pr.timer); press.current = null; }
+  };
+  const end = () => { const pr = press.current; if (!pr) return; window.clearTimeout(pr.timer); press.current = null; };
+  const click = (u: number) => { if (eaten.current) { eaten.current = false; return; } toggle(u); };
   return <div className="zgrid pickgrid">{cards.map(c => { const i = sel.indexOf(c.uid); const b = badge?.(c); return (
-    <div key={c.uid} className={`zcard pick ${i >= 0 ? 'on' : ''}`} data-pick={c.uid} onClick={() => toggle(c.uid)} onMouseEnter={() => setHover(c.id)} onMouseLeave={() => setHover(null)}>
+    <div key={c.uid} className={`zcard pick ${i >= 0 ? 'on' : ''}`} data-pick={c.uid} onPointerDown={e => start(c.id, e)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onClick={() => click(c.uid)} onMouseEnter={() => setHover(c.id)} onMouseLeave={() => setHover(null)}>
       <Face d={def(c)} />{(b ?? (i >= 0 ? String(i + 1) : null)) && <span className="pickn">{b ?? i + 1}</span>}
     </div>); })}</div>;
 }
 
 /** Prompts raised while a spell or ability resolves: may, pick, scry/surveil, trigger order, color, player. */
-export function DecisionDialog({ g, d, answer, Face, setHover, castNow }: { g: Game; d: Decision; answer: (a: unknown) => void; Face: Face; setHover: (id: string | null) => void; castNow?: (uid: number) => void }) {
+export function DecisionDialog({ g, d, answer, Face, setHover, castNow, onPeek }: { g: Game; d: Decision; answer: (a: unknown) => void; Face: Face; setHover: (id: string | null) => void; castNow?: (uid: number) => void; onPeek?: (id: string) => void }) {
   const [sel, setSel] = useState<number[]>([]);
   const toggle = (u: number, max = 99) => setSel(s => (s.includes(u) ? s.filter(x => x !== u) : s.length >= max ? [...s.slice(1), u] : [...s, u]));
   const src = d.src ? CARDS[d.src]?.name : undefined;
   switch (d.kind) {
     case 'cast': {
       const c = g.players[d.pid].exile.find(x => x.uid === d.uid);
-      return <Box title={src ?? 'Cast'} sub={d.text}>{c && <CardPick cards={[c]} sel={[]} toggle={() => {}} Face={Face} setHover={setHover} />}<div className="cbtns">
+      return <Box title={src ?? 'Cast'} sub={d.text}>{c && <CardPick cards={[c]} sel={[]} toggle={() => {}} Face={Face} setHover={setHover} onPeek={onPeek} />}<div className="cbtns">
         <button className="big" data-ans="cast" disabled={!c || !castNow} onClick={() => castNow?.(d.uid)}>Cast it{d.free ? ' (free)' : ''}</button><button className="sec" data-ans="no" onClick={() => answer(false)}>Don't cast</button></div></Box>;
     }
     case 'may':
@@ -44,7 +58,7 @@ export function DecisionDialog({ g, d, answer, Face, setHover, castNow }: { g: G
             const next = sel.length >= d.max ? 0 : Math.min(d.max, sel.length + 1);
             setSel(pickFromStack(d.cards, next).map(c => c.uid));
           } else toggle(u, d.max);
-        }} Face={Face} setHover={setHover} badge={oneStack ? () => `×${Math.max(sel.length, 1)} of ${d.cards.length}` : undefined} /> : <p className="muted">No matching cards.</p>}
+        }} Face={Face} setHover={setHover} onPeek={onPeek} badge={oneStack ? () => `×${Math.max(sel.length, 1)} of ${d.cards.length}` : undefined} /> : <p className="muted">No matching cards.</p>}
         {oneStack && <div className="xrow"><button className="sec" type="button" onClick={() => setSel(pickFromStack(d.cards, Math.max(d.min, sel.length - 1)).map(c => c.uid))}>−</button>
           <input type="range" min={d.min} max={d.max} value={sel.length} onChange={e => setSel(pickFromStack(d.cards, +e.target.value).map(c => c.uid))} />
           <button className="sec" type="button" onClick={() => setSel(pickFromStack(d.cards, Math.min(d.max, sel.length + 1)).map(c => c.uid))}>+</button>
@@ -56,7 +70,7 @@ export function DecisionDialog({ g, d, answer, Face, setHover, castNow }: { g: G
     case 'scry': {
       // sel = cards kept on top, in the order clicked (first = top)
       return <Box wide title={`${d.mode === 'scry' ? 'Scry' : 'Surveil'} ${d.cards.length}`} sub={`Click the cards to keep on top, in order (1 = top card). The rest go ${d.mode === 'scry' ? 'to the bottom of your library' : 'to your graveyard'}.`}>
-        <CardPick cards={d.cards} sel={sel} toggle={u => toggle(u)} Face={Face} setHover={setHover} badge={c => (sel.includes(c.uid) ? `Top ${sel.indexOf(c.uid) + 1}` : d.mode === 'scry' ? 'Bottom' : 'Graveyard')} />
+        <CardPick cards={d.cards} sel={sel} toggle={u => toggle(u)} Face={Face} setHover={setHover} onPeek={onPeek} badge={c => (sel.includes(c.uid) ? `Top ${sel.indexOf(c.uid) + 1}` : d.mode === 'scry' ? 'Bottom' : 'Graveyard')} />
         <div className="cbtns"><button className="big" data-ans="confirm" onClick={() => answer({ top: sel, away: d.cards.filter(c => !sel.includes(c.uid)).map(c => c.uid) })}>Confirm</button>
           <button className="sec" onClick={() => setSel(d.cards.map(c => c.uid))}>Keep all on top</button></div>
       </Box>;
@@ -64,7 +78,7 @@ export function DecisionDialog({ g, d, answer, Face, setHover, castNow }: { g: G
     case 'orderTop': {
       const rest = d.cards.filter(c => !sel.includes(c.uid));
       return <Box wide title="Reorder your library" sub={d.text + ' Click cards in the order they should sit, first click on top.'}>
-        <CardPick cards={d.cards} sel={sel} toggle={u => toggle(u)} Face={Face} setHover={setHover} badge={c => sel.includes(c.uid) ? `Top ${sel.indexOf(c.uid) + 1}` : '…'} />
+        <CardPick cards={d.cards} sel={sel} toggle={u => toggle(u)} Face={Face} setHover={setHover} onPeek={onPeek} badge={c => sel.includes(c.uid) ? `Top ${sel.indexOf(c.uid) + 1}` : '…'} />
         <div className="cbtns"><button className="big" disabled={sel.length + rest.length !== d.cards.length || sel.length === 0 && d.cards.length > 0} data-ans="confirm" onClick={() => answer({ order: [...sel, ...rest.map(c => c.uid)] })}>Confirm</button>
           <button className="sec" onClick={() => answer({ order: d.cards.map(c => c.uid) })}>Keep this order</button></div>
       </Box>;
@@ -183,12 +197,13 @@ export function BroodshipDialog({ name, lands, pick, cancel }: { name: string; l
 
 
 /** Optional payment sheet: pick preferred lands / convoke / delve / improvise. Auto-pay stays one confirm when the sheet is skipped. */
-export function PayManaDialog({ name, costLabel, groups, Face, setHover, preview, pick, cancel }: {
+export function PayManaDialog({ name, costLabel, groups, Face, setHover, preview, pick, cancel, onPeek }: {
   name: string;
   costLabel: string;
   groups: { label: string; cards: Card[]; kind: string }[];
   Face: Face;
   setHover: (id: string | null) => void;
+  onPeek?: (id: string) => void;
   preview: (sel: number[]) => { ok: boolean; text: string };
   pick: (prefer: number[]) => void;
   cancel: () => void;
@@ -200,7 +215,7 @@ export function PayManaDialog({ name, costLabel, groups, Face, setHover, preview
     {groups.map(gr => gr.cards.length ? (
       <div key={gr.kind} className="paygroup" data-pay-group={gr.kind}>
         <h3>{gr.label}</h3>
-        <CardPick cards={gr.cards} sel={sel} toggle={toggle} Face={Face} setHover={setHover} />
+        <CardPick cards={gr.cards} sel={sel} toggle={toggle} Face={Face} setHover={setHover} onPeek={onPeek} />
       </div>
     ) : null)}
     {!groups.some(gr => gr.cards.length) && <p className="muted">No untapped sources — this will come from your mana pool.</p>}

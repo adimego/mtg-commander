@@ -46,21 +46,28 @@ html:not(.compact) .opps{display:contents}
 html:not(.compact) .player.opp[data-seat="left"]{grid-area:seat-left}
 html:not(.compact) .player.opp[data-seat="top"]{grid-area:seat-top}
 html:not(.compact) .player.opp[data-seat="right"]{grid-area:seat-right}
-html:not(.compact) .centercol{grid-area:felt;align-self:center;justify-self:center;padding:0;z-index:5;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;gap:.35vh}
+html:not(.compact) .centercol{grid-area:felt;align-self:stretch;justify-self:stretch;padding:0;z-index:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;overflow:auto;gap:.35vh}
 html:not(.compact) .prompt{padding:0;z-index:5;width:100%}
-html:not(.compact) .player.me{grid-area:me;min-height:0}
+html:not(.compact) .player.me{grid-area:me;min-height:0;z-index:2}
 html:not(.compact) .player.opp[data-seat="left"],
 html:not(.compact) .player.opp[data-seat="right"]{
-  display:flex;flex-direction:column;overflow:auto;min-height:0;
+  display:flex;flex-direction:column;overflow:auto;min-height:0;z-index:2;
 }
-html:not(.compact) .player.opp[data-seat="top"]{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+html:not(.compact) .player.opp[data-seat="top"]{display:flex;flex-direction:column;min-height:0;overflow:auto;z-index:2}
 html:not(.compact) .player.opp[data-seat="top"] .bf{flex:1;min-height:0;overflow:auto}
 html:not(.compact) .player.opp[data-seat="left"] .bf,
 html:not(.compact) .player.opp[data-seat="right"] .bf{flex:1;min-height:0;overflow:auto}
+html:not(.compact) .player.opp[data-seat="top"] .avatar{width:3.6vh;height:3.6vh}
+html:not(.compact) .player.opp[data-seat="top"] .life{font-size:1.7rem;min-width:3.2rem}
+html:not(.compact) .player.opp[data-seat="top"] .cmdzone{width:3.6vh}
+html:not(.compact) .player.opp[data-seat="top"] .crow{--cw:3.8vh}
+html:not(.compact) .player.opp[data-seat="top"] .nrow{--cw:2.8vh}
+html:not(.compact) .player.opp[data-seat="top"] .phead{gap:.3vw}
+html:not(.compact) .player.opp[data-seat="top"] .landchip{font-size:.7rem}
 html:not(.compact) .player.opp.lost{flex:none}
 html:not(.compact) .stackview{
   position:relative;grid-area:felt;justify-self:center;align-self:end;
-  left:auto;top:auto;transform:none;width:min(28vw,100%);max-height:36vh;margin-bottom:.4vh;z-index:60;
+  left:auto;top:auto;transform:none;width:min(28vw,100%);max-height:min(36vh,100%);margin-bottom:.4vh;z-index:1;
 }
 
 .player{background:var(--panel);border:2px solid var(--line);border-radius:.8rem;padding:.5vh .6vw;position:relative;min-width:0;min-height:0;transition:border-color .2s,box-shadow .2s}
@@ -147,7 +154,7 @@ html:not(.compact) .stackview{
 .lands{display:flex;flex-wrap:wrap;gap:.3rem}.landchip{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem;background:#0007;border:1px solid #ffffff22;border-radius:1rem;padding:.05rem .55rem .05rem .05rem;font-size:.8rem}
 .me .landchip{font-size:.95rem}.landchip.alltapped{opacity:.4}.landart{width:1.5rem;height:1.5rem;border-radius:50%;background-size:cover;background-position:center}.landcount b{color:var(--gold)}
 .landchip .landabs{position:static;flex:1 0 100%;margin:.15rem 0 .1rem .2rem;left:auto;right:auto;bottom:auto}
-.landchip .landabs button{font-size:.7rem;line-height:1.2;padding:.2em .45em;white-space:normal}
+.landtype{color:var(--muted);font-size:.78em;font-style:italic}.landchip .landabs button{font-size:.7rem;line-height:1.2;padding:.2em .45em;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 
 /* prompt + action */
 .prompt{display:flex;align-items:center;justify-content:center;text-align:center;font-size:1.1rem;font-weight:600;padding:0 14vw 0 2vw;color:#2a1a10;text-shadow:none}
@@ -202,7 +209,8 @@ html:not(.compact) .stackview{
 .arrows{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:65}
 
 /* modals */
-.modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:300;animation:fade .15s}@keyframes fade{from{opacity:0}}
+.modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:300;animation:fade .15s}
+html:not(.compact) .modal.choice,html:not(.compact) .modal:has(.zgrid){right:var(--side)}@keyframes fade{from{opacity:0}}
 .mbox{background:linear-gradient(180deg,#3a281c,#241610);border:1px solid var(--brass);border-radius:1rem;padding:1.5rem 2rem;width:36vw;max-height:86vh;overflow:auto;box-shadow:0 2rem 5rem #000c}
 .mbox.wide{width:72vw}.mbox h2{margin:0 0 1rem;color:var(--gold);display:flex;align-items:center;gap:.6rem}.mbox h2 span{color:var(--muted);font-weight:400}.mbox h3{color:var(--gold);margin:1.2rem 0 .4rem}
 .x{margin-left:auto;background:#ffffff14;color:#fff;padding:.2rem .7rem}
@@ -234,9 +242,23 @@ html:not(.compact) .stackview{
 /* desktop fit: nothing may scroll the viewport, even programmatically */
 html,body,#root,.app,.table{overflow:clip!important}
 .hand{right:24vw}
+.handdock{display:contents}
+html:not(.compact) .handdock{
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:end;gap:.6rem;
+  position:absolute;left:0;right:0;bottom:0;z-index:70;pointer-events:none;
+  padding:0 1.2vw 0 calc(var(--meside) + 3vw);
+}
+html:not(.compact) .handdock .hand{
+  position:relative!important;left:auto!important;right:auto!important;bottom:auto!important;
+  width:auto;height:13vh;z-index:40;padding-right:max(5vw,calc(var(--hw)*0.9));
+}
+html:not(.compact) .handdock .actionbar{
+  position:relative!important;right:auto!important;bottom:auto!important;
+  pointer-events:auto;z-index:70;
+}
 .stackview{top:41vh!important}
 .stackview{top:34vh!important;left:auto!important;right:1vw!important;transform:none!important}
-html:not(.compact) .stackview{position:relative!important;top:auto!important;left:auto!important;right:auto!important;transform:none!important;grid-area:felt;justify-self:center;align-self:end;width:min(28vw,100%);max-height:36vh;z-index:60}
+html:not(.compact) .stackview{position:relative!important;top:auto!important;left:auto!important;right:auto!important;transform:none!important;grid-area:felt;justify-self:center;align-self:end;width:min(28vw,100%);max-height:min(36vh,100%);z-index:1}
 /* drag-to-block */
 .slot{position:relative}.slot .why{position:absolute;left:50%;top:-.4vh;transform:translate(-50%,-100%);white-space:nowrap;font-size:.78rem;font-weight:700;padding:.15rem .45rem;border-radius:.4rem;z-index:30;pointer-events:none;box-shadow:0 .2rem .6rem #000a}
 .slot .why.ok{background:#1565c0;color:#fff}
@@ -389,7 +411,7 @@ html,body{overscroll-behavior:none}
 .setupscroll{display:contents}
 .startbar{order:2}.credit{order:3}
 
-.zoomov{position:fixed;inset:0;z-index:280;background:#000c;display:flex;align-items:flex-end;justify-content:center;padding:max(.6rem,env(safe-area-inset-top)) max(.6rem,env(safe-area-inset-right)) max(.6rem,env(safe-area-inset-bottom)) max(.6rem,env(safe-area-inset-left))}
+.zoomov{position:fixed;inset:0;z-index:320;background:#000c;display:flex;align-items:flex-end;justify-content:center;padding:max(.6rem,env(safe-area-inset-top)) max(.6rem,env(safe-area-inset-right)) max(.6rem,env(safe-area-inset-bottom)) max(.6rem,env(safe-area-inset-left))}
 .zoombox{position:relative;width:min(92vw,420px);max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1.2rem);overflow:auto;background:linear-gradient(180deg,#3a281c,#241610);border:1px solid var(--brass);border-radius:1rem;padding:.6rem .7rem 1rem;box-shadow:0 2rem 4rem #000}
 .zoomx{position:sticky;top:0;float:right;z-index:2;min-width:44px;min-height:44px;background:#ffffff18;color:#fff;border:1px solid #ffffff30}
 .zoombox .preview{border:0;padding:0}
@@ -808,7 +830,7 @@ html.compact.wide.short .centercol .stackview{max-height:12dvh}
 html.compact .centercol .stackview.shut{max-height:none}
 html:not(.compact) .centercol .stackview{
   position:relative!important;top:auto!important;left:auto!important;right:auto!important;transform:none!important;
-  width:min(28vw,100%);max-height:36vh;z-index:60;align-self:center;margin:0;
+  width:min(28vw,100%);max-height:min(36vh,100%);z-index:1;align-self:center;margin:0;
 }
 
 

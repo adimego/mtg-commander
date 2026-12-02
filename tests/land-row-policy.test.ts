@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { landChipActor, landChipClickAction, landHasNonManaAbility } from '../src/ui/landRow';
+import { landChipActor, landChipClickAction, landHasNonManaAbility, landTypeLabel, landActivateLabel } from '../src/ui/landRow';
 import type { Card } from '../src/engine/engine';
 
 const c = (uid: number, owner: number, tapped = false): Card => ({ uid, id: 'land', owner, tapped, sick: false, damage: 0, pp: 0, pt: 0 });
@@ -30,5 +30,23 @@ describe('LandRow click policy', () => {
 
   it('landHasNonManaAbility is a real engine check re-exported for the chip', () => {
     expect(typeof landHasNonManaAbility).toBe('function');
+  });
+});
+
+describe('Land chip typeline and activate label', () => {
+  it('prefers subtypes, then the type line, then Land', () => {
+    expect(landTypeLabel({ types: ['Land'], sub: ['Forest'], typeLine: 'Land — Forest' })).toBe('Forest');
+    expect(landTypeLabel({ types: ['Land'], sub: ['Plains', 'Island'], typeLine: 'Land — Plains Island' })).toBe('Plains Island');
+    expect(landTypeLabel({ types: ['Land'], typeLine: 'Legendary Land' })).toBe('Legendary Land');
+    expect(landTypeLabel({ types: ['Land'] })).toBe('Land');
+  });
+
+  it('reads subtypes out of a type line when sub is missing', () => {
+    expect(landTypeLabel({ types: ['Land'], typeLine: 'Land — Cave' })).toBe('Cave');
+  });
+
+  it('keeps short ability labels and collapses long oracle text to Activate', () => {
+    expect(landActivateLabel('Search for two basics')).toBe('Search for two basics');
+    expect(landActivateLabel('{T}, Sacrifice ~: search your library for a basic land card, put it onto the battlefield tapped, then shuffle.')).toBe('Activate');
   });
 });
