@@ -324,33 +324,64 @@ function StackView({ g, ui }: { g: Game; ui: UI }) {
   );
 }
 /** Arrows for attacks, blocks, planned assignments and the top stack item's target. */
-function Arrows({ g, plan, blk, pw }: { g: Game; plan: Record<number, number>; blk: Record<number, number>; pw: Record<number, number> }) {
+const AIM_GOLD = '#e0b422';
+function targetEl(t: Target): Element | null {
+  if (t.card !== undefined) return document.querySelector(`[data-uid="${t.card}"]`);
+  if (t.player !== undefined) return document.querySelector(`[data-player="${t.player}"] .avatar, [data-player="${t.player}"] .life, [data-player="${t.player}"]`);
+  if (t.stack !== undefined) return document.querySelector(`[data-stack="${t.stack}"]`);
+  return null;
+}
+function flowSourceEl(g: Game, uid: number): Element | null {
+  const c = findCard(g, uid);
+  return document.querySelector(`[data-hand="${uid}"]`)
+    ?? document.querySelector(`[data-uid="${uid}"]`)
+    ?? (c ? document.querySelector(`[data-cmd="${c.id}"]`) : null);
+}
+function Arrows({ g, plan, blk, pw, aim }: { g: Game; plan: Record<number, number>; blk: Record<number, number>; pw: Record<number, number>; aim?: { uid: number; targets: (Target | undefined)[] } }) {
   const ref = useRef<SVGSVGElement>(null);
   useLayoutEffect(() => {
     const draw = () => {
       const svg = ref.current; if (!svg) return;
-      const ctr = (el: Element | null) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-      const q = (s: string) => document.querySelector(s); const lines: string[] = [];
-      const add = (from: Element | null, to: Element | null, color: string, dashed: boolean) => {
+      const ctr = (el: Element | null) => { if (!el) return null; const r = el.getBoundingClientRect(); if (!r.width && !r.height) return null; return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+      const q = (s: string) => {
+        for (const el of document.querySelectorAll(s)) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 2 && r.height > 2) return el;
+        }
+        return null;
+      };
+      const lines: string[] = [];
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const add = (from: Element | null, to: Element | null, color: string, dashed: boolean, kind: string) => {
         const a = ctr(from), b = ctr(to); if (!a || !b) return;
         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - Math.abs(a.x - b.x) * 0.15;
-        lines.push(`<path d="M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round" ${dashed ? 'stroke-dasharray="12 8"' : ''} marker-end="url(#ah-${color.slice(1)})" opacity="0.92" filter="url(#glow)"/>`);
+        const dash = dashed ? 'stroke-dasharray="12 8"' : '';
+        const glow = reduce ? '' : ' filter="url(#glow)"';
+        lines.push('<path data-aim="' + kind + '" d="M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y + '" fill="none" stroke="' + color + '" stroke-width="5" stroke-linecap="round" ' + dash + ' marker-end="url(#ah-' + color.slice(1) + ')" opacity="0.92"' + glow + '/>');
       };
       for (const a of attackers(g)) {
-        for (const b of a.blockedBy ?? []) add(q(`[data-uid="${b}"]`), q(`[data-uid="${a.uid}"]`), '#42a5f5', false);
-        add(q(`[data-uid="${a.uid}"]`), a.atkPw !== undefined && q(`[data-uid="${a.atkPw}"]`) ? q(`[data-uid="${a.atkPw}"]`) : q(`[data-player="${a.attacking}"] .avatar`), PCOLORS[a.attacking!], !!a.blockedBy?.length);
+        for (const b of a.blockedBy ?? []) add(q(`[data-uid="${b}"]`), q(`[data-uid="${a.uid}"]`), '#42a5f5', false, 'block');
+        add(q(`[data-uid="${a.uid}"]`), a.atkPw !== undefined && q(`[data-uid="${a.atkPw}"]`) ? q(`[data-uid="${a.atkPw}"]`) : q(`[data-player="${a.attacking}"] .avatar`), PCOLORS[a.attacking!], !!a.blockedBy?.length, 'attack');
       }
-      for (const [u, pid] of Object.entries(plan)) add(q(`[data-uid="${u}"]`), pw[+u] !== undefined ? q(`[data-uid="${pw[+u]}"]`) : q(`[data-player="${pid}"] .avatar`), PCOLORS[pid], true);
-      for (const [b, a] of Object.entries(blk)) add(q(`[data-uid="${b}"]`), q(`[data-uid="${a}"]`), '#42a5f5', true);
-      const top = g.stack[g.stack.length - 1];
-      if (top?.target) add(q(`[data-stack="${top.id}"]`), top.target.card !== undefined ? q(`[data-uid="${top.target.card}"]`) : top.target.player !== undefined ? q(`[data-player="${top.target.player}"] .avatar`) : q(`[data-stack="${top.target.stack}"]`), '#ce93d8', true);
-      const cols = [...PCOLORS, '#42a5f5', '#ce93d8'];
+      for (const [u, pid] of Object.entries(plan)) add(q(`[data-uid="${u}"]`), pw[+u] !== undefined ? q(`[data-uid="${pw[+u]}"]`) : q(`[data-player="${pid}"] .avatar`), PCOLORS[pid], true, 'attack');
+      for (const [b, a] of Object.entries(blk)) add(q(`[data-uid="${b}"]`), q(`[data-uid="${a}"]`), '#42a5f5', true, 'block');
+      for (const it of g.stack) {
+        const ts = it.targets ?? (it.target ? [it.target] : []);
+        const from = q(`[data-stack="${it.id}"]`) ?? q(`[data-uid="${it.sourceUid}"]`) ?? q(`[data-hand="${it.sourceUid}"]`) ?? q('.stackview') ?? q('.prompt') ?? q('.table');
+        for (const t of ts) if (t) add(from, targetEl(t), '#ce93d8', true, t.card !== undefined ? 'stack-card' : t.player !== undefined ? 'stack-player' : 'stack-stack');
+      }
+      if (aim) {
+        const from = flowSourceEl(g, aim.uid);
+        for (const t of aim.targets) if (t) add(from, targetEl(t), AIM_GOLD, true, t.card !== undefined ? 'aim-card' : t.player !== undefined ? 'aim-player' : 'aim-stack');
+      }
+      const cols = [...PCOLORS, '#42a5f5', '#ce93d8', AIM_GOLD];
       svg.innerHTML = `<defs><filter id="glow"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>${cols.map(c => `<marker id="ah-${c.slice(1)}" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="${c}"/></marker>`).join('')}</defs>${lines.join('')}`;
+      svg.setAttribute('data-arrows', String(lines.length));
     };
     draw(); const t = setTimeout(draw, 320); window.addEventListener('resize', draw);
     return () => { clearTimeout(t); window.removeEventListener('resize', draw); };
   });
-  return <svg ref={ref} className="arrows" />;
+  return <svg ref={ref} className="arrows" data-arrows="0" />;
 }
 function DragLine({ uid, x, y, color }: { uid: number; x: number; y: number; color: string }) {
   const el = document.querySelector(`[data-uid="${uid}"]`); if (!el) return null;
@@ -1065,7 +1096,7 @@ export default function App() {
       {compact && logOpen && <button type="button" className="sheetback" aria-label="Close log" onClick={() => setLogOpen(false)} />}
       {zoom && <CardZoom g={g} h={zoom} close={() => setZoom(null)} onActivate={activateAb} onCast={c => { setZoom(null); startCast(c); }} />}
       {compact && needsBack(views) && <BackButton onClick={goBack} />}
-      <Arrows g={g} plan={atkPlan} blk={blkPlan} pw={atkPwPlan} />
+      <Arrows g={g} plan={atkPlan} blk={blkPlan} pw={atkPwPlan} aim={flow && flow.ts.some(Boolean) ? { uid: flow.uid, targets: flow.ts } : undefined} />
       {bdrag?.moved && <DragLine uid={bdrag.uid} x={bdrag.x} y={bdrag.y} color={bdrag.over === null ? '#9ec3ff' : blockReason(g, findCard(g, bdrag.uid)!, findCard(g, bdrag.over)!) ? '#ef5350' : '#42a5f5'} />}
       {toast && <div className="toast">{toast}</div>}
       {stackPick && g && <StackPicker g={g} cards={stackPick.cards} mode={stackPick.mode} defender={curAtkTarget !== undefined ? g.players[curAtkTarget]?.name : undefined} Face={CardFace} onCancel={() => setStackPick(null)} onPick={(cs, mode) => applyStackPick(cs, mode)} />}
