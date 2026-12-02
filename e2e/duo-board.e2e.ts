@@ -139,7 +139,7 @@ test('foldable duo: boards fit, and combat taps assign attackers and blockers', 
   await shot(page, 'screenshot_duo_landscape');
 });
 
-test('desktop layout is unchanged', async ({ browser }) => {
+test('desktop uses a four-seat table and is not wide', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
   const page = await ctx.newPage();
   await boot(page);
@@ -148,6 +148,16 @@ test('desktop layout is unchanged', async ({ browser }) => {
   await expect(page.locator('.player.opp .bf')).toHaveCount(3);
   await expect(page.locator('[data-combat]')).toHaveCount(0);
   await expect(page.locator('.hand')).toHaveCSS('position', 'absolute');
+  const left = await page.locator('.player.opp[data-seat="left"]').boundingBox();
+  const top = await page.locator('.player.opp[data-seat="top"]').boundingBox();
+  const right = await page.locator('.player.opp[data-seat="right"]').boundingBox();
+  const me = await page.locator('.player.me').boundingBox();
+  expect(left && top && right && me).toBeTruthy();
+  expect(left!.x).toBeLessThan(top!.x);
+  expect(top!.x).toBeLessThan(right!.x);
+  expect(top!.y).toBeLessThan(me!.y);
+  expect(left!.y + left!.height).toBeGreaterThan(top!.y + top!.height);
+  expect(right!.y + right!.height).toBeGreaterThan(top!.y + top!.height);
   await shot(page, 'screenshot_duo_desktop');
   await ctx.close();
 });

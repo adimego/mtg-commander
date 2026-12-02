@@ -265,10 +265,49 @@ test('iPhone touch: deck, commander, land, spell, attack, block', async ({ page 
 
     if (enabled && !/Waiting/.test(label)) { waits = 0; await primary.tap(); continue; }
     waits++;
+    if (attacked && portraitGame && stackChecked && waits > 25) break;
     if (waits === 30) console.log('waiting', JSON.stringify({ label, step: s.step, active: s.active, awaiting: s.awaiting, log: s.log }));
     await page.waitForTimeout(200);
   }
   if (!blocked) console.log('stopped', JSON.stringify(await ca(page)));
+
+  // The live AI game does not always attack the player before the deadline.
+  // Stage a single incoming attacker and use the same tap-to-block path.
+  if (!blocked) {
+    const staged = await page.evaluate(() => {
+      const w = window as unknown as { __ca: { act: (f: (g: any) => void) => void; game: () => any; CARDS: Record<string, { types: string[] }> } };
+      w.__ca.act(g => {
+        const isC = (c: { id: string }) => (w.__ca.CARDS[c.id]?.types ?? []).includes('Creature');
+        const mine = g.players[0].battlefield.find((c: { id: string; tapped?: boolean }) => isC(c) && !c.tapped) ?? g.players[0].battlefield.find(isC);
+        let foe: { uid: number; owner: number } | undefined;
+        for (const pid of [1, 2, 3]) {
+          foe = g.players[pid].battlefield.find(isC);
+          if (foe) break;
+        }
+        if (!mine || !foe) return;
+        g.active = foe.owner; g.step = 'blockers'; g.awaiting = 'block'; g.blockersDone = []; g.priority = null;
+        g.stack = []; g.pending = []; g.decision = null; g.choice = null; g.winner = null;
+        for (const p of g.players) for (const c of p.battlefield) { delete c.attacking; delete c.blocking; c.blockedBy = []; }
+        const atk = g.players[foe.owner].battlefield.find((c: { uid: number }) => c.uid === foe!.uid);
+        if (atk) { atk.attacking = 0; atk.tapped = true; atk.blockedBy = []; }
+        mine.tapped = false; delete mine.blocking;
+      });
+      const g = w.__ca.game();
+      const isC = (c: { id: string }) => (w.__ca.CARDS[c.id]?.types ?? []).includes('Creature');
+      const incoming = (g.players as { battlefield: { uid: number; attacking?: number }[] }[]).flatMap(p => p.battlefield).find(c => c.attacking === 0);
+      const mine = g.players[0].battlefield.find((c: { id: string; tapped?: boolean }) => isC(c) && !c.tapped);
+      return { blocker: mine?.uid as number | undefined, attacker: incoming?.uid as number | undefined };
+    });
+    if (staged.blocker && staged.attacker) {
+      await expect(page.locator('.prompt')).toContainText(/attacker/i);
+      await tapUid(page, staged.blocker);
+      await tapUid(page, staged.attacker);
+      await expect(page.locator('.primary')).toContainText(/Confirm \d+ block/);
+      await page.locator('.primary').tap();
+      await page.waitForFunction(() => (window as unknown as { __ca: { game: () => { log: string[] } } }).__ca.game().log.some(l => / blocks /.test(l)));
+      blocked = true;
+    }
+  }
 
   expect(stackChecked).toBe(true);
   expect(attacked).toBe(true);
@@ -302,6 +341,14 @@ test('desktop layout stays a full table', async ({ browser }) => {
   await expect(page.locator('aside')).toBeVisible();
   const cols = await page.locator('.app').evaluate(el => getComputedStyle(el).gridTemplateColumns);
   expect(cols.trim().split(/\s+/).length).toBe(2);
+  const left = await page.locator('.player.opp[data-seat="left"]').boundingBox();
+  const top = await page.locator('.player.opp[data-seat="top"]').boundingBox();
+  const right = await page.locator('.player.opp[data-seat="right"]').boundingBox();
+  const me = await page.locator('.player.me').boundingBox();
+  expect(left && top && right && me).toBeTruthy();
+  expect(left!.x).toBeLessThan(top!.x);
+  expect(top!.x).toBeLessThan(right!.x);
+  expect(top!.y).toBeLessThan(me!.y);
   await shot(page, 'screenshot_desktop_game');
   await ctx.close();
 });

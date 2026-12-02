@@ -231,13 +231,15 @@ function Emblems({ g, pid }: { g: Game; pid: number }) {
   const es = emblemsOf(g.players[pid]); if (!es.length) return null;
   return <div className="emblems" data-emblems={es.length}>{es.map(e => <span key={e.uid} className="emblem" title={`Emblem — ${def(e).text}`}>✦ <b>{def(e).name.replace(/ emblem$/, '')}</b> <i>{def(e).text}</i></span>)}</div>;
 }
+const OPP_SEAT: Record<number, 'left' | 'top' | 'right'> = { 1: 'left', 2: 'top', 3: 'right' };
 function OppPanel({ ui, pid }: { ui: UI; pid: number }) {
   const { g } = ui; const p = g.players[pid]; const t = { player: pid };
   const tgt = ui.isTarget(t); const atkSel = ui.declaring && ui.atkTarget === pid;
   const viewing = ui.viewOpp === pid;
   const incoming = attackers(g).filter(a => a.owner === pid && a.attacking === HUMAN);
+  const seat = OPP_SEAT[pid] ?? 'top';
   return (
-    <section className={`player opp ${g.active === pid ? 'active' : ''} ${p.lost ? 'lost' : ''} ${tgt ? 'targetable' : ''} ${atkSel ? 'atktarget' : ''} ${ui.declaring && !p.lost ? 'atkpick' : ''}`} style={{ ['--pc' as string]: PCOLORS[pid] }} data-player={viewing ? undefined : pid} data-board={viewing ? undefined : 'shut'} data-deckname={p.deckName}
+    <section className={`player opp seat-${seat} ${g.active === pid ? 'active' : ''} ${p.lost ? 'lost' : ''} ${tgt ? 'targetable' : ''} ${atkSel ? 'atktarget' : ''} ${ui.declaring && !p.lost ? 'atkpick' : ''}`} style={{ ['--pc' as string]: PCOLORS[pid] }} data-player={viewing ? undefined : pid} data-board={viewing ? undefined : 'shut'} data-deckname={p.deckName} data-seat={seat}
       onClick={() => ui.clickPlayer(pid)} onDragOver={e => { if (tgt || (ui.declaring && !p.lost)) e.preventDefault(); }} onDrop={e => ui.dropOn(t, e)}>
       {!ui.wide && <PlayerHeader ui={ui} pid={pid} trail={ui.compact ? <button type="button" className="boardtoggle" aria-expanded={viewing} onClick={e => { e.stopPropagation(); ui.toggleBoard(pid); }}>{viewing ? 'Hide' : 'Board'}</button> : undefined} />}
       {ui.wide && <GlanceBoard ui={ui} pid={pid} />}
