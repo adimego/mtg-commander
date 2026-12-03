@@ -55,11 +55,13 @@ function CommandStrip({ ui }: { ui: DuoUi }) {
               {cmd?.img ? <img className="cimg" src={cmd.img} alt={cmd.name} draggable={false} /> : <span className="gname">{cmd?.name ?? 'Commander'}</span>}
               <span className="tax">TAX +{tax}</span>
             </button>
-            <button type="button" className="gcmd-cast" data-cast-cmd={id} data-cast-why={info.why} disabled={!info.ok} onClick={() => { if (info.ok && inZone) ui.castCommander(inZone); }}>
-              <b>{label}</b>
-              {info.cost && <span className="gcmd-cost">{info.cost}</span>}
-              {!info.ok && <span className="gcmd-why">{info.why}</span>}
-            </button>
+            {inZone
+              ? <button type="button" className="gcmd-cast" data-cast-cmd={id} data-cast-why={info.why} disabled={!info.ok} onClick={() => { if (info.ok && inZone) ui.castCommander(inZone); }}>
+                  <b>{label}</b>
+                  {info.cost && <span className="gcmd-cost">{info.cost}</span>}
+                  {!info.ok && <span className="gcmd-why">{info.why}</span>}
+                </button>
+              : <span className="gcmd-status" data-cast-cmd={id} data-cast-why={info.why}>{info.why}</span>}
           </div>
         );
       })}

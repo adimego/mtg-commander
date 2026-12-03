@@ -8,8 +8,9 @@ export interface BoardViews {
   board: boolean;
 }
 
+/** Back is for inspect layers that replace the board, not the inline stack (that has its own Hide control). */
 export function needsBack(v: BoardViews): boolean {
-  return v.zoom || v.zone || v.menu || v.log || v.stack || v.board;
+  return v.zoom || v.zone || v.menu || v.log || v.board;
 }
 
 /** Close every inspect layer and return to the default board. */

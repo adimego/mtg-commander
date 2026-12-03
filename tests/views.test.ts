@@ -10,6 +10,10 @@ describe('phone view back button', () => {
     expect(needsBack({ ...open, zoom: false, zone: false, log: false, stack: false, board: false, menu: true })).toBe(true);
   });
 
+  it('does not treat the inline stack as an inspect layer', () => {
+    expect(needsBack({ zoom: false, zone: false, menu: false, log: false, stack: true, board: false })).toBe(false);
+  });
+
   it('Back restores the default board from every combination', () => {
     const closed = backToBoard(open);
     expect(closed).toEqual({ zoom: false, zone: false, menu: false, log: false, stack: false, board: false });
