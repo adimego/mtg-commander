@@ -1027,7 +1027,7 @@ export default function App() {
     zone: !!(modal && typeof modal === 'object'),
     menu: modal === 'settings' || modal === 'help' || modal === 'tips',
     log: compact && logOpen,
-    stack: compact && stackOpen && g.stack.length > 0,
+    stack: false,
     board: compact && viewOpp !== null,
   };
   function goBack() {

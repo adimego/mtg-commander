@@ -102,7 +102,8 @@ test('foldable command zone casts the commander and shows the new tax', async ({
 
     await castFromButton(page);
     await expect(page.locator(`[data-cmd="${CMD}"]`)).toHaveClass(/away/);
-    await expect(page.locator(`[data-cast-cmd="${CMD}"]`)).toBeDisabled();
+    await expect(page.locator(`button[data-cast-cmd="${CMD}"]`)).toHaveCount(0);
+    await expect(page.locator(`[data-cast-cmd="${CMD}"]`)).toHaveClass(/gcmd-status/);
     await expect(page.locator(`[data-cast-cmd="${CMD}"]`)).toContainText('In play');
     await returnCommander(page);
     await expect(page.locator(`[data-cmd="${CMD}"] .tax`)).toContainText('+2');

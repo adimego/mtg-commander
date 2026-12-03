@@ -72,7 +72,10 @@ test('tapped opponent permanents stay put and only dim', async ({ browser }) => 
   expect(Math.abs(opp.width - opp.plainWidth), JSON.stringify(opp)).toBeLessThan(2);
 
   const mine = await tapStyle(page, '.player.me .slot.tapped');
-  expect(mine.rotated, JSON.stringify(mine)).toBe(true);
+  expect(mine.rotated, JSON.stringify(mine)).toBe(false);
+  expect(mine.filter, JSON.stringify(mine)).toContain('grayscale');
+  expect(mine.opacity, JSON.stringify(mine)).toBeLessThan(0.95);
+  expect(Math.abs(mine.width - mine.plainWidth), JSON.stringify(mine)).toBeLessThan(2);
 
   await page.locator('.player.opp').first().screenshot({ path: `${ART}/screenshot_opp_tapped.png`, animations: 'disabled' });
   await desk.close();
@@ -86,6 +89,10 @@ test('tapped opponent permanents stay put and only dim', async ({ browser }) => 
   expect(tile.rotated, JSON.stringify(tile)).toBe(false);
   expect(tile.filter, JSON.stringify(tile)).toContain('grayscale');
   expect(tile.opacity, JSON.stringify(tile)).toBeLessThan(0.95);
+  const myTile = await tapStyle(wide, '.player.me .gtile.tapped');
+  expect(myTile.rotated, JSON.stringify(myTile)).toBe(false);
+  expect(myTile.filter, JSON.stringify(myTile)).toContain('grayscale');
+  expect(myTile.opacity, JSON.stringify(myTile)).toBeLessThan(0.95);
   await wide.locator('.player.opp .gtile.tapped').first().click();
   await expect(wide.locator('[data-zoom] .pvcard[data-tapped="1"]')).toBeVisible();
   const zoomed = await tapStyle(wide, '[data-zoom] .pvcard.tapped .cimg');
