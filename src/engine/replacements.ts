@@ -111,7 +111,7 @@ function instApplies(g: Game, ev: ReplEvt, inst: ReplInst): boolean {
   }
   const me = inst.ctl;
   if (r.pl) {
-    const pid = ev.player ?? (ev.card ? ev.card.owner : undefined);
+    const pid = ev.player ?? (ev.card ? (ev.ev === 'damage' ? ctl(ev.card) : ev.card.owner) : undefined);
     if (pid === undefined) return false;
     if (r.pl === 'you' && pid !== me) return false;
     if (r.pl === 'opp' && (pid === me || g.players[pid]?.lost)) return false;

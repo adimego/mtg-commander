@@ -5,7 +5,7 @@ import type { ScryCard } from './import/scryfall';
 import * as decks from './import/deck';
 import { createPortal } from 'react-dom';
 import { DragEvent, type ReactElement, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, canNinjutsu, ninjutsu, sneakRets, emblemsOf, teamworkPick, modesMax, sorceryTiming, Game, Card, CardDef, Target, TargetSpec, StackItem, Cost, newGame, layer, startGame, mulligan, def, isType, hasKw, power, toughness, costOf, canCast, canPlayLand, castSpell, playLand, validTarget, canAttack, declareAttackers, declareBlockers, attackers, canBlock, opponents, findCard, locate, COLORS, STEPS, DECKS, CARDS, manaAvailable, pass, activate, canActivate, chooseTriggerTargets, describeTarget, validSlot, spellSlots, abilitySlots, trigSlots, answerDecision, maxX, modeRange, castZone, tapForMana, ctr, costText, defenders, isCommander, blockReason, menaceShort, registerCards, omniOn, topLook, topCastable, faceCommanders, visibleSpell, log, checkState, abilitiesOf, canUnlockDoor, unlockDoor, spellReplicate , evokeCost, wardBlightAmounts, payBlight, crewCands, broodshipCastOk, broodshipLandCands, manaSources, planPayment} from './engine/engine';
+import { backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, canNinjutsu, ninjutsu, sneakRets, emblemsOf, teamworkPick, modesMax, spellSlotsGift, sorceryTiming, Game, Card, CardDef, Target, TargetSpec, StackItem, Cost, newGame, layer, startGame, mulligan, def, isType, isTypeOrSub, hasKw, power, toughness, costOf, canCast, canPlayLand, castSpell, playLand, validTarget, canAttack, declareAttackers, declareBlockers, attackers, canBlock, opponents, findCard, locate, COLORS, STEPS, DECKS, CARDS, manaAvailable, pass, activate, canActivate, chooseTriggerTargets, describeTarget, validSlot, spellSlots, abilitySlots, trigSlots, answerDecision, maxX, modeRange, castZone, tapForMana, ctr, costText, defenders, isCommander, blockReason, menaceShort, registerCards, omniOn, topLook, topCastable, faceCommanders, visibleSpell, log, checkState, abilitiesOf, canUnlockDoor, unlockDoor, spellReplicate , evokeCost, wardBlightAmounts, payBlight, crewCands, broodshipCastOk, broodshipLandCands, manaSources, planPayment} from './engine/engine';
 import { AI_RANDOM, buildAiPool, normalizeAiPicks, resolveAiDecks } from './setup/aiDecks';
 import { AttackDock, BlockDock, GlanceBoard, commanderCastInfo } from './Duo';
 import { StatusChips } from './StatusChips';
@@ -589,7 +589,7 @@ export default function App() {
   const flowName = flow ? (flow.kind === 'trigger' ? CARDS[humanChoice!.sourceId].name : flowCard ? (flow.fuse ? `${def(flowCard).name} (fused)` : def(flowCard).name) : '') : '';
   const flowAb = g && flow?.kind === 'ability' && flowCard ? abilitiesOf(g, flowCard)[flow.idx!] : undefined;
   const flowModes: Modes | undefined = !flow ? undefined : flow.kind === 'trigger' ? humanChoice!.trig.modes : flow.kind === 'ability' ? flowAb?.modes : flowDef ? flowDef.spell?.modes : undefined;
-  const baseSlots: TSlot[] = !flow ? [] : flow.kind === 'trigger' ? trigSlots(humanChoice!.trig) : flow.kind === 'ability' ? (flowAb ? abilitySlots(flowAb) : []) : flowDef ? (flow.alt === 'overload' ? [] : spellSlots(flowDef)) : [];
+  const baseSlots: TSlot[] = !flow ? [] : flow.kind === 'trigger' ? trigSlots(humanChoice!.trig) : flow.kind === 'ability' ? (flowAb ? abilitySlots(flowAb) : []) : flowDef ? (flow.alt === 'overload' ? [] : spellSlotsGift(flowDef, typeof flow.gift === 'number')) : [];
   const flowSlots: TSlot[] = flowModes?.repeat && flow?.modes ? flow.modes.flatMap(i => modeRange(flowModes, i).map(j => flowModes.list.flatMap(md => md.tslots ?? [])[j])) : baseSlots;
   const flowModesEff = flowModes && flow?.kind === 'cast' && g ? { ...flowModes, max: modesMax(g, HUMAN, flowModes, { teamwork: flow.teamwork }) } : flowModes;
   const flowActive = flowModes?.repeat && flow?.modes ? flowSlots.map((_, i) => i) : flowModes ? (flow?.modes ?? []).flatMap(i => modeRange(flowModes, i)) : flowSlots.map((_, i) => i);
@@ -608,7 +608,7 @@ export default function App() {
     : flow.kind === 'cast' && flowCard && !!def(flowCard).squad && flow.squad === undefined ? 'squad'
     : flow.kind === 'ability' && flowAb?.station && flow.crew === undefined ? 'station'
     : flow.kind === 'cast' && flowCard && me!.graveyard.includes(flowCard) && broodshipCastOk(g, HUMAN, flowCard) && flow.sacs === undefined ? 'broodship'
-    : flow.x === undefined && (flow.kind === 'cast' ? !!flowCard && (!!costOf(g, flowCard, { fuse: flow.fuse }).x || !!def(flowCard).extraCost?.lifeX) : flow.kind === 'ability' ? !!flowAb?.mana?.x || !!flowAb?.loyX : false) ? 'x'
+    : flow.x === undefined && (flow.kind === 'cast' ? !!flowCard && (!!costOf(g, flowCard, { fuse: flow.fuse }).x || !!def(flowCard).extraCost?.lifeX) : flow.kind === 'ability' ? !!flowAb?.mana?.x || !!flowAb?.loyX || !!flowAb?.sacX : false) ? 'x'
     : flowModes && !flow.modes ? 'modes'
     : flow.ts.length < flowActive.length ? 'targets'
     : flow.kind === 'cast' && flowCard && flow.blightUids === undefined && wardBlightAmounts(g, HUMAN, (() => { const full: (Target | undefined)[] = flowSlots.map(() => undefined); flowActive.forEach((i, k) => { full[i] = flow!.ts[k]; }); return full; })()).length > 0 ? 'wardBlight'
@@ -634,7 +634,7 @@ export default function App() {
     if (!g) return;
     const card = f.kind === 'trigger' ? undefined : [...me!.hand, ...me!.command, ...me!.battlefield, ...me!.graveyard, ...me!.exile, ...(me!.library.length ? [me!.library[me!.library.length - 1]] : [])].find(c => c.uid === f.uid);
     const ab = f.kind === 'ability' && card ? def(card).abilities?.[f.idx!] : undefined;
-    const slots0 = f.kind === 'trigger' ? trigSlots(g.choice!.trig) : ab ? abilitySlots(ab) : card ? (f.alt === 'overload' ? [] : spellSlots((f.fuse && fusedDef(def(card))) || def(card))) : [];
+    const slots0 = f.kind === 'trigger' ? trigSlots(g.choice!.trig) : ab ? abilitySlots(ab) : card ? (f.alt === 'overload' ? [] : spellSlotsGift((f.fuse && fusedDef(def(card))) || def(card), typeof f.gift === 'number')) : [];
     const ms = f.kind === 'trigger' ? g.choice!.trig.modes : ab ? ab.modes : card ? def(card).spell?.modes : undefined;
     if (ms && !f.modes) { setPending(f); return; }
     const repeat = !!ms?.repeat && !!f.modes;
@@ -722,7 +722,7 @@ export default function App() {
       if (cs.length === 1) f.crew = [cs[0].uid];
       else { setPending(f); return; }
     }
-    if (a.mana?.x || a.loyX) { setPending(f); return; }
+    if (a.mana?.x || a.loyX || a.sacX) { setPending(f); return; }
     advance(f);
   }
   const canTapMana = (cs: Card[]) => !!g && (g.priority === HUMAN || g.castNow?.pid === HUMAN) && (!g.decision || g.decision.kind === 'cast') && !g.choice && !g.res && cs.some(c => c.owner === HUMAN && !c.tapped && !!def(c).mana?.[0] && def(c).mana![0].tap !== false && !def(c).mana![0].cost);
@@ -1144,7 +1144,7 @@ export default function App() {
       {!blockDec && flow && flowStage === 'door' && flowCard && def(flowCard).room && <AltCostDialog name={flowName} opts={def(flowCard).room!.doors.map((door, i) => ({ k: String(i), label: `${door.name} (${costText(door.cost)})` })).filter((_, i) => canCast(g, HUMAN, flowCard, { ...flow, door: i }))} pick={k => startCast(flowCard, { ...flow, door: +k })} cancel={() => setPending(null)} />}
       {!blockDec && flow && flowStage === 'replicate' && flowCard && <XDialog name={`${flowName}: replicate`} max={Array.from({ length: 9 }, (_, i) => i).filter(n => canCast(g, HUMAN, flowCard, { kicked: flow.kicked, warp: flow.warp, door: flow.door, x: flow.x, replicate: n })).pop() ?? 0} pick={n => begin2({ ...flow, replicate: n }, flowCard)} cancel={() => setPending(null)} />}
       {!blockDec && flow && flowStage === 'squad' && flowCard && <XDialog name={`${flowName}: squad`} max={Array.from({ length: 9 }, (_, i) => i).filter(n => canCast(g, HUMAN, flowCard, { kicked: flow.kicked, warp: flow.warp, door: flow.door, x: flow.x, replicate: flow.replicate, squad: n })).pop() ?? 0} pick={n => begin2({ ...flow, squad: n }, flowCard)} cancel={() => setPending(null)} />}
-      {!blockDec && flow && flowStage === 'x' && <XDialog name={flowName} max={flow.kind === 'ability' && flowCard && flowAb?.loyX ? ctr(flowCard, 'loyalty') : flow.kind === 'ability' && flowCard ? maxX(g, HUMAN, flowCard, { abil: flowAb!.mana, exclude: flowAb!.tap ? flowCard.uid : undefined }) : flowCard ? maxX(g, HUMAN, flowCard, { kicked: flow.kicked }) : 0} cancel={() => setPending(null)} pick={x => advance({ ...flow, x })} />}
+      {!blockDec && flow && flowStage === 'x' && <XDialog name={flowName} max={flow.kind === 'ability' && flowCard && flowAb?.sacX ? g.players[HUMAN].battlefield.filter(x => x.uid !== flowCard.uid && isType(x, 'Artifact') && isTypeOrSub(def(x), 'Treasure')).length : flow.kind === 'ability' && flowCard && flowAb?.loyX ? ctr(flowCard, 'loyalty') : flow.kind === 'ability' && flowCard ? maxX(g, HUMAN, flowCard, { abil: flowAb!.mana, exclude: flowAb!.tap ? flowCard.uid : undefined }) : flowCard ? maxX(g, HUMAN, flowCard, { kicked: flow.kicked }) : 0} cancel={() => setPending(null)} pick={x => advance({ ...flow, x })} />}
       {!blockDec && flow && flowStage === 'modes' && flowModes && <ModesDialog key={flow.uid} name={flowName} m={flowModesEff!} avail={flowModes.list.map(md => (md.tslots ?? []).every(sl => sl.opt || [...g.players.map(q => ({ player: q.id })), ...g.players.flatMap(q => [...q.battlefield, ...q.graveyard].map(c => ({ card: c.uid }))), ...g.stack.map(it => ({ stack: it.id }))].some(t => validSlot(g, HUMAN, sl, t, tctx))))} cancel={flow.kind === 'trigger' ? undefined : () => setPending(null)} pick={ms => advance({ ...flow, modes: ms })} />}
       {!blockDec && flow && flowStage === 'pay' && flowCard && (() => {
         const d = flowDef!;

@@ -322,7 +322,7 @@ function tryActivate(g: Game, pid: number, c: Card, i: number, a: ActAbility, ph
   }
   let modes: number[] | undefined; let fx = a.effects; const slots = abilitySlots(a); let active = slots.map((_, k) => k);
   if (a.modes) { modes = chooseModes(g, pid, a.modes, c.uid); active = modes.flatMap(k => modeRange(a.modes!, k)); fx = modes.flatMap(k => a.modes!.list[k].effects); }
-  const loy = ctr(c, 'loyalty'); const x = a.loyX ? Math.max(1, loy - 1) : a.mana?.x ? maxX(g, pid, c, { abil: a.mana, exclude: a.tap ? c.uid : undefined }) : 0;
+  const loy = ctr(c, 'loyalty'); const x = a.loyX ? Math.max(1, loy - 1) : a.mana?.x ? maxX(g, pid, c, { abil: a.mana, exclude: a.tap ? c.uid : undefined }) : a.sacX ? g.players[pid].battlefield.filter(x => x.uid !== c.uid && isType(x, 'Artifact') && isTypeOrSub(def(x), 'Treasure')).length : 0;
   if (a.mana?.x && !a.loyX && x < 1) return false;
   let sc = scoreFx(g, pid, fx, x);
   if (a.loyalty !== undefined) {
