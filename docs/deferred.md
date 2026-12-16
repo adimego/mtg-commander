@@ -223,3 +223,30 @@ Shared hooks (hand-written compiler + engine, no AI-written scripts):
 - Underworld Breach grants escape dynamically (`gyEscape`) to nonland cards in the owner's graveyard.
 - Unique handwritten CardScripts: Sylvan Library, Syr Konrad, Etali, Ragavan, Finale of Devastation, The Ozolith, Dauthi Voidwalker (`exileVoid`), Kutzil, Living Death, Thassa's Oracle, Entish Restoration.
 
+### Done in popular Batch 3
+
+Popular-card Batch 3 (the 114 remaining Limited cards in the positional top 1,000 by `edhrec_rank`), 2026-12-16. **106 cards fully supported, 8 deferred** (below). Measured with the current Oracle bulk: corpus **17,998 / 32,318 (55.7%)** (auto 17,837, builtin 161). At the start of Batch 3 the same measurement gave 17,892 / 32,318 (55.4%) and top 1,000 886/1,000. The older 32,643 corpus figure above came from an earlier bulk download; the method is unchanged.
+
+Top-N (positional among ranked commander-legal cards):
+
+- Top 100 / 250 / 500: **100%** (unchanged)
+- Top 1,000: 886/1,000 (88.6%) → **992/1,000 (99.2%)**
+- Top 2,000: 1,498 → **1,604/2,000**
+- Top 5,000: 3,013 → **3,119/5,000**
+
+Official precons stayed 100/100.
+
+Supported in Batch 3 (106): Terror of the Peaks; Veil of Summer; Valakut Awakening // Valakut Stoneforge; Necropotence; Green Sun's Zenith; Wishclaw Talisman; Ripples of Undeath; Gitaxian Probe; The Reaver Cleaver; Return the Favor; Emergence Zone; Sword of Feast and Famine; Mindbreak Trap; Second Harvest; Talon Gates of Madara; Maze of Ith; Goblin Anarchomancer; Saw in Half; Curiosity; Brotherhood Regalia; Grave Pact; Unbreakable Formation; Thespian's Stage; Six; Champion of Lambholt; Tibalt's Trickery; Hydroelectric Specimen // Hydroelectric Laboratory; Strionic Resonator; Trouble in Pairs; Banner of Kinship; Ancient Copper Dragon; Archdruid's Charm; Torment of Hailfire; Tribute to the World Tree; The Earth Crystal; Imp's Mischief; Rite of Flame; Plaguecrafter; Altar of Dementia; Borne Upon a Wind; Into the Flood Maw; Sea Gate Restoration // Sea Gate, Reborn; Windbrisk Heights; Midnight Clock; Sphere of Safety; Terrasymbiosis; Archivist of Oghma; Whip of Erebos; Imperial Recruiter; Castle Garenbrig; Lion's Eye Diamond; Mossborn Hydra; Mockingbird; Flare of Fortitude; Spelunking; Mirari's Wake; Forbidden Orchard; Imprisoned in the Moon; Kaya's Ghostform; Bloodchief Ascension; The Soul Stone; Isochron Scepter; Eldritch Evolution; Drannith Magistrate; Urza, Lord High Artificer; Buster Sword; Aurelia, the Warleader; Ranger-Captain of Eos; Etali, Primal Conqueror // Etali, Primal Sickness; Mizzix's Mastery; Urza's Tower; Wonder; Urza's Mine; Urza's Power Plant; Ashaya, Soul of the Wild; Beseech the Mirror; Monument to Endurance; Reconnaissance; Thousand-Year Elixir; Bloodletter of Aclazotz; Delney, Streetwise Lookout; Breach the Multiverse; Kodama of the West Tree; Burgeoning; Scrap Trawler; Tragic Slip; Bristly Bill, Spine Sower; Tainted Pact; Grim Hireling; Sword of Hearth and Home; Throne of Eldraine; Archway of Innovation; Demonic Consultation; Field of Ruin; Approach of the Second Sun; Krenko, Tin Street Kingpin; Excalibur, Sword of Eden; Agadeem's Awakening // Agadeem, the Undercrypt; Coat of Arms; Mechanized Production; Restoration Magic; Chain of Vapor; Last March of the Ents; Eerie Interlude; Dusk // Dawn; Kardur, Doomscourge.
+
+#### Deferred from popular Batch 3 (still Limited)
+
+| Card | Why it was deferred |
+|---|---|
+| Birgi, God of Storytelling // Harnfel, Horn of Bounty | Boast is not implemented, so Harnfel's "creatures you control can boast twice" cannot be exact. The front face's mana that persists between steps is doable, but the card as a whole stays Limited. |
+| Boromir, Warden of the Tower | "The Ring tempts you" is not modelled. |
+| Caged Sun | "If a land's ability causes you to add one or more mana of the chosen color" is not exact when a land produces flexible/any-color mana, because the color is chosen later. The current hook would add the extra whenever the produced mana could include the chosen color. |
+| Curse of Opulence | "Enchant player" (auras attached to players) is not modelled. |
+| Opposition Agent | Controlling an opponent while they search their library is not modelled. |
+| Peregrin Took | Adding one extra Food per token-creation event needs a single token-creation replacement point; tokens are created from many separate call sites, so an exact replacement is not in place. |
+| Springheart Nantuko | Bestow is parsed but not implemented when casting, so the "attached to a creature you control" branch can never happen. |
+| Tempt with Discovery | Tempting offer is parked (vote/offer choices). |

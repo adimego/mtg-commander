@@ -1837,6 +1837,17 @@ function parseReplacement(s: string, cond?: Cond): Replacement | null {
   if (/^if you would gain life while you have 5 or less life, you gain twice that much life instead$/.test(s))
     return withCond({ ev: 'gainLife', pl: 'you', cond: { k: 'lifeLE', n: 5 }, instead: { k: 'mul', n: 2 }, text: s });
 
+  // Popular Batch 3: damage multipliers from sources you control.
+  if (/^if a source you control would deal damage to a permanent or player, it deals triple that damage to that permanent or player instead$/.test(s))
+    return withCond({ ev: 'damage', srcYou: true, instead: { k: 'mul', n: 3 }, text: s });
+  if (/^if a source you control would deal damage to a permanent or player, it deals triple that damage instead$/.test(s))
+    return withCond({ ev: 'damage', srcYou: true, instead: { k: 'mul', n: 3 }, text: s });
+  if (/^if a source you control would deal damage to an opponent or a permanent an opponent controls, it deals double that damage instead$/.test(s))
+    return withCond({ ev: 'damage', srcYou: true, pl: 'opp', instead: { k: 'mul', n: 2 }, text: s });
+  if (/^if a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals double that damage to that player or permanent instead$/.test(s))
+    return withCond({ ev: 'damage', srcYou: true, pl: 'opp', combat: false, instead: { k: 'mul', n: 2 }, text: s });
+  if (/^if a red source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead$/.test(s))
+    return withCond({ ev: 'damage', srcYou: true, pl: 'opp', colors: ['R'], instead: { k: 'plus', n: 2 }, text: s });
   return null;
 }
 
@@ -1928,6 +1939,9 @@ export function staticLine(l: string, d: CardDef, statics: Static[], kws: Set<st
   if (/^you don't lose unspent red mana as steps and phases end$/.test(s)) { statics.push({ k: 'manaPersistColor', who: 'self', color: 'R' }); return true; }
   if (/^you may cast green creature spells as though they had flash$/.test(s)) { statics.push({ k: 'flashSpell', who: 'self', spellF: { types: ['Creature'], colors: ['G'] } }); return true; }
   if (/^you may cast artifact spells as though they had flash$/.test(s)) { statics.push({ k: 'flashSpell', who: 'self', spellF: { types: ['Artifact'] } }); return true; }
+  if ((m = /^as long as your devotion to (white|blue|black|red|green)(?: and (white|blue|black|red|green))? is less than (\w+), ~ isn't a creature$/.exec(s)) && !c) { const C: Record<string, Color> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }; const n = num(m[3]); if (typeof n === 'number') { statics.push({ k: 'devotionNotCreature', who: 'self', n, colors: [C[m[1]], ...(m[2] ? [C[m[2]]] : [])] }); return true; } }
+  if (/^you may cast spells as though they had flash$/.test(s)) { statics.push({ k: 'flashSpell', who: 'self' }); return true; }
+  if (/^you may cast noncreature spells as though they had flash$/.test(s)) { statics.push({ k: 'flashSpell', who: 'self', spellF: { notTypes: ['Creature'] } }); return true; }
   if (/^you may cast (?:this spell|~) as though it had flash$/.test(s)) { kws.add('flash'); d.keywords = [...kws]; return true; }
   if ((m = /^you may cast (.+?) spells as though they had flash$/.exec(s))) {
     const fp = parseFilter(m[1]); if (!fp || fp.card) return false;
@@ -1944,6 +1958,7 @@ export function staticLine(l: string, d: CardDef, statics: Static[], kws: Set<st
   if (/^cast (?:this spell|~) only during the declare attackers step(?: and only if you've been attacked this step)?$/.test(s)) { d.castOnly = 'declareAttackers'; return true; }
   if (/^cast (?:this spell|reset|~) only during an opponent's turn after (?:their|his or her) upkeep step$/.test(s)) { d.castOnly = 'afterOppUpkeep'; return true; }
   if (/^goaded creatures can't block$/.test(s)) { statics.push({ k: 'goadedCantBlock', who: 'all' }); return true; }
+  if (/^~ can't block and can't be blocked$/.test(s) && !c) { statics.push({ k: 'cantBlock', who: 'self' }, { k: 'unblockable', who: 'self' }); return true; }
   if (/^~ can't attack alone$/.test(s) && !c) { d.noAtkAlone = true; return true; }
   if (/^~ can't block alone$/.test(s) && !c) { d.noBlockAlone = true; return true; }
   if (/^~ can't attack or block alone$/.test(s) && !c) { d.noAtkAlone = true; d.noBlockAlone = true; return true; }
@@ -2005,6 +2020,7 @@ export function staticLine(l: string, d: CardDef, statics: Static[], kws: Set<st
   if (/^damage can't be prevented$/.test(s) && !c) { statics.push({ k: 'noPrevent', who: 'self' }); return true; }
   if (/^~ is the chosen type in addition to its other types$/.test(s) && !c) { d.addChosen = true; return true; }
   if ((m = /^(each other |other )?(.+?) enters? with an additional ([+-]\d\/[+-]\d|[a-z]+) counter on (?:it|them)$/.exec(s)) && !c) { const fp = parseFilter(m[2]); if (!fp || fp.card || fp.spell) return false; statics.push({ k: 'etbExtra', who: 'all', f: { ...fp.f, other: m[1] ? true : undefined }, kws: [m[3]], n: 1 }); return true; }
+  if (/^~ enters tapped unless it's your first, second, or third turn of the game$/.test(s)) { d.etbTappedUnless = { k: 'earlyTurns' }; return true; }
   if ((m = /^~ enters tapped unless (.+)$/.exec(s))) { const t = m[1].replace(/^you have two or more opponents$/, '§opp'); const cc: Cond | null = t === '§opp' ? { k: 'oppsGE', n: 2 } : cond(t, newCx()); if (!cc) return false; d.etbTappedUnless = cc; return true; }
   if (/^~ can block an additional (creature|creature or planeswalker) each combat$/.test(s) || /^~ can block an additional creature each combat$/.test(s)) { d.extraBlock = (d.extraBlock ?? 0) + 1; statics.push({ k: 'extraBlock', who: 'self', n: 1 }); return true; }
   if (/^~ must be blocked if able$/.test(s)) { d.mustBlock = true; statics.push({ k: 'mustBlock', who: 'self' }); return true; }
@@ -2065,6 +2081,7 @@ export function staticLine(l: string, d: CardDef, statics: Static[], kws: Set<st
   ];
   for (const [re, k, who] of PST) if (re.test(s)) { statics.push({ k, who, cond: c }); return true; }
   if (/^creatures your opponents control enter tapped$/.test(s) && !c) { statics.push({ k: 'etbTappedOpp', who: 'self' }); return true; }
+  if (/^artifacts and creatures your opponents control enter tapped$/.test(s) && !c) { statics.push({ k: 'etbTappedOpp', who: 'self', spellF: { anyType: ['Artifact', 'Creature'] } }); return true; }
   if ((m = /^the second spell you cast each turn costs \{(\d+)\} less to cast$/.exec(s)) && !c) { statics.push({ k: 'secondSpellLess', who: 'self', n: +m[1] }); return true; }
   if ((m = /^(equipment and vehicle|vehicle and equipment) spells you cast cost \{(\d+)\} less to cast$/.exec(s)) && !c) { statics.push({ k: 'costLess', who: 'all', n: +m[2], spellF: { anyType: ['Equipment', 'Vehicle'] } }); return true; }
   if ((m = /^nonartifact spells you cast have improvise$/.exec(s)) && !c) { statics.push({ k: 'improviseSpells', who: 'self' }); return true; }
