@@ -13,6 +13,7 @@ import { ECC_SCRIPTS } from './ecc-scripts';
 import { EOC_SCRIPTS } from './eoc-scripts';
 import { FDC_SCRIPTS } from './fdc-scripts';
 import { B3_SCRIPTS } from './b3-scripts';
+import { B4_SCRIPTS } from './b4-scripts';
 
 type Patch = (d: CardDef) => void;
 const S = (kind: string, extra: Partial<Effect> = {}): Effect => ({ op: 'script', kind, ...extra });
@@ -401,6 +402,7 @@ Object.assign(SCRIPTS, ECC_SCRIPTS);
 Object.assign(SCRIPTS, EOC_SCRIPTS);
 Object.assign(SCRIPTS, FDC_SCRIPTS);
 Object.assign(SCRIPTS, B3_SCRIPTS);
+Object.assign(SCRIPTS, B4_SCRIPTS);
 
 /** Apply scripts for lines the compiler couldn't parse; covered lines are removed from `unparsed`. */
 export function applyScripts(name: string, d: CardDef, unparsed: string[], oracleId?: string) {

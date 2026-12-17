@@ -8,7 +8,7 @@ import type { ManaSym } from '../types';
 import {
   cleanLine, compile, cond, effects, isKeyword, manaAdd, normalize, num, parseCost,
   parseCosts, parseFilter, parseModes, shortLabel, staticLine, trigger, SUB, pl2,
-  type ScryLike, type CompileResult, newCx, setOracleName, oracleName,
+  type ScryLike, type CompileResult, newCx, setOracleName, oracleName, modeLineJoins, spreeOrPaw,
 } from '../oracle';
 import { applyScripts } from '../scripts';
 import { liftCardDef } from './lift';
@@ -50,7 +50,7 @@ export function parseInto(sc: ScryLike, d: CardDef, failures: ParseFailure[] = [
   const rawLines = text.split('\n').map(x => x.trim()).filter(Boolean);
   // join modal bullets
   const lines: string[] = [];
-  for (const l of rawLines) { if (l.startsWith('•') && lines.length) lines[lines.length - 1] += '\n' + l; else lines.push(l); }
+  for (const l of rawLines) { if ((l.startsWith('•') || modeLineJoins(l, lines[lines.length - 1])) && lines.length) lines[lines.length - 1] += '\n' + l; else lines.push(l); }
   const isSpell = d.types.includes('Instant') || d.types.includes('Sorcery');
   const kws = new Set(d.keywords ?? []); const manaLines: ManaAbility[] = [];
   const abilities: ActAbility[] = []; const triggers: TriggerDef[] = []; const statics: Static[] = [];
@@ -64,6 +64,7 @@ export function parseInto(sc: ScryLike, d: CardDef, failures: ParseFailure[] = [
     const prod = guessProduction(lineToks);
     const failAt = (reason: string, production: Production = prod) => failAt_(raw, lineNo, lineToks, production, reason);
     let l = cleanLine(raw).replace(/\.$/, '');
+    { const sp = spreeOrPaw(raw, d, isSpell, (ln) => failAt_(ln, lineNo, ln === raw ? lineToks : tokenize(ln), prod, `unparsed ${prod} line`)); if (sp !== undefined) { if (sp) spellModes = sp; continue; } }
     if (/^imprint[ \u2014\u2013-]/.test(raw)) d.imprint = true;
     { const fm = /^(?:forecast[ \u2014\u2013-]+)?((?:\{[^}]+\})+), reveal (?:this card|~) from your hand: (.+)$/i.exec(l);
       if (fm) {
@@ -114,7 +115,7 @@ export function parseInto(sc: ScryLike, d: CardDef, failures: ParseFailure[] = [
     if (/^whenever a creature entering under an opponent's control causes a triggered ability of that creature to trigger, you may copy that ability/.test(l)) { d.copyOppEtb = true; continue; }
     // keyword line
     { const fl = /^flashback—(\{[^}]+\}(?:\{[^}]+\})*), pay (\d+) life\.?$/.exec(l); if (fl) { const c = parseCost(fl[1].toUpperCase()); if (c) { d.flashback = c; d.flashbackLife = +fl[2]; continue; } } }
-    if (l === 'cascade' || l === 'cascade, cascade') { const times = l.includes(',') ? 2 : 1; const mvv = d.cost.generic + (['W', 'U', 'B', 'R', 'G', 'C'] as const).reduce((a, k) => a + (d.cost[k] ?? 0), 0) + (d.cost.hyb?.length ?? 0); for (let i = 0; i < times; i++) triggers.push({ on: 'x', label: 'Cascade', ev: 'castSelf', subj: 'self', effects: [{ op: 'discover', kind: 'cascade', n: mvv }] } as TriggerDef); continue; }
+    if (/^cascade(?:, cascade)*$/.test(l)) { const times = l.split(',').length; const mvv = d.cost.generic + (['W', 'U', 'B', 'R', 'G', 'C'] as const).reduce((a, k) => a + (d.cost[k] ?? 0), 0) + (d.cost.hyb?.length ?? 0); for (let i = 0; i < times; i++) triggers.push({ on: 'x', label: 'Cascade', ev: 'castSelf', subj: 'self', effects: [{ op: 'discover', kind: 'cascade', n: mvv }] } as TriggerDef); continue; }
     if (l === 'demonstrate') { triggers.push({ on: 'x', label: 'Demonstrate', ev: 'castSelf', subj: 'self', effects: [{ op: 'script', kind: 'demonstrate' }] } as TriggerDef); continue; }
     if (l === 'myriad') { kws.add('myriad'); continue; }
     if (l === 'gravestorm') { triggers.push({ on: 'x', label: 'Gravestorm', ev: 'castSelf', subj: 'self', effects: [{ op: 'script', kind: 'gravestorm' }] } as TriggerDef); continue; }
