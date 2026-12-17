@@ -1,6 +1,6 @@
 /** Runtime for SOC leftover scripts. Replay-safe via api.once / api.ask. */
 import type { Card, CardDef, Effect, Game, TokenSpec } from './engine';
-import {
+import { millCount, putInGy,
   addCounters, becomeCopy, CARDS, cmc, createToken, ctr, def, dealDamage, draw, enter, exileCard, findCard,
   isPermanentCard, isType, isTypeOrSub, locate, log, loseLife, moveCard, opponents, power, sacrifice, shuffle,
   subtypes, toughness, alive,
@@ -277,7 +277,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
         const opp = opponents(g, me)[0];
         const pile = opp ? ask<boolean>(key, { pid: opp.id, kind: 'may', text: 'Choose the face-up pile for the graveyard? (No = face-down pile.)' }) : true;
         const gy = pile ? b : a; const other = pile ? a : b;
-        for (const c of gy) { P.exile = P.exile.filter(x => x !== c); delete c.faceDown; P.graveyard.push(c); }
+        for (const c of gy) { P.exile = P.exile.filter(x => x !== c); delete c.faceDown; putInGy(g, c, 'exile'); }
         const spells = other.filter(c => !isType(c, 'Land'));
         const pick = spells.length ? ask<number[]>(key + ':cast', { pid: me, kind: 'pick', cards: spells, min: 0, max: 1, zone: 'exile', text: 'Cast a spell from the other pile without paying its mana cost?' }) : [];
         const chosen = spells.find(c => pick.includes(c.uid));
@@ -630,7 +630,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
           if (pastVote) past++; else present++;
         }
         const milled: Card[] = [];
-        for (let i = 0; i < past; i++) { const c = P.library.pop(); if (c) { P.graveyard.push(c); milled.push(c); } }
+        for (let i = 0; i < millCount(g, me, past); i++) { const c = P.library.pop(); if (c) { putInGy(g, c, 'library'); milled.push(c); } }
         const dmg = milled.reduce((s, c) => s + cmc(def(c)), 0);
         for (const o of opponents(g, me)) dealDamage(g, ctx.item.sourceId, src, { player: o.id }, dmg);
         for (let i = 0; i < present; i++) { const c = P.library.pop(); if (c) { c.mayPlay = g.turn + alive(g).length; P.exile.push(c); } }
@@ -734,7 +734,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
       if (yes && P.hand.length) once('ca2', () => {
         const a = P.hand.length === 1 ? [P.hand[0].uid] : ask<number[]>(key + ':d', { pid: me, kind: 'pick', cards: P.hand, min: 1, max: 1, zone: 'hand', text: 'Discard a card.' });
         const c = P.hand.find(x => a.includes(x.uid));
-        if (c) { P.hand = P.hand.filter(x => x !== c); P.graveyard.push(c); draw(g, me, 1); }
+        if (c) { P.hand = P.hand.filter(x => x !== c); putInGy(g, c, 'hand'); draw(g, me, 1); }
       });
       return true;
     }

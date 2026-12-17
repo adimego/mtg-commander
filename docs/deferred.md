@@ -247,7 +247,6 @@ Supported in Batch 3 (106): Terror of the Peaks; Veil of Summer; Valakut Awakeni
 | Caged Sun | "If a land's ability causes you to add one or more mana of the chosen color" is not exact when a land produces flexible/any-color mana, because the color is chosen later. The current hook would add the extra whenever the produced mana could include the chosen color. |
 | Curse of Opulence | "Enchant player" (auras attached to players) is not modelled. |
 | Opposition Agent | Controlling an opponent while they search their library is not modelled. |
-| Peregrin Took | Adding one extra Food per token-creation event needs a single token-creation replacement point; tokens are created from many separate call sites, so an exact replacement is not in place. |
 | Springheart Nantuko | Bestow is parsed but not implemented when casting, so the "attached to a creature you control" branch can never happen. |
 | Tempt with Discovery | Tempting offer is parked (vote/offer choices). |
 
@@ -272,3 +271,23 @@ Supported in Batch 4a (36): Three Steps Ahead; Great Train Heist; Requisition Ra
 | Card | Why it was deferred |
 |---|---|
 | Urabrask // The Great Work | Chapter III lets you cast instants and sorceries from *any* graveyard (including opponents'). The engine only casts from your own zones, so this can't be exact yet. |
+
+### Done in popular Batch 4b
+
+Popular-card Batch 4b (PR #54, 2 of 7 for ranks 1,001–2,000: replacement effects and rules — token replacements, counters, damage/prevention, zone replacements), 2026-12-16. **All 38 cards fully supported, none deferred** (the 37 planned cards plus Peregrin Took, which was deferred from Batch 3). Corpus **18,080 / 32,318 (55.9%)** (auto 17,919, builtin 161), up from 18,042. No card that was supported before lost support.
+
+Top-N (positional among ranked commander-legal cards):
+
+- Top 100 / 250 / 500: **100%** (unchanged); top 1,000: 992 → **993/1,000** (Peregrin Took)
+- Top 2,000: 1,640 → **1,678/2,000**
+- Top 5,000: 3,155 → **3,193/5,000**
+
+Official precons stayed 100/100.
+
+New shared rules: every token creation now goes through one replacement point, grouped into creation events, so "plus an additional …" and doubling apply once per event (this is what made Peregrin Took exact); counters a permanent enters with go through counter replacements; counters on players (poison, experience) go through counter replacements; cards discarded, milled, surveilled or otherwise put into a graveyard outside `moveCard` now go through graveyard replacements; mill counts go through mill replacements; state triggers (Dark Depths).
+
+Supported in Batch 4b (38): Chatterfang, Squirrel General; Primal Vigor; Stridehangar Automaton; Peregrin Took; Kalonian Hydra; Vorinclex, Monstrous Raider; All Will Be One; Ominous Seas; Lae'zel, Vlaakith's Champion; Dark Depths; Twitching Doll; Corpsejack Menace; Twenty-Toed Toad; Gift of the Viper; Contagion Engine; Arwen, Weaver of Hope; Gisela, Blade of Goldnight; Deflecting Palm; Vigor; Dolmen Gate; Caduceus, Staff of Hermes; Obscuring Haze; Gratuitous Violence; Artist's Talent; Ojer Axonil, Deepest Might // Temple of Power; Losheel, Clockwork Scholar; Crystal Barricade; Mutational Advantage; The Darkness Crystal; Kozilek, Butcher of Truth; Notion Thief; Valgavoth, Terror Eater; The Water Crystal; Ulamog, the Infinite Gyre; Meren of Clan Nel Toth; It That Betrays; Tergrid, God of Fright // Tergrid's Lantern; Walk-In Closet // Forgotten Cellar.
+
+#### Deferred from popular Batch 4b (still Limited)
+
+None.

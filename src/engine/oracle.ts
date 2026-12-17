@@ -1271,6 +1271,7 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
         for (const s of t.statics ?? []) statics.push({ ...s, cond });
         for (const x2 of t.triggers ?? []) triggers.push({ ...x2, ifc: cond });
         for (const a of t.abilities ?? []) abilities.push({ ...a, cond });
+        for (const rp of t.replacements ?? []) (d.replacements ??= []).push({ ...rp, cond });
         continue;
       }
     }

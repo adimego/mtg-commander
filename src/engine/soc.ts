@@ -1,6 +1,6 @@
 /** Exact resolution for Secrets of Strixhaven Commander cards the generic compiler can't express. Replay-safe. */
 import type { Card, CardDef, Effect, Game, TokenSpec } from './engine';
-import {
+import { millCount, putInGy,
   addCounters, becomeCopy, CARDS, createToken, def, draw, findCard, isPermanentCard, isType, locate, log, loseLife, moveCard,
   pay, planPayment, power, sacrifice,
 } from './engine';
@@ -115,8 +115,8 @@ export function runSoc(kind: string | undefined, api: FrcApi): boolean {
     }
     case 'advReconMain': {
       once('mill', () => {
-        const cs = P.library.splice(Math.max(0, P.library.length - 1), 1);
-        P.graveyard.push(...cs);
+        const cs = P.library.splice(Math.max(0, P.library.length - millCount(g, me, 1)), millCount(g, me, 1));
+        for (const c of cs) putInGy(g, c, 'library');
         if (cs.length) log(g, `${P.name} mills ${nm(cs[0])}.`);
       });
       if (!P.graveyard.length) return true;

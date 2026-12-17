@@ -1,7 +1,7 @@
 /** Replacement-effect application (CR 614 / 616). */
 import type { CardDef, Filter, Replacement, ReplEv, TokenSpec } from './types';
 import type { Card, Game } from './engine';
-import { condOk, ctl, def, findCard, hasPStatic, isType, liveSources, log, matches, nm } from './engine';
+import { condOk, ctl, def, findCard, locate, hasPStatic, isType, liveSources, log, matches, nm, power } from './engine';
 
 export interface ReplEvt {
   ev: ReplEv;
@@ -25,6 +25,15 @@ export interface ReplEvt {
   dest?: 'graveyard' | 'exile' | 'library';
   /** First card drawn in this player's draw step this turn. */
   firstDrawStep?: boolean;
+  /** counters a permanent enters with */ entering?: boolean;
+  /** counters put on a player */ playerCtr?: boolean;
+  /** Deflecting Palm-style: damage prevented, then dealt to the source's controller by the replacement's source */
+  reflect?: { n: number; toPlayer: number; srcId: string; src?: Card }[];
+  /** Vigor-style: prevented damage becomes +1/+1 counters on this permanent */
+  preventedTo?: { card?: Card };
+  n0?: number;
+  /** Notion Thief: the skipped draw is taken by this player */
+  stealDraw?: number;
 }
 
 export interface ReplInst {
@@ -48,6 +57,7 @@ export function applyReplacements(g: Game, ev: ReplEvt): ReplEvt {
     const bucket = bucket616(cands);
     const chosen = pickRepl(g, ev, bucket);
     applied.add(chosen.id);
+    if (chosen.r.once && chosen.id.startsWith('t:') && g.tempRepls) g.tempRepls = g.tempRepls.filter(t => `t:${t.id}` !== chosen.id);
     ev = applyOne(g, ev, chosen);
     if (ev.cancelled) break;
   }
@@ -92,8 +102,9 @@ function collect(g: Game, ev: ReplEvt): ReplInst[] {
     out.push({ id: `g:${ev.player}:tokd:${g.turn}`, r: { ev: 'token', instead: { k: 'mul', n: 2 } }, src: undefined, ctl: ev.player, synthetic: true, label: 'token doubling (this turn)' });
   for (const t of g.tempRepls ?? []) {
     if (t.until === 'eot' && t.turn !== g.turn) continue;
-    out.push({ id: `t:${t.id}`, r: t.r, src: t.srcUid !== undefined ? findCard(g, t.srcUid) : undefined, ctl: t.by, label: t.r.text ?? 'replacement' });
+    out.push({ id: `t:${t.id}`, r: t.r, src: t.srcUid !== undefined ? (findCard(g, t.srcUid) ?? locate(g, t.srcUid)?.c) : undefined, ctl: t.by, label: t.r.text ?? 'replacement' });
   }
+  // temporaries stored on the game for this turn (Deflecting Palm, Obscuring Haze, Mutational Advantage)
   return out;
 }
 
@@ -117,7 +128,21 @@ function instApplies(g: Game, ev: ReplEvt, inst: ReplInst): boolean {
     if (r.pl === 'opp' && (pid === me || g.players[pid]?.lost)) return false;
   }
   if (r.f && ev.card && !matches(g, ev.card, r.f, me, inst.src?.uid)) return false;
-  if (r.f && !ev.card && ev.ev !== 'damage' && ev.ev !== 'draw' && ev.ev !== 'gainLife' && ev.ev !== 'loseLife' && ev.ev !== 'token' && ev.ev !== 'extraTurn') return false;
+  if (r.f && !ev.card && ev.ev !== 'damage' && ev.ev !== 'draw' && ev.ev !== 'gainLife' && ev.ev !== 'loseLife' && ev.ev !== 'token' && ev.ev !== 'extraTurn' && !(ev.ev === 'counters' && ev.playerCtr)) return false;
+  if (ev.ev === 'counters' && ev.playerCtr) {
+    if (r.f && !(r.playersToo && !r.f.types)) return false; // a filter on permanents doesn't match a player unless the effect says 'permanent or player'
+    if (!r.playersToo && r.f) return false;
+  }
+  if (r.playerSelf && !(ev.ev === 'counters' && ev.playerCtr)) return false;
+  if (r.notFirstDrawStep && ev.firstDrawStep) return false;
+  if (r.byOppCreatures && !(ev.src && isType(ev.src, 'Creature') && ctl(ev.src) !== me)) return false;
+  if (r.notSelf && ev.card && inst.src && ev.card.uid === inst.src.uid) return false;
+  if (r.attachedOnly && !(ev.card && inst.src && ev.card.uid === inst.src.attachedTo)) return false;
+  if (r.toPlayersOnly && ev.card) return false;
+  if (r.ltSrcPow && inst.src && inst.src && ev.n >= power(g, inst.src)) return false;
+  if (r.srcUid !== undefined && (!ev.src || ev.src.uid !== r.srcUid)) return false;
+  if (r.toUids && !(ev.card && r.toUids.includes(ev.card.uid))) return false;
+  if (r.byOpp && !(ev.src && ctl(ev.src) !== me)) return false;
   // toGy / die subject filter: if f is set and we have a card, already checked. If f is set and no card, no.
   if ((ev.ev === 'die' || ev.ev === 'toGy') && r.f && !ev.card) return false;
   if (r.cardsOnly && ev.card?.token) return false;
@@ -142,6 +167,7 @@ function instApplies(g: Game, ev: ReplEvt, inst: ReplInst): boolean {
   }
   if (r.ctrKind && ev.ctrKind && r.ctrKind !== ev.ctrKind) return false;
   if (r.ctrYou && ev.by !== undefined && ev.by !== me) return false;
+  if (r.ctrOpp && (ev.by === undefined || ev.by === me || g.players[ev.by]?.lost)) return false;
   if (r.tokenF && ev.ev === 'token') {
     if (!tokenMatches(g, ev.tokenSpec, r.tokenF)) return false;
   }
@@ -275,6 +301,30 @@ function applyOne(g: Game, ev: ReplEvt, inst: ReplInst): ReplEvt {
     case 'mul':
       log(g, `${who}: ${ev.ev} is multiplied by ${k.n}.`);
       return { ...ev, n: ev.n * k.n };
+    case 'halfDown':
+      log(g, `${who}: ${ev.ev} halved, rounded down.`);
+      return { ...ev, n: Math.floor(ev.n / 2) };
+    case 'halfPrevent': {
+      const prev = Math.ceil(ev.n / 2);
+      log(g, `${who}: half of ${ev.n} damage, rounded up, is prevented.`);
+      const n = ev.n - prev;
+      return { ...ev, n, cancelled: n <= 0 || undefined };
+    }
+    case 'preventCtr': {
+      log(g, `${who}: ${ev.n} damage is prevented; that many +1/+1 counters.`);
+      return { ...ev, n: 0, cancelled: true, preventedTo: { card: ev.card }, n0: ev.n };
+    }
+    case 'reflect': {
+      const ctlr = ev.src ? ctl(ev.src) : undefined;
+      log(g, `${who}: ${ev.n} damage is prevented.`);
+      return { ...ev, n: 0, cancelled: true, reflect: ctlr !== undefined ? [...(ev.reflect ?? []), { n: ev.n, toPlayer: ctlr, srcId: inst.src?.id ?? inst.label, src: inst.src }] : ev.reflect };
+    }
+    case 'raiseToSrcPow': {
+      if (!inst.src) return ev;
+      const p = power(g, inst.src);
+      log(g, `${who}: the damage becomes ${p}.`);
+      return { ...ev, n: Math.max(ev.n, p) };
+    }
     case 'plusCount':
       log(g, `${who}: ${k.n} additional.`);
       return { ...ev, n: ev.n + k.n };
@@ -301,6 +351,8 @@ function applyOne(g: Game, ev: ReplEvt, inst: ReplInst): ReplEvt {
     }
     case 'exile':
       log(g, `${who}: ${ev.card ? nm(ev.card) : 'it'} is exiled instead.`);
+      if (r.gainLife) { const me2 = inst.ctl; g.players[me2].life += r.gainLife; log(g, `${g.players[me2].name} gains ${r.gainLife} life.`); }
+      if (r.withSrc && ev.card && inst.src) ev.card.exBy = inst.src.uid;
       return { ...ev, dest: 'exile' };
     case 'exileVoid':
       log(g, `${who}: ${ev.card ? nm(ev.card) : 'it'} is exiled with a void counter instead.`);
@@ -308,6 +360,9 @@ function applyOne(g: Game, ev: ReplEvt, inst: ReplInst): ReplEvt {
     case 'shuffle':
       log(g, `${who}: ${ev.card ? nm(ev.card) : 'it'} is shuffled into its owner's library instead.`);
       return { ...ev, dest: 'library' };
+    case 'stealDraw':
+      log(g, `${who}: ${ev.player !== undefined ? g.players[ev.player].name : 'that player'} skips that draw and ${g.players[inst.ctl].name} draws a card.`);
+      return { ...ev, cancelled: true, stealDraw: inst.ctl };
     case 'skip':
       log(g, `${who}: the extra turn is skipped.`);
       return { ...ev, cancelled: true };
@@ -342,6 +397,81 @@ export function planTokenEvent(g: Game, pid: number, baseN: number, creature: bo
   const ev = applyReplacements(g, { ev: 'token', player: pid, n: baseN, creature, tokenSpec: spec, extraTokens: [] });
   if (ev.cancelled) return { n: 0, extra: [] };
   return { n: ev.n, extra: ev.extraTokens ?? [] };
+}
+
+export interface TokExtra { spec?: TokenSpec | string; from?: number }
+/** Popular Batch 4b: plan the extra tokens for one token-creation event made of `toks` (possibly different kinds).
+ * Doubling / tripling add copies of each token; "plus that many Squirrels" adds one per token; "plus an additional Food" adds one per event. */
+export function planTokenEventFull(g: Game, pid: number, toks: { spec: TokenSpec | string; creature: boolean; artifact?: boolean }[]): { extra: TokExtra[] } {
+  type T = { spec: TokenSpec | string; creature: boolean; artifact: boolean; from?: number };
+  const isArt = (sp: TokenSpec | string) => { const d = typeof sp === 'string' ? undefined : sp; return d ? d.types.includes('Artifact') || d.preset !== undefined && ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Map'].includes(d.preset) : false; };
+  let cur: T[] = toks.map(t => ({ ...t, artifact: t.artifact ?? isArt(t.spec) }));
+  const applied = new Set<string>();
+  const candsAll = (): ReplInst[] => {
+    const out: ReplInst[] = [];
+    for (const src of liveSources(g)) {
+      (def(src).replacements ?? []).forEach((r, i) => { if (r.ev === 'token') out.push({ id: `p:${src.uid}:${i}`, r, src, ctl: ctl(src), label: r.text ?? def(src).name }); });
+      for (const st of def(src).statics ?? []) {
+        if (st.k === 'tokenDouble' && ctl(src) === pid) out.push({ id: `s:${src.uid}:td`, r: { ev: 'token', instead: { k: 'mul', n: 2 } }, src, ctl: ctl(src), synthetic: true, label: `${nm(src)} (double tokens)` });
+        if (st.k === 'tokenTriple' && ctl(src) === pid) out.push({ id: `s:${src.uid}:tt`, r: { ev: 'token', instead: { k: 'mul', n: 3 } }, src, ctl: ctl(src), synthetic: true, label: `${nm(src)} (triple tokens)` });
+      }
+      if (def(src).manufactor && ctl(src) === pid) out.push({ id: `s:${src.uid}:mf`, r: { ev: 'token', instead: { k: 'oneOfEachCFT' } }, src, ctl: ctl(src), synthetic: true, label: `${nm(src)} (one of each)` });
+    }
+    if (g.players[pid].tokDouble === g.turn) out.push({ id: `g:${pid}:tokd:${g.turn}`, r: { ev: 'token', instead: { k: 'mul', n: 2 } }, src: undefined, ctl: pid, synthetic: true, label: 'token doubling (this turn)' });
+    for (const t of g.tempRepls ?? []) if (t.r.ev === 'token' && !(t.until === 'eot' && t.turn !== g.turn)) out.push({ id: `t:${t.id}`, r: t.r, src: t.srcUid !== undefined ? (findCard(g, t.srcUid) ?? locate(g, t.srcUid)?.c) : undefined, ctl: t.by, label: t.r.text ?? 'replacement' });
+    return out;
+  };
+  const applies = (c: ReplInst, t: T) => {
+    const r = c.r;
+    if (r.pl === 'you' && pid !== c.ctl) return false;
+    if (r.pl === 'opp' && pid === c.ctl) return false;
+    if (r.tokenF) {
+      if (r.tokenF.types?.length === 1 && r.tokenF.types[0] === 'Artifact' && Object.keys(r.tokenF).length === 1) { if (!t.artifact) return false; }
+      else if (!tokenMatches(g, t.spec, r.tokenF)) return false;
+    }
+    if (c.id.endsWith(':tt') && !t.creature) return false;
+    if (r.cond && c.src && !condOk(g, c.ctl, r.cond, c.src)) return false;
+    return true;
+  };
+  const nameOf = (sp: TokenSpec | string | undefined) => !sp ? '' : typeof sp === 'string' ? '' : (sp.preset ?? sp.name);
+  let guard = 0;
+  while (guard++ < 24 && cur.length) {
+    const cands = candsAll().filter(c => !applied.has(c.id) && cur.some(t => applies(c, t)));
+    if (!cands.length) break;
+    const score = (c: ReplInst) => { const k = c.r.instead.k; return k === 'plusToken' || k === 'plusTokN' || k === 'plusTok1' || k === 'oneOfEachCFT' ? 300 : k === 'mul' ? 200 + ((c.r.instead as { n: number }).n ?? 2) : 0; };
+    let chosen = [...cands].sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0];
+    if (cands.length > 1 && g.pickRepl) { const i = g.pickRepl(cands.map(b => b.label), { ev: 'token', n: cur.length, player: pid }); chosen = cands[Math.max(0, Math.min(cands.length - 1, i))]; }
+    applied.add(chosen.id);
+    const r = chosen.r; const k = r.instead; const who = chosen.src ? nm(chosen.src) : chosen.label;
+    const hit = cur.filter(t => applies(chosen, t));
+    const add = (sp: TokenSpec, n: number) => { for (let i = 0; i < n; i++) cur.push({ spec: sp, creature: sp.types.includes('Creature'), artifact: isArt(sp) }); };
+    if (k.k === 'mul') {
+      const copies: T[] = [];
+      for (let m = 1; m < k.n; m++) for (const t of hit) copies.push({ ...t });
+      cur = [...cur, ...copies];
+      log(g, `${who}: ${hit.length} token${hit.length === 1 ? '' : 's'} become ${hit.length * k.n}.`);
+    } else if (k.k === 'plusTokN') { add(k.tok, hit.length * k.n); log(g, `${who}: plus ${hit.length * k.n} more token${hit.length * k.n === 1 ? '' : 's'}.`); }
+    else if (k.k === 'plusTok1') { add(k.tok, 1); log(g, `${who}: plus an additional ${k.tok.name} token.`); }
+    else if (k.k === 'plusToken') {
+      for (let i = 0; i < hit.length; i++) { if (tokenMatches({} as Game, hit[i].spec, { types: [k.preset] })) cur.push({ ...hit[i] }); else add({ name: k.preset, colors: [], types: ['Artifact'], sub: [k.preset], preset: k.preset }, 1); }
+      log(g, `${who}: create an additional ${k.preset} token.`);
+    } else if (k.k === 'oneOfEachCFT') {
+      const kinds = ['Clue', 'Food', 'Treasure'] as const;
+      for (const t of hit) { const have = nameOf(t.spec); if (!kinds.includes(have as typeof kinds[number])) continue; for (const kk of kinds) if (kk !== have) add({ name: kk, colors: [], types: ['Artifact'], sub: [kk], preset: kk }, 1); }
+      log(g, `${who}: create one of each Clue, Food, and Treasure instead.`);
+    }
+  }
+  // map copies back to original indices for faithful duplication
+  const extra: TokExtra[] = [];
+  const origCount = toks.length;
+  const added = cur.slice(origCount);
+  const used = new Map<number, number>();
+  for (const t of added) {
+    const oi = toks.findIndex(o => o.spec === t.spec);
+    if (oi >= 0) { extra.push({ from: oi }); used.set(oi, 1); }
+    else extra.push({ spec: t.spec });
+  }
+  return { extra };
 }
 
 export function tokenIsCreature(spec: TokenSpec | string | undefined, cards: Record<string, CardDef>): boolean {

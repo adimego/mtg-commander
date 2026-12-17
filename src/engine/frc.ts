@@ -1,6 +1,6 @@
 /** Exact resolution for Reality Fracture cards the generic compiler can't express. Replay-safe: library moves happen once, then decisions re-read the same cards. */
 import type { Card, CardDef, Cost, Effect, Game, Player, ResCtx, Target, TokenSpec } from './engine';
-import {
+import { millCount, putInGy,
   addCounters, becomeCopy, CARDS, castNowStep, changeControl, cmc, createToken, def, destroy, discardCard, draw, enter,
   exileCard, findCard, gainLife, hasPStatic, isPermanentCard, isType, isTypeOrSub, legalTargets, locate, log, loseLife,
   moveCard, opponents, pay, phaseOut, planPayment, shuffle,
@@ -166,8 +166,8 @@ export function runFrc(kind: string | undefined, a: FrcApi): boolean {
     }
     case 'venserTok': {
       const t = tgt()?.card !== undefined ? findCard(g, tgt()!.card!) : undefined; if (!t) return true;
-      const n = 2 * (hasPStatic(g, [me], 'tokenDouble') ? 2 : 1) * (hasPStatic(g, [me], 'tokenTriple') && isType(t, 'Creature') ? 3 : 1);
-      once('c', () => { for (let i = 0; i < n; i++) { const c = createToken(g, me, CARDS[t.origId ?? t.id] ? t.origId ?? t.id : t.id); c.kw = [...(c.kw ?? []), 'haste']; c.sick = false; delayEnd(g, ctx, `sacrifice the token copy of ${def(t).name}`, [{ op: 'sacUid', who: `uid:${c.uid}` }]); } log(g, `${P.name} creates ${n} hasty token cop${n === 1 ? 'y' : 'ies'} of ${def(t).name}.`); });
+      const n = 2;
+      once('c', () => { for (let i = 0; i < n; i++) { const c = createToken(g, me, CARDS[t.origId ?? t.id] ? t.origId ?? t.id : t.id); c.kw = [...(c.kw ?? []), 'haste']; c.sick = false; delayEnd(g, ctx, `sacrifice the token copy of ${def(t).name}`, [{ op: 'sacUid', who: `uid:${c.uid}` }]); } log(g, `${P.name} creates ${n} hasty token copies of ${def(t).name}.`); });
       return true;
     }
     case 'nivPay': {
@@ -183,7 +183,7 @@ export function runFrc(kind: string | undefined, a: FrcApi): boolean {
     }
     case 'urAttack': {
       const n = P.battlefield.filter(c => c.attacking !== undefined && isTypeOrSub(def(c), 'Sphinx')).length; if (!n) return true;
-      const piles = held(g, key, () => g.players.filter(q => !q.lost).map(q => { const k = Math.min(n, q.library.length); const cards = q.library.splice(q.library.length - k, k); q.graveyard.push(...cards); log(g, `${q.name} mills ${cards.map(c => def(c).name).join(', ') || 'nothing'}.`); return cards; }));
+      const piles = held(g, key, () => g.players.filter(q => !q.lost).map(q => { const k = Math.min(millCount(g, q.id, n), q.library.length); const cards = q.library.splice(q.library.length - k, k); for (const c of cards) putInGy(g, c, 'library'); log(g, `${q.name} mills ${cards.map(c => def(c).name).join(', ') || 'nothing'}.`); return cards; }));
       g.players.filter(q => !q.lost).forEach((q, i) => {
         const cards = (piles[i] ?? []).filter(c => q.graveyard.includes(c) && !isType(c, 'Land')); if (!cards.length) return;
         const u = cards.length === 1 && !P.human ? [cards[0].uid] : ask<number[]>(`${key}:p${q.id}`, { pid: me, kind: 'pick', cards, min: 0, max: 1, zone: 'graveyard', text: `${srcName}: you may cast a card ${q.name} milled this way without paying its mana cost.` });
