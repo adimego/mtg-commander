@@ -250,3 +250,25 @@ Supported in Batch 3 (106): Terror of the Peaks; Veil of Summer; Valakut Awakeni
 | Peregrin Took | Adding one extra Food per token-creation event needs a single token-creation replacement point; tokens are created from many separate call sites, so an exact replacement is not in place. |
 | Springheart Nantuko | Bestow is parsed but not implemented when casting, so the "attached to a creature you control" branch can never happen. |
 | Tempt with Discovery | Tempting offer is parked (vote/offer choices). |
+
+### Done in popular Batch 4a
+
+Popular-card Batch 4a (PR 1 of 7 for ranks 1,001–2,000: spree and other modal spells, reconfigure, trigger doublers/blockers, graveyard casting, top-of-library cards, plus Apex Devastator), 2026-12-16. **36 of 37 cards fully supported, 1 deferred** (below). Corpus **18,042 / 32,318 (55.8%)** (auto 17,881, builtin 161), up from 17,998. The 8 extra corpus cards came from the new shared rules (generic spree, reconfigure): Armguard Familiar, Bronzeplate Boar, Caught in the Crossfire, Explosive Derailment, Leech Gauntlet, Phantom Interference, Rabbit Battery, Webspinner Cuff. No card that was supported before lost support.
+
+Top-N (positional among ranked commander-legal cards):
+
+- Top 100 / 250 / 500: **100%** (unchanged); top 1,000: 992/1,000 (unchanged)
+- Top 2,000: 1,604 → **1,640/2,000**
+- Top 5,000: 3,119 → **3,155/5,000**
+
+Official precons stayed 100/100.
+
+New shared rules: spree (each chosen mode adds its cost; at least the cheapest mode is required, also when checking whether the spell can be cast); pawprint modes ("up to five {P} worth"); reconfigure (attach/unattach as a sorcery; not a creature while attached); cascade any number of times; granted flashback for a card's mana cost (cards with no mana cost can't use it); "triggers an additional time" for colorless sources, creatures dying (with look-back when the doubler dies at the same time), a filtered permanent entering, and an equipped creature; Elesh Norn-style ETB trigger suppression (also covers hideaway, squad and evoke triggers); play lands / cast spells from the top with a condition or filter; Case "to solve"/"solved"; X-sized target counts use the X chosen while casting.
+
+Supported in Batch 4a (36): Three Steps Ahead; Great Train Heist; Requisition Raid; Insatiable Avarice; Smuggler's Surprise; Lively Dirge; Season of Gathering; Kozilek's Command; Rankle, Master of Pranks; Drown in the Loch; Flame of Anor; Heliod's Intervention; Warping Wail; Koma, Cosmos Serpent; Lizard Blades; Lion Sash; The Reality Chip; Elesh Norn, Mother of Machines; Echoes of Eternity; Teysa Karlov; Drivnod, Carnage Dominus; Starfield Vocalist; Cloud, Midgar Mercenary; Traveling Chocobo; Kambal, Profiteering Mayor; Rosie Cotton of South Lane; Snapcaster Mage; Flashback; Past in Flames; Chainer, Nightmare Adept; Case of the Locked Hothouse; Crystal Skull, Isu Spyglass; Abundance; Scroll Rack; Teferi's Puzzle Box; Apex Devastator.
+
+#### Deferred from popular Batch 4a (still Limited)
+
+| Card | Why it was deferred |
+|---|---|
+| Urabrask // The Great Work | Chapter III lets you cast instants and sorceries from *any* graveyard (including opponents'). The engine only casts from your own zones, so this can't be exact yet. |

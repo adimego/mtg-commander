@@ -134,15 +134,17 @@ export function chooseModes(g: Game, pid: number, m: Modes, srcUid?: number): nu
     .filter(o => o.s > -99).sort((a, b) => b.s - a.s);
   if (m.repeat) {
     const picks: number[] = []; const used = new Set<number>();
-    while (picks.length < m.max) {
+    const wt = (i: number) => m.paw?.[i] ?? 1; let spent = 0;
+    while (spent < m.max) {
       let best = -1, bestS = -99;
       for (const o of ok) {
+        if (spent + wt(o.i) > m.max) continue;
         const slots = m.list[o.i].tslots ?? [];
         const blocked = slots.some(s => !s.opt && slotTargets(g, pid, s, { srcUid }).filter(t => !used.has(t.stack ?? t.card ?? -1)).length === 0);
         if (blocked) continue; if (o.s > bestS) { bestS = o.s; best = o.i; }
       }
       if (best < 0 || (bestS <= 0 && picks.length >= m.min)) break;
-      picks.push(best);
+      picks.push(best); spent += wt(best);
       const sl = m.list[best].tslots?.[0]; if (sl) { const t = slotTargets(g, pid, sl, { srcUid }).find(x => !used.has(x.stack ?? x.card ?? -1)); if (t) used.add(t.stack ?? t.card ?? -1); }
     }
     while (picks.length < m.min && ok.length) picks.push(ok[0].i);
@@ -256,7 +258,7 @@ function tryCast(g: Game, pid: number, c: Card, mandatory = false): boolean {
   let modes: number[] | undefined; let fx = d.spell?.effects ?? [];
   let slots = spellSlots(d); let active = slots.map((_, i) => i);
   let dense = false;
-  if (d.spell?.modes) { modes = chooseModes(g, pid, { ...d.spell.modes, max: modesMax(g, pid, d.spell.modes, { teamwork }) }, c.uid); if (modes.length < d.spell.modes.min) return false; if (d.spell.modes.repeat) { const all = d.spell.modes.list.flatMap(md => md.tslots ?? []); slots = []; for (const i of modes) slots.push(...modeRange(d.spell.modes, i).map(j => all[j])); active = slots.map((_, i) => i); dense = true; } else active = modes.flatMap(i => modeRange(d.spell!.modes!, i)); fx = modes.flatMap(i => d.spell!.modes!.list[i].effects); }
+  if (d.spell?.modes) { modes = chooseModes(g, pid, { ...d.spell.modes, max: modesMax(g, pid, d.spell.modes, { teamwork }) }, c.uid); if (modes.length < d.spell.modes.min) return false; if (d.spree) { while (modes.length > 1 && !planPayment(p, costOf(g, c, { modes, x }))) modes = modes.slice(0, -1); } if (d.spell.modes.repeat) { const all = d.spell.modes.list.flatMap(md => md.tslots ?? []); slots = []; for (const i of modes) slots.push(...modeRange(d.spell.modes, i).map(j => all[j])); active = slots.map((_, i) => i); dense = true; } else active = modes.flatMap(i => modeRange(d.spell!.modes!, i)); fx = modes.flatMap(i => d.spell!.modes!.list[i].effects); }
   if (!isPermanentCard(d) && scoreFx(g, pid, fx, x) <= 0 && !mandatory) return false;
   let targets: (Target | undefined)[] = [];
   if (active.length) {

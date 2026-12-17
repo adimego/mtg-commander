@@ -135,10 +135,11 @@ export function XDialog({ name, max, pick, cancel }: { name: string; max: number
 }
 export function ModesDialog({ name, m, avail, pick, cancel }: { name: string; m: Modes; avail: boolean[]; pick: (ms: number[]) => void; cancel?: () => void }) {
   const [sel, setSel] = useState<number[]>([]);
-  const ok = sel.length >= m.min && sel.length <= m.max;
-  const toggle = (i: number) => setSel(s => m.repeat ? (s.length >= m.max ? s : [...s, i]) : (s.includes(i) ? s.filter(x => x !== i) : m.max === 1 ? [i] : s.length >= m.max ? s : [...s, i]));
+  const wt = (ms: number[]) => m.paw ? ms.reduce((t, j) => t + (m.paw![j] ?? 1), 0) : ms.length;
+  const ok = sel.length >= m.min && wt(sel) <= m.max;
+  const toggle = (i: number) => setSel(s => m.repeat ? (wt([...s, i]) > m.max ? s : [...s, i]) : (s.includes(i) ? s.filter(x => x !== i) : m.max === 1 ? [i] : s.length >= m.max ? s : [...s, i]));
   const drop = (i: number) => setSel(s => { const k = s.lastIndexOf(i); return k < 0 ? s : s.filter((_, j) => j !== k); });
-  return <Box title={`${name}: choose ${m.min === m.max ? (m.min === 1 ? 'one' : m.min) : `${m.min}–${m.max}`}`} sub={m.repeat ? 'You may choose the same mode more than once. Click to add it; − removes one.' : undefined}>
+  return <Box title={m.paw ? `${name}: choose up to ${m.max} {P} worth of modes (chosen: ${wt(sel)})` : `${name}: choose ${m.min === m.max ? (m.min === 1 ? 'one' : m.min) : `${m.min}–${m.max}`}`} sub={m.repeat ? 'You may choose the same mode more than once. Click to add it; − removes one.' : undefined}>
     <div className="olist">{m.list.map((md, i) => { const n = sel.filter(x => x === i).length; return <button key={i} disabled={!avail[i] && !n} className={`oitem ${n ? 'on' : ''}`} data-mode={i} onClick={() => toggle(i)}><b>{n ? (m.repeat ? `×${n}` : '✓') : '•'}</b> {md.label.replace(/~/g, name).replace(/^./, ch => ch.toUpperCase())}{m.repeat && n > 0 && <span className="sec" onClick={e => { e.stopPropagation(); drop(i); }}> −</span>}</button>; })}</div>
     <div className="cbtns"><button className="big" disabled={!ok} data-ans="confirm" onClick={() => pick(m.repeat ? sel : [...sel].sort((a, b) => a - b))}>Confirm</button>{cancel && <button className="sec" onClick={cancel}>Cancel</button>}</div>
   </Box>;

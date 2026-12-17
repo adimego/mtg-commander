@@ -110,6 +110,7 @@ export function compileScry(c: ScryCard, opts?: GrammarOpts): Classified {
     // Faces were compiled as their own cards; skip a second compile of the joined text.
   }
   else if (f) problems.push(`${c.layout ?? 'multi-face'} card: only the front face is used`);
+  if (!front.mana_cost && !types.includes('Land')) d.noMana = true;
   if (!exact && front.mana_cost && !d.room) problems.push(`mana cost ${front.mana_cost} simplified to ${costStr(d.cost)}`);
   const scryLike = { ...front, name: f ? front.name ?? c.name : c.name, oracle_text: front.oracle_text ?? (f ? '' : c.oracle_text), oracle_id: c.oracle_id } as ScryLike;
   let failures: ParseFailure[] | undefined;

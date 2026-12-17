@@ -10,15 +10,15 @@ import type { TokenSpec } from './types';
 
 const nm = (c: { id: string }) => def(c).name;
 const allBf = (g: Game): Card[] => g.players.flatMap(p => p.battlefield);
-function tgt(g: Game, ctx: FrcApi['ctx'], i = 0): Card | undefined {
+export function tgt(g: Game, ctx: FrcApi['ctx'], i = 0): Card | undefined {
   const t = ctx.item.targets?.[i] ?? (i === 0 ? ctx.item.target : undefined);
   if (t?.card !== undefined) return findCard(g, t.card) ?? locate(g, t.card)?.c;
   return undefined;
 }
-function tgtCards(g: Game, ctx: FrcApi['ctx']): Card[] {
+export function tgtCards(g: Game, ctx: FrcApi['ctx']): Card[] {
   return (ctx.item.targets ?? []).flatMap(t => t?.card !== undefined ? [findCard(g, t.card) ?? locate(g, t.card)?.c] : []).filter((c): c is Card => !!c);
 }
-function srcOf(g: Game, ctx: FrcApi['ctx']) { return findCard(g, ctx.item.sourceUid); }
+export function srcOf(g: Game, ctx: FrcApi['ctx']) { return findCard(g, ctx.item.sourceUid); }
 const TREASURE: TokenSpec = { name: 'Treasure', colors: [], types: ['Artifact'], preset: 'Treasure' };
 const INSECT: TokenSpec = { name: 'Insect', p: 1, t: 1, colors: ['G'], types: ['Creature'], sub: ['Insect'] };
 const SPIRIT: TokenSpec = { name: 'Spirit', p: 1, t: 1, colors: [], types: ['Creature'], sub: ['Spirit'] };
@@ -26,28 +26,28 @@ const GOBLIN: TokenSpec = { name: 'Goblin', p: 1, t: 1, colors: ['R'], types: ['
 const isLandCard = (c: Card) => isType(c, 'Land');
 const isNonland = (c: Card) => !isType(c, 'Land');
 
-function milled(g: Game, pid: number, n: number): Card[] {
+export function milled(g: Game, pid: number, n: number): Card[] {
   const p = g.players[pid]; const k = Math.min(n, p.library.length);
   const cs = p.library.splice(p.library.length - k, k).reverse();
   for (const c of cs) { p.graveyard.push(c); emit(g, 'enterGy', { player: pid, from: 'library' }, c); }
   if (cs.length) log(g, `${p.name} mills ${cs.map(nm).join(', ')}.`);
   return cs;
 }
-function pickCards(api: FrcApi, k: string, pid: number, cards: Card[], min: number, max: number, zone: string, text: string): Card[] {
+export function pickCards(api: FrcApi, k: string, pid: number, cards: Card[], min: number, max: number, zone: string, text: string): Card[] {
   if (!cards.length || max <= 0) return [];
   const a = api.ask<number[]>(api.key + k, { pid, kind: 'pick', cards, min, max, zone, text });
   return a.map(u => cards.find(c => c.uid === u)).filter((c): c is Card => !!c).slice(0, max);
 }
-function yes(api: FrcApi, k: string, pid: number, text: string): boolean {
+export function yes(api: FrcApi, k: string, pid: number, text: string): boolean {
   return api.ask<boolean>(api.key + k, { pid, kind: 'may', text });
 }
-function choosePlayer(api: FrcApi, k: string, pid: number, players: number[], text: string): number | undefined {
+export function choosePlayer(api: FrcApi, k: string, pid: number, players: number[], text: string): number | undefined {
   if (!players.length) return undefined;
   if (players.length === 1) return players[0];
   return api.ask<number>(api.key + k, { pid, kind: 'player', players, text });
 }
 /** Search pid's library for up to n cards matching pred; returns the chosen cards (removed from library). Emits the search event. */
-function searchLib(api: FrcApi, k: string, pid: number, pred: (c: Card) => boolean, n: number, text: string): Card[] {
+export function searchLib(api: FrcApi, k: string, pid: number, pred: (c: Card) => boolean, n: number, text: string): Card[] {
   const { g } = api; const p = g.players[pid];
   emit(g, 'searchLib', { player: pid });
   const lib = p.library.filter(pred);
@@ -55,7 +55,7 @@ function searchLib(api: FrcApi, k: string, pid: number, pred: (c: Card) => boole
   p.library = p.library.filter(x => !cs.includes(x));
   return cs;
 }
-function tokenCopy(g: Game, pid: number, t: Card, o: { addSub?: string[]; kw?: string[]; pt?: { p: number; t: number }; addTypes?: string[] } = {}): Card {
+export function tokenCopy(g: Game, pid: number, t: Card, o: { addSub?: string[]; kw?: string[]; pt?: { p: number; t: number }; addTypes?: string[] } = {}): Card {
   const base = CARDS[t.origId ?? t.id] ?? def(t);
   const d = { ...base, id: `${base.id}#b3${g.nextUid++}`, legendary: base.legendary };
   if (o.addSub) d.sub = [...new Set([...(base.sub ?? []), ...o.addSub])];

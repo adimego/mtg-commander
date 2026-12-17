@@ -1217,7 +1217,7 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
   const rawLines = text.split('\n').map(x => x.trim()).filter(Boolean);
   // join modal bullets
   const lines: string[] = [];
-  for (const l of rawLines) { if (l.startsWith('•') && lines.length) lines[lines.length - 1] += '\n' + l; else lines.push(l); }
+  for (const l of rawLines) { if ((l.startsWith('•') || modeLineJoins(l, lines[lines.length - 1])) && lines.length) lines[lines.length - 1] += '\n' + l; else lines.push(l); }
   const isSpell = d.types.includes('Instant') || d.types.includes('Sorcery');
   const kws = new Set(d.keywords ?? []); const manaLines: ManaAbility[] = [];
   const abilities: ActAbility[] = []; const triggers: TriggerDef[] = []; const statics: Static[] = [];
@@ -1227,6 +1227,7 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
   const ROM: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7 };
   for (const raw of lines) {
     let l = cleanLine(raw).replace(/\.$/, '');
+    { const sp = spreeOrPaw(raw, d, isSpell, fail); if (sp !== undefined) { if (sp) spellModes = sp; continue; } }
     if (/^imprint[ \u2014\u2013-]/.test(raw)) d.imprint = true;
     { const fm = /^(?:forecast[ \u2014\u2013-]+)?((?:\{[^}]+\})+), reveal (?:this card|~) from your hand: (.+)$/i.exec(l);
       if (fm) {
@@ -1277,7 +1278,7 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
     if (/^whenever a creature entering under an opponent's control causes a triggered ability of that creature to trigger, you may copy that ability/.test(l)) { d.copyOppEtb = true; continue; }
     // keyword line
     { const fl = /^flashback—(\{[^}]+\}(?:\{[^}]+\})*), pay (\d+) life\.?$/.exec(l); if (fl) { const c = parseCost(fl[1].toUpperCase()); if (c) { d.flashback = c; d.flashbackLife = +fl[2]; continue; } } }
-    if (l === 'cascade' || l === 'cascade, cascade') { const times = l.includes(',') ? 2 : 1; const mvv = d.cost.generic + (['W', 'U', 'B', 'R', 'G', 'C'] as const).reduce((a, k) => a + (d.cost[k] ?? 0), 0) + (d.cost.hyb?.length ?? 0); for (let i = 0; i < times; i++) triggers.push({ on: 'x', label: 'Cascade', ev: 'castSelf', subj: 'self', effects: [{ op: 'discover', kind: 'cascade', n: mvv }] } as TriggerDef); continue; }
+    if (/^cascade(?:, cascade)*$/.test(l)) { const times = l.split(',').length; const mvv = d.cost.generic + (['W', 'U', 'B', 'R', 'G', 'C'] as const).reduce((a, k) => a + (d.cost[k] ?? 0), 0) + (d.cost.hyb?.length ?? 0); for (let i = 0; i < times; i++) triggers.push({ on: 'x', label: 'Cascade', ev: 'castSelf', subj: 'self', effects: [{ op: 'discover', kind: 'cascade', n: mvv }] } as TriggerDef); continue; }
     if (l === 'demonstrate') { triggers.push({ on: 'x', label: 'Demonstrate', ev: 'castSelf', subj: 'self', effects: [{ op: 'script', kind: 'demonstrate' }] } as TriggerDef); continue; }
     if (l === 'myriad') { kws.add('myriad'); continue; }
     if (l === 'gravestorm') { triggers.push({ on: 'x', label: 'Gravestorm', ev: 'castSelf', subj: 'self', effects: [{ op: 'script', kind: 'gravestorm' }] } as TriggerDef); continue; }
@@ -1478,6 +1479,28 @@ export function oracleName(): string { return CUR_NAME; }
 /** Make normalized text readable: card name back in, sentences capitalized. */
 export function pretty(s: string, name = CUR_NAME): string { const short = name.split(',')[0]; return s.replace(/~/g, short || 'this').replace(/(^|[.!?]\s+|\n•?\s*|: |— )([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(i|ii|iii|iv)\b(?= —)/g, m => m.toUpperCase()); }
 export function shortLabel(s: string) { const t = pretty(s.replace(/\([^)]*\)/g, '').trim()); return t.length > 90 ? t.slice(0, 87) + '…' : t; }
+/** Spree '+ {cost} — …' lines and pawprint '{P} — …' lines belong to the line before them. */
+export const modeLineJoins = (l: string, prev: string | undefined) => !!prev && ((/^\+ \{/.test(l) && /^spree\b/.test(prev)) || (/^(?:\{p\})+ — /.test(l) && /\{p\} worth of modes/.test(prev)));
+/** Spree and pawprint modal spells. undefined: not such a line; null: failed (whole line reported). A mode whose text doesn't compile becomes an empty placeholder and its own line is reported (a card script can fill it in). */
+export function spreeOrPaw(raw: string, d: CardDef, isSpell: boolean, fail: (l: string) => void): Modes | null | undefined {
+  if (!isSpell) return undefined;
+  const spree = /^spree\n/.test(raw); const pw = spree ? null : /^choose up to (\w+) \{p\} worth of modes\. you may choose the same mode more than once\.?\n/.exec(raw);
+  if (!spree && !pw) return undefined;
+  const cx = newCx({ spell: true }); const list: Modes['list'] = []; const costs: Cost[] = []; const paw: number[] = [];
+  const budget = pw ? num(pw[1]) : 0; if (pw && typeof budget !== 'number') { fail(raw); return null; }
+  for (const ml of raw.split('\n').slice(1)) {
+    const m = spree ? /^\+ ((?:\{[^}]+\})+) — (.+?)\.?$/.exec(ml.trim()) : /^((?:\{p\})+) — (.+?)\.?$/.exec(ml.trim());
+    const c = m && spree ? parseCost(m[1].toUpperCase()) : null; if (!m || (spree && !c)) { fail(raw); return null; }
+    const before = cx.slots.length; const fx = effects(m[2], { ...cx, it: 'self' as Ref });
+    if (!fx) { cx.slots.length = before; fail(ml.trim()); }
+    const lab = spree ? `+ ${m[1].toUpperCase()} — ${m[2]}` : `${'{P}'.repeat(m[1].length / 3)} — ${m[2]}`;
+    list.push({ label: lab.length > 80 ? lab.slice(0, 77) + '…' : lab, effects: fx ?? [], tslots: fx ? cx.slots.slice(before) : [] });
+    if (spree) costs.push(c!); else paw.push(m[1].length / 3);
+  }
+  if (list.length < 2) { fail(raw); return null; }
+  if (spree) { d.spree = true; d.tierCosts = costs; return { min: 1, max: list.length, list }; }
+  return { min: 0, max: budget as number, list, paw, repeat: true };
+}
 export function parseModes(head: string, rest: string, cx: Cx): Modes | null {
   const items = rest.split('\n').map(x => x.replace(/^•\s*/, '').trim()).filter(Boolean); if (items.length < 2) return null;
   const range: Record<string, [number, number]> = { one: [1, 1], two: [2, 2], three: [3, 3], 'one or both': [1, 2], 'one or more': [1, items.length], 'any number': [0, items.length], 'up to one': [0, 1], 'up to two': [0, 2], 'up to three': [0, 3] };
@@ -1500,6 +1523,11 @@ export function isKeyword(p: string, d: CardDef, kws: Set<string>, abilities: Ac
     if (m[1] === 'commander') f = { types: ['Creature'], ctrl: 'you', cmdr: 'any' };
     else if (m[1]) { const fp = parseFilter(m[1]); if (!fp) return false; f = { ...fp.f, types: [...(fp.f.types ?? []), 'Creature'], ctrl: 'you' }; }
     abilities.push({ label: `Equip ${m[2].toUpperCase()}`, mana: c, sorcery: true, equip: true, tslots: [{ who: 'perm', f, harm: false }], effects: [{ op: 'attach', who: 'self', other: 't0' }] }); return true;
+  }
+  if ((m = /^reconfigure (\{[^}]+\}(?:\{[^}]+\})*)$/.exec(p)) && d.types.includes('Creature') && d.sub?.includes('Equipment')) {
+    const c = parseCost(m[1].toUpperCase()); if (!c) return false; d.reconfigure = c; const lab = `Reconfigure ${m[1].toUpperCase()}`;
+    abilities.push({ label: `${lab}: attach to target creature you control`, mana: c, sorcery: true, tslots: [{ who: 'perm', f: { types: ['Creature'], ctrl: 'you', other: true }, harm: false }], effects: [{ op: 'attach', who: 'self', other: 't0' }] });
+    abilities.push({ label: `${lab}: unattach`, mana: { ...c }, sorcery: true, reconfOff: true, effects: [{ op: 'unattachSelf' }] }); return true;
   }
   if ((m = /^warp (\{[^}]+\}(?:\{[^}]+\})*)$/.exec(p))) { const c = parseCost(m[1].toUpperCase()); if (!c) return false; d.warp = c; return true; }
   if (p === 'sunburst') { d.sunburst = true; kws.add('sunburst'); return true; }
