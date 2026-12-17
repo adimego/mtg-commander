@@ -59,6 +59,9 @@ export function DecisionDialog({ g, d, answer, Face, setHover, castNow, onPeek }
             setSel(pickFromStack(d.cards, next).map(c => c.uid));
           } else toggle(u, d.max);
         }} Face={Face} setHover={setHover} onPeek={onPeek} badge={oneStack ? () => `×${Math.max(sel.length, 1)} of ${d.cards.length}` : undefined} /> : <p className="muted">No matching cards.</p>}
+        {d.players?.length ? <div className="cbtns" data-pick-players>{d.players.map(pid => { const code = -(pid + 1); const on = sel.includes(code); return (
+          <button key={pid} type="button" className={on ? 'sec on' : 'sec'} data-pick-player={pid} aria-pressed={on} onClick={() => setSel(on ? sel.filter(x => x !== code) : sel.length < d.max ? [...sel, code] : sel)}>
+            {g.players[pid].name}{on ? ' ✓' : ''}</button>); })}</div> : null}
         {oneStack && <div className="xrow"><button className="sec" type="button" onClick={() => setSel(pickFromStack(d.cards, Math.max(d.min, sel.length - 1)).map(c => c.uid))}>−</button>
           <input type="range" min={d.min} max={d.max} value={sel.length} onChange={e => setSel(pickFromStack(d.cards, +e.target.value).map(c => c.uid))} />
           <button className="sec" type="button" onClick={() => setSel(pickFromStack(d.cards, Math.min(d.max, sel.length + 1)).map(c => c.uid))}>+</button>

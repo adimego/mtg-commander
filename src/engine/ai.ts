@@ -1,4 +1,4 @@
-import { aiType, cmdKey, backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, canPlot, plot, canNinjutsu, ninjutsu, sneakRets, teamworkPick, modesMax, crewPick,
+import { ctl, aiType, cmdKey, backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, canPlot, plot, canNinjutsu, ninjutsu, sneakRets, teamworkPick, modesMax, crewPick,
   Game, Card, Player, Target, TargetSpec, Effect, def, isType, hasKw, cmc, power, toughness, opponents, canCast, castSpell, playLand, canPlayLand,
   declareAttackers, declareBlockers, canAttack, canBlock, attackers, isCommander, isTypeOrSub, legalTargets, findCard, creatures, canActivate, activate, isMain,
   setAutoTarget, setAI, pass, instantSpeed, isPermanentCard, CardDef, nextAlive, Decision, slotTargets, TCtx, spellSlots, abilitySlots, modeRange,
@@ -97,6 +97,29 @@ export function decide(g: Game, d: Decision): unknown {
       return !/sacrifice|discard|lose \d+ life/.test(d.text) || p.life > 10;
     }
     case 'pick': {
+      if (/^Proliferate:/.test(d.text)) {
+        const out: number[] = [];
+        for (const c of d.cards) {
+          const mine = ctl(c) === d.pid;
+          const ks = Object.entries(c.counters ?? {}).filter(([, v]) => v > 0).map(([k]) => k);
+          const bad = ks.some(k => k === '-1/-1' || k === 'stun' || k.startsWith('-'));
+          if (mine ? !bad : bad) out.push(c.uid);
+        }
+        for (const pid of d.players ?? []) {
+          const q = g.players[pid];
+          if (pid === d.pid) { if ((q.experience ?? 0) > 0 || (q.energy ?? 0) > 0) out.push(-(pid + 1)); }
+          else if ((q.poison ?? 0) > 0 || (q.experience ?? 0) > 0) out.push(-(pid + 1));
+        }
+        return out.slice(0, d.max);
+      }
+      if (/choose a source/.test(d.text)) {
+        const opp = d.cards.filter(c => ctl(c) !== d.pid);
+        const live = (c: Card) => g.players.some(q => q.battlefield.includes(c)) || g.stack.some(s => s.card === c);
+        const livePool = (pool0: Card[]) => pool0.filter(live).length ? pool0.filter(live) : pool0;
+        const pool = livePool(opp.length ? opp : d.cards);
+        const score = (c: Card) => (isType(c, 'Creature') ? power(g, c) : 0) + (isType(c, 'Planeswalker') ? 2 : 0) + (g.stack.some(s => s.card === c) ? 3 : 0);
+        return [[...pool].sort((a, b) => score(b) - score(a))[0].uid];
+      }
       if (/copy of/.test(d.text)) {
         const sorted = [...d.cards].sort((a, b) => value(g, b) - value(g, a));
         if (!sorted.length || d.max < 1) return [];

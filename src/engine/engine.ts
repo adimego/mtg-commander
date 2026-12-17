@@ -108,7 +108,7 @@ export interface StackItem { /** unique colors of mana spent to cast (converge) 
 export interface Pending { /** 'one or more' batch key */ bk?: string; controller: number; sourceId: string; sourceUid: number; trig: TriggerDef; event?: GameEvent; evCard?: Card; srcLki?: { p: number; t: number }; inst?: number }
 export type Decision = { key: string; pid: number; text: string; src?: string } & (
   | { kind: 'may' }
-  | { kind: 'pick'; cards: Card[]; min: number; max: number; zone: string }
+  | { kind: 'pick'; cards: Card[]; min: number; max: number; zone: string; /** players offered alongside the cards (proliferate); chosen players come back as -(pid + 1) */ players?: number[] }
   | { kind: 'scry'; cards: Card[]; mode: 'scry' | 'surveil' }
   | { kind: 'order'; items: Pending[] }
   | { kind: 'orderTop'; cards: Card[]; shuffle?: boolean }
@@ -243,7 +243,7 @@ export interface AIHooks {
   modes: (g: Game, pid: number, m: Modes, srcUid?: number) => number[];
   /** cast this card right now (mid-resolution); return whether it was cast */ castNow?: (g: Game, pid: number, c: Card) => boolean;
 }
-export let AI: AIHooks = { targets: () => null, decide: d => (d as unknown as Decision).kind === 'may' ? true : [], modes: (_g, _p, m) => Array.from({ length: m.min }, (_, i) => i) };
+export let AI: AIHooks = { targets: () => null, decide: (_g, d) => { const dd = d as Decision; return dd.kind === 'may' ? true : dd.kind === 'pick' && /^Proliferate:/.test(dd.text) ? [...dd.cards.map(c => c.uid), ...(dd.players ?? []).map(q => -(q + 1))] : []; }, modes: (_g, _p, m) => Array.from({ length: m.min }, (_, i) => i) };
 export function setAI(h: Partial<AIHooks>) { AI = { ...AI, ...h }; }
 /** Legacy single-target hook (kept for older callers). */
 export let autoTarget: (g: Game, pid: number, spec: TargetSpec, effects: Effect[], mandatory: boolean) => Target | undefined = () => undefined;
@@ -1552,6 +1552,19 @@ export function maxX(g: Game, pid: number, c: Card, o: { kicked?: boolean; abil?
 function checkTargets(g: Game, pid: number, slots: TSlot[], ts: (Target | undefined)[], active: number[], x: TCtx): boolean {
   const taken: (Target | undefined)[] = []; const takenSlots: TSlot[] = [];
   for (const i of active) { if (!validSlot(g, pid, slots[i], ts[i], { ...x, taken, takenSlots })) return false; taken.push(ts[i]); takenSlots.push(slots[i]); }
+  // "X target …" needs exactly X targets (CR 601.2c): fewer is legal only if there aren't that many legal targets left.
+  const groups = new Set(active.filter(i => slots[i]?.exactX && slots[i].grp !== undefined).map(i => slots[i].grp));
+  for (const grp of groups) {
+    const idx = active.filter(i => slots[i]?.grp === grp && slots[i].xIdx !== undefined);
+    const xv = x.xVal ?? 0;
+    const chosen = idx.filter(i => ts[i]);
+    if (chosen.length > xv || chosen.length < Math.min(xv, idx.length)) {
+      if (chosen.length < xv && chosen.length < idx.length) {
+        const more = idx.some(i => !ts[i] && slotTargets(g, pid, slots[i], { ...x, taken: ts.filter((t, j) => !!t && idx.includes(j)), takenSlots: slots.filter((_, j) => !!ts[j] && idx.includes(j)) }).length > 0);
+        if (more) return false;
+      } else if (chosen.length > xv) return false;
+    }
+  }
   return true;
 }
 /** Pawprint modes ({P} worth): total pawprints chosen; otherwise the number of modes. */
@@ -2531,15 +2544,22 @@ function valgavothExile(g: Game, c: Card, o: Player) {
   const v = c.exBy !== undefined ? findCard(g, c.exBy) : undefined;
   if (v && def(v).valgavothPlay && !c.token) g.players[ctl(v)].exile.push(c); else o.exile.push(c);
 }
-export function putInGy(g: Game, c: Card, from: string): void {
-  const dest = applyToGyRepl(g, c, from, false);
+export function putInGy(g: Game, c: Card, from: string, stackCtl?: number): void {
+  const dest = applyToGyRepl(g, c, from, false, stackCtl);
   const o = g.players[c.owner];
   if (dest === 'exile') { valgavothExile(g, c, o); log(g, `${nm(c)} is exiled instead of being put into the graveyard.`); }
   else if (dest === 'library') { o.library.push(c); shuffle(g, o.library); log(g, `${nm(c)} is shuffled into ${o.name}'s library instead of being put into the graveyard.`); }
   else { o.graveyard.push(c); emit(g, 'enterGy', { player: c.owner, from }, c); }
 }
-function applyToGyRepl(g: Game, c: Card, from: string | undefined, asDie: boolean): 'graveyard' | 'exile' | 'library' {
-  const ev = applyReplacements(g, { ev: asDie ? 'die' : 'toGy', n: 1, card: c, player: c.owner, from });
+/** Who controlled a card just before it would go to a graveyard (Valgavoth). On the battlefield the controller is the
+ * player whose battlefield holds it (owner, which control changes rewrite); on the stack it is the spell's controller. */
+function gyController(g: Game, c: Card, from: string | undefined, stackCtl?: number): number {
+  if (from === 'battlefield') { const p = g.players.find(q => q.battlefield.includes(c)); return p ? p.id : c.owner; }
+  if (from === 'stack') { if (stackCtl !== undefined) return stackCtl; const it = g.stack.find(x => x.card === c); if (it) return it.controller; if (g.res?.item.card === c) return g.res.item.controller; }
+  return c.realOwner ?? c.owner;
+}
+function applyToGyRepl(g: Game, c: Card, from: string | undefined, asDie: boolean, stackCtl?: number): 'graveyard' | 'exile' | 'library' {
+  const ev = applyReplacements(g, { ev: asDie ? 'die' : 'toGy', n: 1, card: c, player: c.realOwner ?? c.owner, from, ctlBefore: gyController(g, c, from, stackCtl) });
   if (ev.dest === 'exile' && ev.ctrKind === 'void') { (c.counters ??= {}).void = (c.counters.void ?? 0) + 1; }
   return ev.dest ?? 'graveyard';
 }
@@ -2554,7 +2574,7 @@ function putUnzonedInGy(g: Game, c: Card, from: string | undefined): void {
   else if (dest === 'library') { o.library.push(c); shuffle(g, o.library); log(g, `${nm(c)} is shuffled into ${o.name}'s library.`); }
   else { o.graveyard.push(c); emit(g, 'enterGy', { player: c.owner, from: from ?? 'other' }, c); }
 }
-function toGraveyardOrCommand(g: Game, c: Card) { frontFace(c); const dest = applyToGyRepl(g, c, 'stack', false); const o = g.players[c.owner]; if (dest === 'exile') { if (isCommander(g, c)) { o.command.push(c); log(g, `${nm(c)} goes to the command zone.`); } else valgavothExile(g, c, o); log(g, `${nm(c)} is exiled instead.`); }
+function toGraveyardOrCommand(g: Game, c: Card, stackCtl?: number) { frontFace(c); const dest = applyToGyRepl(g, c, 'stack', false, stackCtl); const o = g.players[c.owner]; if (dest === 'exile') { if (isCommander(g, c)) { o.command.push(c); log(g, `${nm(c)} goes to the command zone.`); } else valgavothExile(g, c, o); log(g, `${nm(c)} is exiled instead.`); }
   else if (dest === 'library') { o.library.push(c); shuffle(g, o.library); log(g, `${nm(c)} is shuffled into ${o.name}'s library.`); }
   else if (isCommander(g, c)) { o.command.push(c); log(g, `${nm(c)} goes to the command zone.`); } else o.graveyard.push(c); }
 export function exileCard(g: Game, c: Card) { const cmd = isCommander(g, c); moveCard(g, c, 'exile', { quiet: true }); log(g, `${nm(c)} is exiled${cmd ? ' → command zone' : ''}.`); }
@@ -2653,7 +2673,7 @@ function putEnterCounters(g: Game, c: Card, kind: string, n: number, pid: number
   (c.counters ??= {})[kind] = ((c.counters ?? {})[kind] ?? 0) + ev.n;
 }
 /** Put counters on a player (experience, poison): subject to counter replacements; emits counterPutPl. */
-export function addPlayerCounters(g: Game, pid: number, kind: 'experience' | 'poison', n: number, by?: number) {
+export function addPlayerCounters(g: Game, pid: number, kind: 'experience' | 'poison' | 'energy', n: number, by?: number) {
   if (n <= 0) return;
   const b = by ?? (g.res ? g.res.item.controller : pid);
   const ev = applyReplacements(g, { ev: 'counters', n, ctrKind: kind, player: pid, by: b, playerCtr: true });
@@ -2686,7 +2706,35 @@ function sourceHasWither(g: Game, srcCard: Card | undefined): boolean {
   return liveSources(g).some(s => (def(s).statics ?? []).some(st => st.k === 'asThoughWither'));
 }
 /** Deal damage from a source to a creature/planeswalker or a player (handles protection, deathtouch, lifelink, planeswalker loyalty, commander damage). */
+/** Last controller a source had when it dealt damage (Deflecting Palm: "that source's controller" uses last known information). */
+const dmgSrc = new WeakMap<Card, { ctl: number; turn: number }>();
+/** Controller of a damage source: the spell's controller on the stack, its controller on the battlefield, otherwise its owner
+ * (or last controller, for a source that left the battlefield). */
+function dmgSrcCtl(g: Game, c: Card): number {
+  const it = g.stack.find(x => x.card === c); if (it) return it.controller;
+  if (g.res?.item.card === c) return g.res.item.controller;
+  const bf = g.players.find(q => q.battlefield.includes(c)); if (bf) return bf.id;
+  return c.leftCtl ?? c.realOwner ?? c.owner;
+}
+/** Controller of a damage source card, falling back to what it was when it last dealt damage this turn. */
+export function dmgSrcCtlOf(g: Game, c: Card): number | undefined {
+  const onStack = g.stack.some(x => x.card === c) || g.res?.item.card === c;
+  const onBf = g.players.some(q => q.battlefield.includes(c));
+  if (onStack || onBf) return dmgSrcCtl(g, c);
+  const m = dmgSrc.get(c); if (m && m.turn === g.turn) return m.ctl;
+  return dmgSrcCtl(g, c);
+}
+/** Controller of a damage source known only by card id (a source that ceased to exist, e.g. a token). */
+export function dmgSrcIdCtl(g: Game, srcId: string): number | undefined {
+  for (const p of g.players) for (const z of ['battlefield', 'graveyard', 'exile', 'hand', 'command'] as const) for (const c of p[z]) if (c.id === srcId) { const k = dmgSrcCtlOf(g, c); if (k !== undefined) return k; }
+  for (const it of g.stack) if (it.card?.id === srcId) return it.controller;
+  const m = dmgId.get(g)?.get(srcId); return m && m.turn === g.turn ? m.ctl : undefined;
+}
+const dmgId = new WeakMap<Game, Map<string, { ctl: number; turn: number }>>();
 export function dealDamage(g: Game, srcId: string, srcCard: Card | undefined, to: { card?: Card; player?: number }, n: number, combat = false) {
+  { const sc = srcCard && srcCard.uid !== undefined ? srcCard : undefined; const k = sc ? dmgSrcCtl(g, sc) : g.res?.item.controller;
+    if (sc) dmgSrc.set(sc, { ctl: k!, turn: g.turn });
+    if (k !== undefined) { const m = dmgId.get(g) ?? new Map(); m.set(srcId, { ctl: k, turn: g.turn }); dmgId.set(g, m); } }
   if (combat && srcCard && srcCard.mazeT === g.turn) { log(g, `Combat damage that would be dealt by ${nm(srcCard)} is prevented (Maze of Ith).`); return 0; }
   if (combat && to.card && to.card.mazeT === g.turn) { log(g, `Combat damage that would be dealt to ${nm(to.card)} is prevented (Maze of Ith).`); return 0; }
   if (n <= 0) return 0; const sd = CARDS[srcId] ?? { name: srcId, colors: [] as Color[], types: [] as string[] }; const srcCtl = srcCard ? ctl(srcCard) : undefined;
@@ -2695,7 +2743,7 @@ export function dealDamage(g: Game, srcId: string, srcCard: Card | undefined, to
   {
     const n0 = n;
     const ev = applyReplacements(g, { ev: 'damage', n, combat, src: srcCard, srcId, to, card: to.card, player: to.player });
-    if (ev.reflect && ev.reflect.length) { const dealt = ev.cancelled ? 0 : Math.max(0, ev.n); for (const rf of ev.reflect) if (rf.n > 0) dealDamage(g, rf.srcId, rf.src && findCard(g, rf.src.uid) ? rf.src : undefined, { player: rf.toPlayer }, rf.n); void dealt; }
+    if (ev.reflect && ev.reflect.length) { const dealt = ev.cancelled ? 0 : Math.max(0, ev.n); for (const rf of ev.reflect) if (rf.n > 0) dealDamage(g, rf.srcId, rf.src && locate(g, rf.src.uid) ? rf.src : undefined, { player: rf.toPlayer }, rf.n); void dealt; }
     if (ev.preventedTo && ev.n0 !== undefined && n0 - (ev.cancelled ? 0 : ev.n) > 0 && ev.preventedTo.card) { const pc = findCard(g, ev.preventedTo.card.uid); if (pc) addCounters(g, pc, '+1/+1', n0 - (ev.cancelled ? 0 : ev.n)); }
     if (ev.cancelled || ev.n <= 0) return 0;
     n = ev.n; if (ev.to) to = ev.to;
@@ -2944,7 +2992,7 @@ function spellAway(g: Game, it: StackItem, resolved = false) { if (!it.card) ret
   if (it.awayTo === 'exile') { g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled.`); return; }
   if (it.card.exileAfter) { delete it.card.exileAfter; g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled instead.`); return; }
   if (it.buyback) { g.players[it.card.owner].hand.push(it.card); log(g, `${nm(it.card)} is returned to its owner's hand (buyback).`); }
-  else if (it.flashback) { g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled (flashback).`); } else toGraveyardOrCommand(g, it.card); }
+  else if (it.flashback) { g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled (flashback).`); } else toGraveyardOrCommand(g, it.card, it.controller); }
 function continueRes(g: Game): boolean {
   const ctx = g.res!;
   try { while (ctx.i < ctx.item.effects.length) { exec(g, ctx, ctx.item.effects[ctx.i], String(ctx.i)); ctx.i++; layer(g); } }
@@ -3478,7 +3526,7 @@ function execBody(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       break;
     }
     case 'remC': { const k = n(); for (const c of onBf(g, who())) addCounters(g, c, e.kind ?? '+1/+1', -k); break; }
-    case 'proliferate': { let times = e.n !== undefined ? Math.max(1, n()) : 1; if (P.battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'prolifTwice'))) times *= 2; for (let i = 0; i < times; i++) { for (const c of g.players.flatMap(p => p.battlefield)) for (const [k, v] of Object.entries(c.counters ?? {})) if (v > 0 && ((ctl(c) === me) === (k !== '-1/-1'))) addCounters(g, c, k, 1); for (const o of opponents(g, me)) if (o.poison) { addPlayerCounters(g, o.id, 'poison', 1, ctx?.item.controller ?? o.id); } } log(g, `${P.name} proliferates` + (times > 1 ? ` ${times} times` : '') + '.'); break; }
+    case 'proliferate': { let times = e.n !== undefined ? Math.max(1, n()) : 1; if (P.battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'prolifTwice'))) times *= 2; for (let i = 0; i < times; i++) proliferateChoose(g, ctx, me, `${key}:prolif${i}`); break; }
     case 'token': {
       const k = n(); const pls = refPlayers(g, ctx, e.pl);
       for (const pid of pls) {
@@ -5144,4 +5192,25 @@ function dealCombat(g: Game, first: boolean, hadFirst = false) {
   for (const k of new Set(hits.map(h => `${ctl(h.src)}:${h.player}`))) emit(g, 'combatBatch', { player: +k.split(':')[0] });
   for (const [src, n] of dealt) if (n > 0) emit(g, 'combatDamage', { player: ctl(src), amount: n }, src);
   checkState(g);
+}
+
+/** Proliferate (CR 701.27): choose any number of permanents and/or players that have a counter, then give each another
+ * counter of each kind already there. The choice is stored in the resolution's answers so it survives WAIT. */
+export function proliferateChoose(g: Game, ctx: ResCtx, me: number, key: string): void {
+  const perms = g.players.flatMap(p => p.battlefield).filter(c => Object.values(c.counters ?? {}).some(v => v > 0));
+  const pls = g.players.filter(p => !p.lost && ((p.poison ?? 0) > 0 || (p.experience ?? 0) > 0 || (p.energy ?? 0) > 0)).map(p => p.id);
+  if (!perms.length && !pls.length) { log(g, `${g.players[me].name} proliferates (nothing has a counter).`); return; }
+  const chosen = ask<number[]>(g, ctx, key, { pid: me, kind: 'pick', cards: perms, players: pls, min: 0, max: perms.length + pls.length, zone: 'battlefield', text: `Proliferate: choose any number of permanents and/or players with counters.` });
+  for (const u of chosen ?? []) {
+    if (u < 0) {
+      const pid = -u - 1; const p = g.players[pid]; if (!p) continue;
+      for (const k of ['poison', 'experience', 'energy'] as const) if ((p[k] ?? 0) > 0) {
+        addPlayerCounters(g, pid, k, 1, me);
+      }
+      continue;
+    }
+    const c = perms.find(x => x.uid === u); if (!c || !findCard(g, c.uid)) continue;
+    for (const [k, v] of Object.entries({ ...(c.counters ?? {}) })) if (v > 0) addCounters(g, c, k, 1, me);
+  }
+  log(g, `${g.players[me].name} proliferates.`);
 }

@@ -40,7 +40,7 @@ function resolveAI(g: Game) {
   while ((g.stack.length || g.decision || g.choice || g.pending.length || g.res) && i++ < 80) {
     if (g.decision) {
       if (g.decision.kind === 'may') answerDecision(g, false);
-      else if (g.decision.kind === 'pick') answerDecision(g, (g.decision.cards ?? []).slice(0, g.decision.min ?? 0).map((c: Card) => c.uid));
+      else if (g.decision.kind === 'pick') answerDecision(g, /^Proliferate:/.test(g.decision.text) ? [...(g.decision.cards ?? []).map((c: Card) => c.uid), ...(g.decision.players ?? []).map(pid => -(pid + 1))] : (g.decision.cards ?? []).slice(0, g.decision.min ?? 0).map((c: Card) => c.uid));
       else if (g.decision.kind === 'color') answerDecision(g, g.decision.options?.[0]);
       else answerDecision(g, false);
     } else if (g.priority != null) pass(g, g.priority);
