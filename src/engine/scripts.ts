@@ -414,4 +414,11 @@ export function applyScripts(name: string, d: CardDef, unparsed: string[], oracl
     unparsed.splice(i, 1);
   }
   if (!unparsed.length) d.compiled = true;
+  B4_FIX[name]?.(d);
 }
+
+/** Batch 4 audit fixes: correct lines the generic compiler parsed wrongly (applied to every copy of the card). */
+const B4_FIX: Record<string, (d: CardDef) => void> = {
+  'Davriel, Rogue Shadowmage': d => { for (const t of d.triggers ?? []) if (t.ev === 'upkeep') t.effects = t.effects.map(e => e.op === 'damage' && e.who === 'self' ? { op: 'damage', n: e.n, pl: 'evp' } : e); },
+  'Razorkin Needlehead': d => { for (const t of d.triggers ?? []) if (t.ev === 'drawCard') t.effects = t.effects.map(e => e.op === 'damage' && e.who === 'self' ? { op: 'damage', n: e.n, pl: 'evp' } : e); },
+};

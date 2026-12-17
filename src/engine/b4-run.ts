@@ -1,7 +1,8 @@
 /** Runtime bodies for Popular Batch 4 scripts (kinds prefixed 'b4:'). Replay-safe via api.once / api.ask. */
 import type { Card, Game } from './engine';
-import { proliferateChoose,
-  addCounters, addPlayerCounters, cmc, createToken, ctl, dealDamage, def, destroy, discardCard, draw, emit, findCard, gainLife, isType, locate, log, loseLife, moveCard, refPlayers, sacrifice, shuffle,
+import { proliferateChoose, opponents, power, subtypes, layer,
+  changeControl, planPayment, pay,
+  addCounters, addPlayerCounters, COLORS, cmc, createToken, ctl, dealDamage, def, destroy, discardCard, draw, emit, findCard, gainLife, isType, locate, log, loseLife, moveCard, refPlayers, sacrifice, shuffle,
 } from './engine';
 import type { FrcApi } from './frc';
 import type { TokenSpec } from './types';
@@ -9,8 +10,11 @@ import { milled, pickCards, tgt, yes } from './b3-run';
 import { addTempRepl } from './replacements';
 
 const nm = (c: { id: string }) => def(c).name;
+const frontFaceSafe = (c: Card) => { if (c.face) { c.id = c.face; delete c.face; } };
 const allBf = (g: Game): Card[] => g.players.flatMap(p => p.battlefield);
 const MARIT_LAGE: TokenSpec = { name: 'Marit Lage', legendary: true, p: 20, t: 20, colors: ['B'], types: ['Creature'], sub: ['Avatar'], kws: ['flying', 'indestructible'] };
+const SOLDIER: TokenSpec = { name: 'Human Soldier', p: 1, t: 1, colors: ['W'], types: ['Creature'], sub: ['Human', 'Soldier'] };
+const OGRE: TokenSpec = { name: 'Ogre', p: 3, t: 3, colors: ['R'], types: ['Creature'], sub: ['Ogre'] };
 const SPIDER: TokenSpec = { name: 'Spider', p: 2, t: 2, colors: ['G'], types: ['Creature'], sub: ['Spider'], kws: ['reach'] };
 const TREASURE: TokenSpec = { name: 'Treasure', colors: [], types: ['Artifact'], preset: 'Treasure' };
 const COMBAT_STEPS = ['beginCombat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat'];
@@ -160,6 +164,111 @@ export function runB4Impl(kind: string, api: FrcApi): boolean {
       sacrifice(g, c);
       if (findCard(g, c.uid)) { log(g, `${nm(c)} couldn't be sacrificed.`); return; }
       createToken(g, me, MARIT_LAGE);
+    }); break;
+
+    // ---- 4c: mana ----
+    case 'addProduced': case 'lensAdd': once('x', () => {
+      const ev = ctx.item.evCard; if (!ev) return;
+      const lens = kind === 'lensAdd' ? findCard(g, ctx.item.sourceUid) : undefined;
+      if (kind === 'lensAdd') {
+        if (!lens) return;
+        const ex = g.players.flatMap(q => q.exile).find(x => x.exBy === lens.uid);
+        if (!ex || def(ex).name !== def(ev).name) return;
+      }
+      const who = ctl(ev);
+      const types = new Set<string>();
+      for (const m of (ctx.item.event?.mana ?? []) as string[]) { const s = m.split('@')[0]; if (s === 'ANY') for (const k of COLORS) types.add(k); else if (s.includes('|')) for (const k of s.split('|')) types.add(k); else types.add(s); }
+      if (!types.size) return;
+      const list = [...types];
+      const add = list.length === 1 ? list[0] : list.length >= 6 ? 'ANY' : list.join('|');
+      g.players[who].pool.push(add);
+      log(g, `${srcName}: ${g.players[who].name} adds one mana of any type ${nm(ev)} produced.`);
+    }); break;
+    case 'vorinclexLock': once('x', () => { const ev = ctx.item.evCard; if (!ev || !findCard(g, ev.uid)) return; ev.skipUntap = ctl(ev); log(g, `${nm(ev)} doesn't untap during its controller's next untap step (${srcName}).`); }); break;
+
+    case 'viviMana': once('x', () => {
+      const src = findCard(g, ctx.item.sourceUid); const x = Math.max(0, src ? power(g, src) : 0);
+      for (let i = 0; i < x; i++) P.pool.push('U|R');
+      log(g, `${P.name} adds ${x} mana in any combination of {U} and/or {R} (${srcName}).`);
+    }); break;
+    case 'comboMana': once('x', () => {
+      const k = typeof e.n === 'number' ? e.n : 0; const sym = e.text === 'UBR' ? 'U|B|R' : 'ANY';
+      const mi = P.battlefield.find(c => c.uid === ctx.item.sourceUid);
+      const tag = mi && e.text !== 'UBR' && e.n === 2 ? '@legendary:' : '';
+      void tag;
+      for (let i = 0; i < k; i++) P.pool.push(sym);
+      log(g, `${P.name} adds ${k} mana in any combination of ${sym === 'ANY' ? 'colors' : '{U}, {B}, and/or {R}'}.`);
+    }); break;
+    case 'havensMana': once('x', () => {
+      const cols = COLORS.filter(k => P.graveyard.some(c => def(c).legendary && isType(c, 'Creature') && def(c).colors.includes(k)));
+      if (!cols.length) { log(g, `${srcName}: no legendary creature cards in the graveyard, so no mana is added.`); return; }
+      P.pool.push(cols.length >= 5 ? 'ANY' : cols.join('|'));
+      log(g, `${P.name} adds one mana of any color among legendary creature cards in their graveyard (${cols.join('')}).`);
+    }); break;
+    case 'codsworthAttach': once('x', () => {
+      const ts = (ctx.item.targets ?? []).filter(Boolean); const a = ts[0]?.card !== undefined ? findCard(g, ts[0]!.card!) : undefined; const h = ts[1]?.card !== undefined ? findCard(g, ts[1]!.card!) : undefined;
+      if (!a || !h) return; a.attachedTo = h.uid; log(g, `${P.name} attaches ${nm(a)} to ${nm(h)} (${srcName}).`); layer(g);
+    }); break;
+    case 'carpet': {
+      const src = findCard(g, ctx.item.sourceUid); if (!src || src.carpetT === g.turn) break;
+      const opp = playerTarget(api); if (opp === undefined) break;
+      const x = g.players[opp].battlefield.filter(c => isType(c, 'Land') && subtypes(def(c)).includes('Island')).length;
+      if (x <= 0) break;
+      if (!yes(api, ':may', me, `${srcName}: add ${x} mana of any one color?`)) break;
+      const col = api.ask<string>(key + ':col', { pid: me, kind: 'color', options: [...COLORS], text: `${srcName}: choose a color.` });
+      once('x', () => { src.carpetT = g.turn; for (let i = 0; i < x; i++) P.pool.push(col); log(g, `${P.name} adds ${x} {${col}} (${srcName}).`); });
+      break;
+    }
+    case 'orreryDraw': once('x', () => { const cols = COLORS.filter(k => P.battlefield.some(c => def(c).colors.includes(k))).length; for (let i = 0; i < cols; i++) draw(g, me, 1); log(g, `${srcName}: ${P.name} draws ${cols} card${cols === 1 ? '' : 's'}.`); }); break;
+    case 'ventmaw': once('x', () => { for (const s of ['R', 'R', 'R', 'G', 'G', 'G']) P.pool.push(s); for (let vi = P.pool.length - 6; vi < P.pool.length; vi++) P.pool[vi] = P.pool[vi] + '@eot'; P.ventEot = g.turn; log(g, `${P.name} adds {R}{R}{R}{G}{G}{G}; this mana isn't lost as steps and phases end (${srcName}).`); }); break;
+    case 'neheb': once('x', () => { const n = opponents(g, me).reduce((t, o) => t + ((o.lostLife ?? 0)), 0); for (let i = 0; i < n; i++) P.pool.push('R'); log(g, `${P.name} adds ${n} {R} (${srcName}).`); }); break;
+
+    // ---- 4c: costs ----
+    case 'balefulAlt': once('x', () => {
+      const c = ctx.item.card ?? locate(g, ctx.item.sourceUid)?.c; if (!c?.altPaid) return;
+      const opps = opponents(g, me); if (!opps.length) return;
+      const pid = opps.length > 1 ? api.ask<number>(key + ':opp', { pid: me, kind: 'player', players: opps.map(o => o.id), text: `${srcName}: choose an opponent to draw a card.` }) : opps[0].id;
+      draw(g, pid, 1); log(g, `${g.players[pid].name} draws a card (${srcName}).`);
+    }); break;
+    case 'cavernHoard': once('x', () => { const pid = ctx.item.event?.player; if (pid === undefined) return; const n = g.players[pid].battlefield.filter(c => isType(c, 'Artifact')).length; for (let i = 0; i < n; i++) createToken(g, me, TREASURE); log(g, `${srcName}: ${P.name} creates ${n} Treasure token${n === 1 ? '' : 's'}.`); }); break;
+
+    // ---- 4c: costs and combat ----
+    case 'coppercoats': once('x', () => {
+      const tg = (ctx.item.targets ?? []).filter((t): t is { player: number } => !!t && t.player !== undefined).map(t => t.player);
+      const n = [...new Set(tg)].reduce((s, pid) => s + g.players[pid].battlefield.filter(c => isType(c, 'Creature')).length, 0);
+      for (let i = 0; i < n; i++) createToken(g, me, SOLDIER);
+      log(g, `${srcName}: ${P.name} creates ${n} 1/1 white Human Soldier token${n === 1 ? '' : 's'}.`);
+    }); break;
+    case 'blackGate': once('x', () => {
+      const c = tgt(g, ctx); if (!c) return;
+      const alive = g.players.filter(q => !q.lost); const m = Math.max(...alive.map(q => q.life));
+      const cands = alive.filter(q => q.life === m).map(q => q.id);
+      const pid = cands.length === 1 ? cands[0] : api.ask<number>(key + ':p', { pid: me, kind: 'player', players: cands, text: `${srcName}: choose a player with the most life or tied for most life.` });
+      c.noBlockByP = { pid, t: g.turn }; log(g, `${nm(c)} can't be blocked by creatures ${g.players[pid].name} controls this turn.`);
+    }); break;
+    case 'alexiosUpkeep': once('x', () => {
+      const src = findCard(g, ctx.item.sourceUid); if (!src || !allBf(g).includes(src)) return;
+      const who = ctx.item.event?.player ?? g.active;
+      if (ctl(src) !== who) changeControl(g, src, who);
+      if (src.tapped) { src.tapped = false; emit(g, 'untaps', { player: who }, src); }
+      addCounters(g, src, '+1/+1', 1); src.kw = [...(src.kw ?? []), 'haste'];
+      log(g, `${g.players[who].name} gains control of ${nm(src)}, untaps it, puts a +1/+1 counter on it; it gains haste until end of turn.`);
+    }); break;
+    case 'avenPlot': once('x', () => {
+      const t = (ctx.item.targets ?? [])[0]; const it = t?.stack !== undefined ? g.stack.find(x => x.id === t.stack) : undefined;
+      const c = it?.card; if (!it || !c) return;
+      g.stack = g.stack.filter(x => x !== it);
+      if (c.isCopy) { log(g, `${srcName} exiles ${nm(c)} (a copy; it ceases to exist).`); return; }
+      frontFaceSafe(c); g.players[c.owner].exile.push(c); c.plotted = g.turn;
+      log(g, `${srcName} exiles ${nm(c)}; it becomes plotted.`);
+    }); break;
+    case 'kazuul': once('x', () => {
+      const defPid = ctx.item.event?.player; if (defPid !== me) return;
+      const atk = ctx.item.evCard; const by = atk ? ctl(atk) : undefined; if (by === undefined || by === me) return;
+      const cost = { generic: 3 }; const can = !!planPayment(g.players[by], cost);
+      const pays = can && yes(api, ':pay', by, `${srcName}: pay {3}? If you don't, ${P.name} creates a 3/3 red Ogre creature token.`);
+      if (pays && pay(g, g.players[by], cost)) { log(g, `${g.players[by].name} pays {3} (${srcName}).`); return; }
+      createToken(g, me, OGRE); log(g, `${srcName}: ${P.name} creates a 3/3 red Ogre creature token.`);
     }); break;
     default: return false;
   }

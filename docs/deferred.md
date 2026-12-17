@@ -300,3 +300,23 @@ Exact-Oracle follow-up to Batches 4a/4b. Support numbers unchanged (corpus 18,08
 - Proliferate: the controller chooses any number of permanents and/or players with counters (players appear as buttons in the pick dialog), including their own poison and experience counters and energy; every proliferate (engine op, Mutational Advantage, Tidus, Tromell) uses this choice. The AI picks sensibly.
 - Valgavoth, Terror Eater: "a card you didn't control" is judged by the card's controller before it would go to the graveyard (control changes exist in the engine).
 - Audit: Heliod's Intervention "destroy X target artifacts and/or enchantments" allowed fewer than X targets; it now needs exactly X unless fewer legal targets exist. Kozilek's Command / Heliod's Intervention X-target slots raised from 12 to 60 / 40.
+
+### Popular Batch 4c (mana, costs, combat)
+
+Supported in Batch 4c (45 of 50): Nyxbloom Ancient; Mana Reflection; Kinnan, Bonder Prodigy; Vorinclex, Voice of Hunger; Extraplanar Lens; Vivi Ornitier; Cascading Cataracts; Relic of Sauron; Gwenna, Eyes of Gaea; Great Hall of the Citadel; Power Depot; Maelstrom of the Spirit Dragon; Eldrazi Temple; Shrine of the Forsaken Gods; The Grey Havens; Codsworth, Handy Helper; Carpet of Flowers; Chromatic Orrery; Savage Ventmaw; Neheb, the Eternal; Training Grounds; Nightscape Familiar; Forge Anew; Cavern-Hoard Dragon; Forensic Gadgeteer; Baleful Mastery; Morophon, the Boundless; Call the Coppercoats; Defense Grid; As Foretold; Aven Interrupter; Razorkin Needlehead; Herald of Secret Streams; Silent Arbiter; The Black Gate; Alexios, Deimos of Kosmos; Crawlspace; Sting, the Glinting Dagger; Void Winnower; Tetsuko Umezawa, Fugitive; Gingerbrute; Brave the Sands; Kazuul, Tyrant of the Cliffs; Archetype of Imagination; Port Razer.
+
+#### Deferred from popular Batch 4c (still Limited)
+
+- Agatha's Soul Cauldron: granting "all activated abilities of all creature cards exiled with" it to creatures with +1/+1 counters needs granted-ability copying (including abilities that refer to the exiled card) that the engine can't do exactly yet.
+- K'rrik, Son of Yawgmoth: "for each {B} in a cost, you may pay 2 life rather than pay that mana" needs a per-symbol payment choice during every spell and ability payment; not modelled.
+- March of Swirling Mist: the optional additional cost (exile any number of chosen blue cards from hand, {2} less each) needs a hand-card choice during casting; not modelled.
+- Defiler of Vigor: optional "pay 2 life" additional cost on green permanent spells needs a choice during casting; not modelled.
+- Norn's Annex: attackers choose whether to pay {W/P} per creature (and how to pay the Phyrexian symbol); attack declaration can't ask yet.
+
+Audit fixes shipped with 4c:
+- Razorkin Needlehead: its "opponent draws a card" trigger dealt 1 damage to Razorkin itself; it now damages the opponent who drew.
+- Davriel, Rogue Shadowmage: same bug ("deals 2 damage to them" hit Davriel); fixed.
+- Alternative costs ("you may … rather than pay this spell's mana cost": Baleful Mastery, Fireblast, Daze, Gush, the Borderposts, the Flares, etc., 33 supported cards) could not be chosen in the game UI; the cast dialog now offers them.
+- "X target" spells other than Heliod's Intervention (fixed in #55) still let you choose fewer than X targets.
+
+Known approximations (pre-existing): Propaganda / Ghostly Prison / Sphere of Safety attack taxes are paid automatically whenever the attacker can pay; the attacker isn't asked whether to pay.
