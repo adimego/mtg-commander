@@ -274,7 +274,7 @@ Supported in Batch 4a (36): Three Steps Ahead; Great Train Heist; Requisition Ra
 
 ### Done in popular Batch 4b
 
-Popular-card Batch 4b (PR 2 of 7 for ranks 1,001–2,000: replacement effects and rules — token replacements, counters, damage/prevention, zone replacements), 2026-12-16. **All 38 cards fully supported, none deferred** (the 37 planned cards plus Peregrin Took, which was deferred from Batch 3). Corpus **18,080 / 32,318 (55.9%)** (auto 17,919, builtin 161), up from 18,042. No card that was supported before lost support.
+Popular-card Batch 4b (PR #54, 2 of 7 for ranks 1,001–2,000: replacement effects and rules — token replacements, counters, damage/prevention, zone replacements), 2026-12-16. **All 38 cards fully supported, none deferred** (the 37 planned cards plus Peregrin Took, which was deferred from Batch 3). Corpus **18,080 / 32,318 (55.9%)** (auto 17,919, builtin 161), up from 18,042. No card that was supported before lost support.
 
 Top-N (positional among ranked commander-legal cards):
 
