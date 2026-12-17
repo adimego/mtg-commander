@@ -385,5 +385,198 @@ export const B4_SCRIPTS: Record<string, Record<string, Patch>> = {
     'when you unlock this door, you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead': d =>
       trig(d, T('unlock', [S('forgottenCellar')], { subj: 'self', label: 'you may cast spells from your graveyard this turn; cards headed to your graveyard are exiled instead' })),
   },
+  // ---- 4c: mana ----
+  'Nyxbloom Ancient': {
+    'if you tap a permanent for mana, it produces three times as much of that mana instead': d => st(d, { k: 'manaTimes', who: 'self', n: 3 }),
+  },
+  'Mana Reflection': {
+    'if you tap a permanent for mana, it produces twice as much of that mana instead': d => st(d, { k: 'manaTimes', who: 'self', n: 2 }),
+  },
+  'Kinnan, Bonder Prodigy': {
+    'whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced': d =>
+      trig(d, T('tappedForMana', [S('addProduced')], { pl: 'you', f: { notTypes: ['Land'] }, label: 'add one mana of any type that permanent produced' })),
+    '{5}{g}{u}: look at the top five cards of your library. you may put a non-human creature card from among them onto the battlefield. put the rest on the bottom of your library in a random order': d =>
+      abil(d, { label: 'Look at the top five: put a non-Human creature onto the battlefield', mana: cost(5, { G: 1, U: 1 }), effects: [{ op: 'look', n: 5, take: 1, f: { types: ['Creature'], notTypes: ['Human'] }, dest: 'battlefield', rest: 'bottom', random: true, text: 'non-Human creature card' }] }),
+  },
+  'Vorinclex, Voice of Hunger': {
+    'whenever you tap a land for mana, add one mana of any type that land produced': d =>
+      trig(d, T('tappedForMana', [S('addProduced')], { pl: 'you', f: { types: ['Land'] }, label: 'add one mana of any type that land produced' })),
+    "whenever an opponent taps a land for mana, that land doesn't untap during its controller's next untap step": d =>
+      trig(d, T('tappedForMana', [S('vorinclexLock')], { pl: 'opp', f: { types: ['Land'] }, label: "that land doesn't untap during its controller's next untap step" })),
+  },
+  'Extraplanar Lens': {
+    'imprint — when ~ enters, you may exile target land you control': d => {
+      d.imprint = true;
+      trig(d, T('etb', [{ op: 'may', text: 'exile target land you control', sub: [{ op: 'exile', who: 't0', link: true } as Effect] }], { subj: 'self', tslots: [{ who: 'perm', f: { types: ['Land'], ctrl: 'you' }, harm: false }], label: 'you may exile target land you control' }));
+    },
+    'whenever a land with the same name as the exiled card is tapped for mana, its controller adds one mana of any type that land produced': d =>
+      trig(d, T('tappedForMana', [S('lensAdd')], { f: { types: ['Land'] }, label: 'its controller adds one mana of any type that land produced' })),
+  },
+  'Vivi Ornitier': {
+    "{0}: add x mana in any combination of {u} and/or {r}, where x is ~'s power. activate only during your turn and only once each turn": d =>
+      abil(d, { label: "Add X mana in any combination of {U} and/or {R} (X = power; your turn, once each turn)", manaAb: true, once: true, cond: { k: 'yourTurn' }, effects: [S('viviMana')] }),
+    'whenever you cast a noncreature spell, put a +1/+1 counter on ~ and it deals 1 damage to each opponent': d =>
+      trig(d, T('cast', [{ op: 'addC', kind: '+1/+1', n: 1, who: 'self' }, { op: 'damage', n: 1, pl: 'opps' }], { pl: 'you', f: { notTypes: ['Creature'] }, label: '+1/+1 counter; 1 damage to each opponent' })),
+  },
+  'Cascading Cataracts': {
+    '{5}, {t}: add five mana in any combination of colors': d =>
+      abil(d, { label: 'Add five mana in any combination of colors', mana: cost(5), tap: true, manaAb: true, effects: [S('comboMana', { n: 5 })] }),
+  },
+  'Relic of Sauron': {
+    '{t}: add two mana in any combination of {u}, {b}, and/or {r}': d =>
+      abil(d, { label: 'Add two mana in any combination of {U}, {B}, and/or {R}', tap: true, manaAb: true, effects: [S('comboMana', { n: 2, text: 'UBR' })] }),
+  },
+  'Gwenna, Eyes of Gaea': {
+    '{t}: add two mana in any combination of colors. spend this mana only to cast creature spells or activate abilities of creature sources': d =>
+      (d.mana ??= []).push({ add: ['ANY', 'ANY'], tap: true, only: 'creatureOrCreatureAb' }),
+    'whenever you cast a creature spell with power 5 or greater, put a +1/+1 counter on ~ and untap it': d =>
+      trig(d, T('cast', [{ op: 'addC', kind: '+1/+1', n: 1, who: 'self' }, { op: 'untap', who: 'self' }], { pl: 'you', f: { types: ['Creature'], powGE: 5 }, label: '+1/+1 counter and untap' })),
+  },
+  'Great Hall of the Citadel': {
+    '{1}, {t}: add two mana in any combination of colors. spend this mana only to cast legendary spells': d =>
+      (d.mana ??= []).push({ add: ['ANY', 'ANY'], tap: true, cost: cost(1), only: 'legendary' }),
+  },
+  'Power Depot': {
+    '{t}: add one mana of any color. spend this mana only to cast artifact spells or activate abilities of artifacts': d =>
+      (d.mana ??= []).push({ add: ['ANY'], tap: true, only: 'artifactOrArtifactAb' }),
+  },
+  'Maelstrom of the Spirit Dragon': {
+    '{t}: add one mana of any color. spend this mana only to cast a dragon spell or an omen spell': d =>
+      (d.mana ??= []).push({ add: ['ANY'], tap: true, only: 'dragonOrOmen' }),
+  },
+  'Eldrazi Temple': {
+    '{t}: add {c}{c}. spend this mana only to cast colorless eldrazi spells or activate abilities of colorless eldrazi': d =>
+      (d.mana ??= []).push({ add: ['C', 'C'], tap: true, only: 'colorlessEldrazi' }),
+  },
+  'Shrine of the Forsaken Gods': {
+    '{t}: add {c}{c}. spend this mana only to cast colorless spells. activate only if you control seven or more lands': d =>
+      (d.mana ??= []).push({ add: ['C', 'C'], tap: true, only: 'colorlessSpell', cond: { k: 'control', f: { types: ['Land'] }, n: 7 } }),
+  },
+  'The Grey Havens': {
+    '{t}: add one mana of any color among legendary creature cards in your graveyard': d =>
+      abil(d, { label: 'Add one mana of any color among legendary creature cards in your graveyard', tap: true, manaAb: true, effects: [S('havensMana')] }),
+  },
+  'Codsworth, Handy Helper': {
+    'commanders you control have ward {2}': d => st(d, { k: 'wardN', who: 'all', f: { cmdr: 'own', ctrl: 'you' }, n: 2 }),
+    '{t}: add {w}{w}. spend this mana only to cast aura and/or equipment spells': d =>
+      (d.mana ??= []).push({ add: ['W', 'W'], tap: true, only: 'auraEquipSpell' }),
+    '{t}: attach target aura or equipment you control to target creature you control. activate only as a sorcery': d =>
+      abil(d, { label: 'Attach target Aura or Equipment you control to target creature you control', tap: true, sorcery: true, tslots: [{ who: 'perm', f: { anyType: ['Aura', 'Equipment'], ctrl: 'you' }, harm: false }, { who: 'perm', f: { types: ['Creature'], ctrl: 'you' }, harm: false }], effects: [S('codsworthAttach')] }),
+  },
+  'Carpet of Flowers': {
+    "at the beginning of each of your main phases, if you haven't added mana with this ability this turn, you may add x mana of any one color, where x is the number of islands target opponent controls": d =>
+      trig(d, T('mainPhase', [S('carpet')], { pl: 'you', tslots: [{ who: 'opp', harm: false }], label: 'you may add X mana of any one color (Islands target opponent controls)' })),
+  },
+  'Chromatic Orrery': {
+    'you may spend mana as though it were mana of any color': d => { (d as CardDef & { anyColorSpend?: boolean }).anyColorSpend = true; },
+    '{5}, {t}: draw a card for each color among permanents you control': d =>
+      abil(d, { label: 'Draw a card for each color among permanents you control', mana: cost(5), tap: true, effects: [S('orreryDraw')] }),
+  },
+  'Savage Ventmaw': {
+    "whenever ~ attacks, add {r}{r}{r}{g}{g}{g}. until end of turn, you don't lose this mana as steps and phases end": d =>
+      trig(d, T('attacks', [S('ventmaw')], { subj: 'self', label: "add RRRGGG; this mana isn't lost as steps and phases end" })),
+  },
+  'Neheb, the Eternal': {
+    'at the beginning of each of your postcombat main phases, add {r} for each 1 life your opponents have lost this turn': d =>
+      trig(d, T('main2', [S('neheb')], { pl: 'you', label: 'add R for each life opponents lost this turn' })),
+  },
+  // ---- 4c: costs ----
+  'Training Grounds': {
+    "activated abilities of creatures you control cost {2} less to activate. this effect can't reduce the mana in that cost to less than one mana": d =>
+      st(d, { k: 'actLessFloor', who: 'all', f: { types: ['Creature'], ctrl: 'you' }, n: 2 }),
+  },
+  'Forensic Gadgeteer': {
+    "activated abilities of artifacts you control cost {1} less to activate. this effect can't reduce the mana in that cost to less than one mana": d =>
+      st(d, { k: 'actLessFloor', who: 'all', f: { types: ['Artifact'], ctrl: 'you' }, n: 1 }),
+  },
+  'Nightscape Familiar': {
+    'blue spells and red spells you cast cost {1} less to cast': d => {
+      st(d, { k: 'costLess', who: 'all', spellF: { colors: ['U', 'R'] }, n: 1 });
+    },
+  },
+  'Baleful Mastery': {
+    "if the {1}{b} cost was paid, an opponent draws a card": d =>
+      (d.spell = { ...(d.spell ?? { effects: [] }), effects: [S('balefulAlt'), ...(d.spell?.effects ?? [])] }),
+  },
+  'Razorkin Needlehead': {
+    // audit: the compiled trigger dealt 1 damage to Razorkin itself instead of to the opponent who drew
+    '~ has first strike during your turn': d => st(d, { k: 'kw', who: 'self', kws: ['first strike'], cond: { k: 'yourTurn' } }),
+  },
+  'Forge Anew': {
+    'during your turn, you may activate equip abilities any time you could cast an instant': d => st(d, { k: 'equipInstant', who: 'self' }),
+    'you may pay {0} rather than pay the equip cost of the first equip ability you activate during each of your turns': d => st(d, { k: 'firstEquipFree', who: 'self' }),
+  },
+  'As Foretold': {
+    'once each turn, you may pay {0} rather than pay the mana cost for a spell you cast with mana value x or less, where x is the number of time counters on ~': d => { d.altCost = { foretold: true }; },
+  },
+  'Cavern-Hoard Dragon': {
+    '~ costs {x} less to cast, where x is the greatest number of artifacts an opponent controls': d => { d.selfCostLess = { n: 1, per: { maxOppArts: true } }; },
+    'whenever ~ deals combat damage to a player, you create a treasure token for each artifact that player controls': d =>
+      trig(d, T('combatDamagePlayer', [S('cavernHoard')], { subj: 'self', label: 'create a Treasure for each artifact that player controls' })),
+  },
+  'Morophon, the Boundless': {
+    'spells of the chosen type you cast cost {w}{u}{b}{r}{g} less to cast. this effect reduces only the amount of colored mana you pay': d =>
+      st(d, { k: 'wubrgChosenLess', who: 'self' }),
+  },
+  'Call the Coppercoats': {
+    'strive — ~ costs {1}{w} more to cast for each target beyond the first': d => { d.strive = true; d.striveCost = { generic: 1, W: 1 }; },
+    'choose any number of target opponents. create x 1/1 white human soldier creature tokens, where x is the number of creatures those opponents control': d => {
+      d.spell = { effects: [S('coppercoats')], tslots: Array.from({ length: 3 }, () => ({ who: 'opp' as const, opt: true, grp: 0, harm: false })) };
+    },
+  },
+  'Defense Grid': {
+    "each spell costs {3} more to cast except during its controller's turn": d => st(d, { k: 'costMore', who: 'all', n: 3, spellF: {}, allSpells: true, notOwnTurn: true }),
+  },
+  'Aven Interrupter': {
+    'when ~ enters, exile target spell. it becomes plotted': d =>
+      trig(d, T('etb', [S('avenPlot')], { subj: 'self', tslots: [{ who: 'spell', harm: true }], label: 'exile target spell; it becomes plotted' })),
+    'spells your opponents cast from graveyards or from exile cost {2} more to cast': d => st(d, { k: 'costMore', who: 'all', n: 2, spellF: {}, oppGyExile: true }),
+  },
+  'Herald of Secret Streams': {
+    "creatures you control with +1/+1 counters on them can't be blocked": d => st(d, { k: 'unblockable', who: 'all', f: { ctrl: 'you', types: ['Creature'], ctr: '+1/+1' } }),
+  },
+  'Silent Arbiter': {
+    'no more than one creature can attack each combat': d => st(d, { k: 'atkMaxAll', who: 'self', n: 1 }),
+    'no more than one creature can block each combat': d => st(d, { k: 'blkMaxAll', who: 'self', n: 1 }),
+  },
+  'The Black Gate': {
+    "{1}{b}, {t}: choose a player with the most life or tied for most life. target creature can't be blocked by creatures that player controls this turn": d =>
+      abil(d, { label: "Choose a player with the most life; target creature can't be blocked by creatures that player controls this turn", mana: { generic: 1, B: 1 }, tap: true, tslots: [{ who: 'perm', f: { types: ['Creature'] }, harm: false }], effects: [S('blackGate')] }),
+  },
+  'Alexios, Deimos of Kosmos': {
+    "~ attacks each combat if able, can't be sacrificed, and can't attack its owner": d => { d.mustAttack = true; d.noAtkOwner = true; st(d, { k: 'noSacSelf', who: 'self' }); },
+    "at the beginning of each player's upkeep, that player gains control of ~, untaps it, and puts a +1/+1 counter on it. it gains haste until end of turn": d =>
+      trig(d, T('upkeep', [S('alexiosUpkeep')], { pl: 'any', label: 'that player gains control of Alexios, untaps it, puts a +1/+1 counter on it; haste' })),
+  },
+  'Crawlspace': {
+    'no more than two creatures can attack you each combat': d => st(d, { k: 'atkMeMax', who: 'self', n: 2 }),
+  },
+  'Sting, the Glinting Dagger': {
+    "equipped creature has first strike as long as it's blocking or blocked by a goblin or orc": d => st(d, { k: 'stingFS', who: 'self' }),
+  },
+  'Void Winnower': {
+    "your opponents can't cast spells with even mana values": d => st(d, { k: 'oppNoEvenCast', who: 'self' }),
+    "your opponents can't block with creatures with even mana values": d => st(d, { k: 'oppNoEvenBlock', who: 'self' }),
+  },
+  'Tetsuko Umezawa, Fugitive': {
+    "creatures you control with power or toughness 1 or less can't be blocked": d => st(d, { k: 'unblockable', who: 'all', f: { ctrl: 'you', types: ['Creature'], ptOrLE: 1 } }),
+  },
+  'Gingerbrute': {
+    "{1}: ~ can't be blocked this turn except by creatures with haste": d =>
+      abil(d, { label: "Can't be blocked this turn except by creatures with haste", mana: { generic: 1 }, effects: [{ op: 'grant', who: 'self', kw: ['_hasteonly'] }] }),
+  },
+  'Brave the Sands': {
+    'each creature you control can block an additional creature each combat': d => st(d, { k: 'extraBlockS', who: 'self', n: 1 }),
+  },
+  'Kazuul, Tyrant of the Cliffs': {
+    "whenever a creature an opponent controls attacks, if you're the defending player, create a 3/3 red ogre creature token unless that creature's controller pays {3}": d =>
+      trig(d, T('attacks', [S('kazuul')], { subj: 'any', f: { ctrl: 'opp', types: ['Creature'] }, label: "create a 3/3 Ogre unless that creature's controller pays {3}" })),
+  },
+  'Archetype of Imagination': {
+    "creatures your opponents control lose flying and can't have or gain flying": d => st(d, { k: 'cantGainKw', who: 'all', f: { ctrl: 'opp', types: ['Creature'] }, kws: ['flying'] }),
+  },
+  'Port Razer': {
+    "~ can't attack a player it has already attacked this turn": d => { d.noReattack = true; },
+  },
 };
 void st; void cost;
