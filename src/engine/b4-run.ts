@@ -1,6 +1,6 @@
 /** Runtime bodies for Popular Batch 4 scripts (kinds prefixed 'b4:'). Replay-safe via api.once / api.ask. */
 import type { Card, Game } from './engine';
-import {
+import { proliferateChoose,
   addCounters, addPlayerCounters, cmc, createToken, ctl, dealDamage, def, destroy, discardCard, draw, emit, findCard, gainLife, isType, locate, log, loseLife, moveCard, refPlayers, sacrifice, shuffle,
 } from './engine';
 import type { FrcApi } from './frc';
@@ -16,12 +16,6 @@ const TREASURE: TokenSpec = { name: 'Treasure', colors: [], types: ['Artifact'],
 const COMBAT_STEPS = ['beginCombat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat'];
 const playerTarget = (api: FrcApi): number | undefined => (api.ctx.item.targets ?? []).find(t => t?.player !== undefined)?.player;
 
-/** Proliferate (as the engine's proliferate op does). */
-function proliferate(g: Game, me: number) {
-  for (const c of g.players.flatMap(p => p.battlefield)) for (const [k, v] of Object.entries(c.counters ?? {})) if (v > 0 && ((ctl(c) === me) === (k !== '-1/-1'))) addCounters(g, c, k, 1, me);
-  for (const o of g.players) if (o.id !== me && !o.lost && o.poison) addPlayerCounters(g, o.id, 'poison', 1, me);
-  log(g, `${g.players[me].name} proliferates.`);
-}
 export function runB4Impl(kind: string, api: FrcApi): boolean {
   const { g, ctx, e, key, me, P, srcName, once } = api;
   void key; void createToken;
@@ -114,7 +108,9 @@ export function runB4Impl(kind: string, api: FrcApi): boolean {
     case 'contagionEtb': once('x', () => { const pid = playerTarget(api); if (pid === undefined) return; for (const c of [...g.players[pid].battlefield]) if (isType(c, 'Creature')) addCounters(g, c, '-1/-1', 1, me); }); break;
     case 'deflectingPalm': {
       const src = findCard(g, ctx.item.sourceUid) ?? ctx.item.card;
-      const opts = [...allBf(g), ...g.stack.map(s => s.card).filter((c): c is Card => !!c && c.uid !== ctx.item.sourceUid)];
+      // Any source may be chosen: permanents, spells and abilities on the stack, and cards in other zones (e.g. a dies trigger's source).
+      const zoneCards = g.players.flatMap(p => [...p.battlefield, ...p.graveyard, ...p.exile, ...p.command, ...(p.id === me ? p.hand : [])]);
+      const opts = [...new Set([...allBf(g), ...g.stack.map(s => s.card).filter((c): c is Card => !!c), ...zoneCards])].filter(c => c.uid !== ctx.item.sourceUid && c.uid !== src?.uid);
       if (!opts.length) { once('x', () => log(g, `${srcName}: there is no source to choose.`)); break; }
       const pick = pickCards(api, ':src', me, opts, 1, 1, 'battlefield', `${srcName}: choose a source.`);
       once('x', () => { const c = pick[0]; if (!c) return; addTempRepl(g, { ev: 'damage', pl: 'you', toPlayersOnly: true, srcUid: c.uid, once: true, until: 'eot', instead: { k: 'reflect' }, text: srcName }, me, src?.uid ?? ctx.item.sourceUid); log(g, `${srcName}: the next time ${nm(c)} would deal damage to ${P.name} this turn, prevent it and deal that much to ${nm(c)}'s controller.`); });
@@ -127,9 +123,10 @@ export function runB4Impl(kind: string, api: FrcApi): boolean {
       for (const c of cs) c.kw = [...(c.kw ?? []), 'hexproof', 'indestructible'];
       if (cs.length) addTempRepl(g, { ev: 'damage', toUids: cs.map(c => c.uid), until: 'eot', instead: { k: 'prevent' }, text: srcName }, me, ctx.item.sourceUid);
       log(g, `${srcName}: ${cs.map(nm).join(', ') || 'no permanents'} gain hexproof and indestructible; damage to them is prevented this turn.`);
-      const times = P.battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'prolifTwice')) ? 2 : 1;
-      for (let i = 0; i < times; i++) proliferate(g, me);
-    }); break;
+    });
+    { const times = P.battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'prolifTwice')) ? 2 : 1;
+      for (let i = 0; i < times; i++) proliferateChoose(g, ctx, me, `${key}:prolif${i}`); }
+    break;
     case 'darknessReturn': once('x', () => {
       const pool = g.players.flatMap(p => p.exile).filter(c => c.exBy === ctx.item.sourceUid && isType(c, 'Creature'));
       if (!pool.length) { log(g, `${srcName}: no creature card exiled with it.`); return; }

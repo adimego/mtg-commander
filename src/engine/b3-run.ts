@@ -177,7 +177,7 @@ export function runB3Impl(kind: string, api: FrcApi): boolean {
       const sid = ctx.item.targets?.[0]?.stack; const it = g.stack.find(s => s.id === sid && s.kind === 'spell');
       if (!it || !it.card) break;
       const owner = it.controller; const q = g.players[owner]; const spellName = nm(it.card);
-      once('c', () => { g.stack = g.stack.filter(s => s !== it); if (!it.card!.isCopy) putInGy(g, it.card!, 'stack'); log(g, `${srcName} counters ${spellName}.`); });
+      once('c', () => { g.stack = g.stack.filter(s => s !== it); if (!it.card!.isCopy) putInGy(g, it.card!, 'stack', it.controller); log(g, `${srcName} counters ${spellName}.`); });
       const rk = 'roll'; if (!(rk in ctx.ans)) ctx.ans[rk] = 1 + Math.floor(rand(g) * 3);
       once('m', () => { milled(g, owner, ctx.ans[rk] as number); });
       const ek = 'exiled';

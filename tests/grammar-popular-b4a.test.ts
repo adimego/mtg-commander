@@ -202,7 +202,7 @@ describe('popular batch 4a: spree and modal spells', () => {
     const d = official("Heliod's Intervention");
     const g = setup();
     const c = mk(g, 0, d); g.players[0].hand.push(c); g.players[0].pool.push('W', 'W', 'C', 'C', 'C');
-    const life = g.players[0].life; const ts: unknown[] = []; ts[12] = { player: 0 };
+    const life = g.players[0].life; const ts: unknown[] = []; ts[40] = { player: 0 };
     expect(castSpell(g, 0, c.uid, { x: 3, modes: [1], targets: ts as never })).toBe(true);
     settle(g);
     expect(g.players[0].life).toBe(life + 6);

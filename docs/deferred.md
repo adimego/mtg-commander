@@ -291,3 +291,12 @@ Supported in Batch 4b (38): Chatterfang, Squirrel General; Primal Vigor; Strideh
 #### Deferred from popular Batch 4b (still Limited)
 
 None.
+
+### Batch 4 exactness follow-up (after 4b)
+
+Exact-Oracle follow-up to Batches 4a/4b. Support numbers unchanged (corpus 18,080 / 32,318; top 2,000 1,678).
+
+- Deflecting Palm: the player already chose the source through a pick prompt; sources offered now include cards in graveyards, exile, the command zone and your hand (not only the battlefield and stack), and the reflected damage goes to the source's controller (spell controller on the stack, last controller for a source that left play), not its owner. Leyline Tyrant's dies-trigger damage now names Leyline Tyrant as its source.
+- Proliferate: the controller chooses any number of permanents and/or players with counters (players appear as buttons in the pick dialog), including their own poison and experience counters and energy; every proliferate (engine op, Mutational Advantage, Tidus, Tromell) uses this choice. The AI picks sensibly.
+- Valgavoth, Terror Eater: "a card you didn't control" is judged by the card's controller before it would go to the graveyard (control changes exist in the engine).
+- Audit: Heliod's Intervention "destroy X target artifacts and/or enchantments" allowed fewer than X targets; it now needs exactly X unless fewer legal targets exist. Kozilek's Command / Heliod's Intervention X-target slots raised from 12 to 60 / 40.

@@ -216,8 +216,8 @@ export function runFdcLeftovers(kind: string, api: FrcApi): boolean {
         let n = 0;
         while (pay(g, P, { generic: 0, R: 1 })) n++;
         if (!n) return;
-        if (t?.card !== undefined) { const c = findCard(g, t.card); if (c) dealDamage(g, ctx.item.sourceId, undefined, { card: c }, n); }
-        else if (t?.player !== undefined) dealDamage(g, ctx.item.sourceId, undefined, { player: t.player }, n);
+        if (t?.card !== undefined) { const c = findCard(g, t.card); if (c) dealDamage(g, ctx.item.sourceId, srcOf(g, ctx) ?? locate(g, ctx.item.sourceUid)?.c, { card: c }, n); }
+        else if (t?.player !== undefined) dealDamage(g, ctx.item.sourceId, srcOf(g, ctx) ?? locate(g, ctx.item.sourceUid)?.c, { player: t.player }, n);
         log(g, `${srcName} pays {R}×${n} and deals ${n} damage.`);
       });
       break;

@@ -1,7 +1,7 @@
 /** Replacement-effect application (CR 614 / 616). */
 import type { CardDef, Filter, Replacement, ReplEv, TokenSpec } from './types';
 import type { Card, Game } from './engine';
-import { condOk, ctl, def, findCard, locate, hasPStatic, isType, liveSources, log, matches, nm, power } from './engine';
+import { condOk, ctl, def, findCard, locate, hasPStatic, isType, liveSources, log, matches, nm, power, dmgSrcCtlOf, dmgSrcIdCtl } from './engine';
 
 export interface ReplEvt {
   ev: ReplEv;
@@ -28,12 +28,14 @@ export interface ReplEvt {
   /** counters a permanent enters with */ entering?: boolean;
   /** counters put on a player */ playerCtr?: boolean;
   /** Deflecting Palm-style: damage prevented, then dealt to the source's controller by the replacement's source */
-  reflect?: { n: number; toPlayer: number; srcId: string; src?: Card }[];
+  reflect?: { n: number; toPlayer: number; srcId: string; src?: Card; by?: number }[];
   /** Vigor-style: prevented damage becomes +1/+1 counters on this permanent */
   preventedTo?: { card?: Card };
   n0?: number;
   /** Notion Thief: the skipped draw is taken by this player */
   stealDraw?: number;
+  /** who controlled the card just before it would go to a graveyard */
+  ctlBefore?: number;
 }
 
 export interface ReplInst {
@@ -133,6 +135,7 @@ function instApplies(g: Game, ev: ReplEvt, inst: ReplInst): boolean {
     if (r.f && !(r.playersToo && !r.f.types)) return false; // a filter on permanents doesn't match a player unless the effect says 'permanent or player'
     if (!r.playersToo && r.f) return false;
   }
+  if (r.notCtlYou && ev.ctlBefore === me) return false;
   if (r.playerSelf && !(ev.ev === 'counters' && ev.playerCtr)) return false;
   if (r.notFirstDrawStep && ev.firstDrawStep) return false;
   if (r.byOppCreatures && !(ev.src && isType(ev.src, 'Creature') && ctl(ev.src) !== me)) return false;
@@ -315,9 +318,9 @@ function applyOne(g: Game, ev: ReplEvt, inst: ReplInst): ReplEvt {
       return { ...ev, n: 0, cancelled: true, preventedTo: { card: ev.card }, n0: ev.n };
     }
     case 'reflect': {
-      const ctlr = ev.src ? ctl(ev.src) : undefined;
+      const ctlr = ev.src ? dmgSrcCtlOf(g, ev.src) : ev.srcId !== undefined ? dmgSrcIdCtl(g, ev.srcId) : undefined;
       log(g, `${who}: ${ev.n} damage is prevented.`);
-      return { ...ev, n: 0, cancelled: true, reflect: ctlr !== undefined ? [...(ev.reflect ?? []), { n: ev.n, toPlayer: ctlr, srcId: inst.src?.id ?? inst.label, src: inst.src }] : ev.reflect };
+      return { ...ev, n: 0, cancelled: true, reflect: ctlr !== undefined ? [...(ev.reflect ?? []), { n: ev.n, toPlayer: ctlr, srcId: inst.src?.id ?? inst.label, src: inst.src, by: inst.ctl }] : ev.reflect };
     }
     case 'raiseToSrcPow': {
       if (!inst.src) return ev;

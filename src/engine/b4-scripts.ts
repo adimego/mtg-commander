@@ -59,7 +59,7 @@ export const B4_SCRIPTS: Record<string, Record<string, Patch>> = {
         { label: 'Target player creates X 0/1 Eldrazi Spawn tokens', tslots: [{ who: 'player', harm: false }], effects: [{ op: 'token', n: 'X', pl: 't0', tok: SPAWN }] },
         { label: 'Target player scries X, then draws a card', tslots: [{ who: 'player', harm: false }], effects: [{ op: 'scry', n: 'X', pl: 't1' }, { op: 'draw', n: 1, pl: 't1' }] },
         { label: 'Exile target creature with mana value X or less', tslots: [{ who: 'perm', f: { types: ['Creature'] }, harm: true, mvLEX: true }], effects: [{ op: 'exile', who: 't2' }] },
-        { label: 'Exile up to X target cards from graveyards', tslots: Array.from({ length: 12 }, (_, i): TSlot => ({ who: 'card', f: {}, zoneOwner: 'any', harm: false, opt: true, grp: 3, xIdx: i, xAmt: 'X' })), effects: [{ op: 'exile', who: 'tr:3-14' }] },
+        { label: 'Exile up to X target cards from graveyards', tslots: Array.from({ length: 60 }, (_, i): TSlot => ({ who: 'card', f: {}, zoneOwner: 'any', harm: false, opt: true, grp: 3, xIdx: i, xAmt: 'X' })), effects: [{ op: 'exile', who: 'tr:3-62' }] },
       ] }),
   },
   'Rankle, Master of Pranks': {
@@ -88,8 +88,8 @@ export const B4_SCRIPTS: Record<string, Record<string, Patch>> = {
   "Heliod's Intervention": {
     'choose one —\n• destroy x target artifacts and/or enchantments.\n• target player gains twice x life': d =>
       modal(d, { min: 1, max: 1, list: [
-        { label: 'Destroy X target artifacts and/or enchantments', tslots: Array.from({ length: 12 }, (_, i): TSlot => ({ who: 'perm', f: { anyType: ['Artifact', 'Enchantment'] }, harm: true, opt: true, grp: 0, xIdx: i, xAmt: 'X' })), effects: [{ op: 'destroy', who: 'tr:0-11' }] },
-        { label: 'Target player gains twice X life', tslots: [{ who: 'player', harm: false }], effects: [S('gainTwiceX', { pl: 't12' })] },
+        { label: 'Destroy X target artifacts and/or enchantments', tslots: Array.from({ length: 40 }, (_, i): TSlot => ({ who: 'perm', f: { anyType: ['Artifact', 'Enchantment'] }, harm: true, opt: true, exactX: true, grp: 0, xIdx: i, xAmt: 'X' })), effects: [{ op: 'destroy', who: 'tr:0-11' }] },
+        { label: 'Target player gains twice X life', tslots: [{ who: 'player', harm: false }], effects: [S('gainTwiceX', { pl: 't40' })] },
       ] }),
   },
   'Warping Wail': {
@@ -352,7 +352,7 @@ export const B4_SCRIPTS: Record<string, Record<string, Patch>> = {
   },
   'Valgavoth, Terror Eater': {
     "if a card you didn't control would be put into an opponent's graveyard from anywhere, exile it instead": d =>
-      (d.replacements ??= []).push({ ev: 'toGy', pl: 'opp', withSrc: true, instead: { k: 'exile' } }),
+      (d.replacements ??= []).push({ ev: 'toGy', pl: 'opp', withSrc: true, notCtlYou: true, instead: { k: 'exile' } }),
     'during your turn, you may play cards exiled with ~. if you cast a spell this way, pay life equal to its mana value rather than pay its mana cost': d => { d.valgavothPlay = true; },
   },
   'The Water Crystal': {

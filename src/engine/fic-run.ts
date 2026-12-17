@@ -1,6 +1,6 @@
 /** Runtime for FIC leftover scripts. Replay-safe via api.once / api.ask. */
 import type { Card, CardDef, Effect, Game, TokenSpec } from './engine';
-import { millCount, putInGy,
+import { proliferateChoose, millCount, putInGy,
   addCounters, becomeCopy, CARDS, cmc, createToken, ctr, def, dealDamage, draw, enter, exileCard, findCard,
   isType, locate, log, loseLife, moveCard, opponents, power, sacrifice, shuffle,
   alive, changeControl, pay,
@@ -93,15 +93,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
     }
     case 'tidusCheer': {
       const yes = ask<boolean>(key, { pid: me, kind: 'may', text: 'Draw a card and proliferate?' });
-      if (yes) once('tc', () => { draw(g, me, 1); /* proliferate via effect by adding 1 to each */ 
-        for (const c of g.players.flatMap(p => p.battlefield)) for (const [k, v] of Object.entries(c.counters ?? {})) if (v > 0 && ((c.owner === me || /* ctl */ true) && (k !== '-1/-1' || c.owner !== me))) { /* simplified: use same rule as engine proliferate */ }
-        for (const c of g.players.flatMap(p => p.battlefield)) for (const [k, v] of Object.entries(c.counters ?? {})) if (v > 0) {
-          const you = (g.players[me].battlefield.includes(c));
-          if ((you === (k !== '-1/-1'))) addCounters(g, c, k, 1);
-        }
-        for (const o of opponents(g, me)) if (o.poison) o.poison++;
-        log(g, `${P.name} draws and proliferates.`);
-      });
+      if (yes) { once('tc', () => { draw(g, me, 1); }); proliferateChoose(g, ctx, me, key + ':prolif'); }
       return true;
     }
     case 'yunaSummon': {
@@ -932,14 +924,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
     case 'tromellProlif': {
       const x = P.battlefield.filter(c => isType(c, 'Creature') && !c.token && c.enteredTurn === g.turn).length;
       once('tp2', () => {
-        for (let i = 0; i < x; i++) {
-          for (const c of g.players.flatMap(p => p.battlefield)) for (const [k, v] of Object.entries(c.counters ?? {})) if (v > 0) {
-            const you = P.battlefield.includes(c);
-            if (you === (k !== '-1/-1')) addCounters(g, c, k, 1);
-          }
-          for (const o of opponents(g, me)) if (o.poison) o.poison++;
-        }
-        if (x) log(g, `${P.name} proliferates ${x} time${x > 1 ? 's' : ''}.`);
+        for (let i = 0; i < x; i++) proliferateChoose(g, ctx, me, `${key}:prolif${i}`);
       });
       return true;
     }
