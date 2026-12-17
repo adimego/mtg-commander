@@ -1,6 +1,6 @@
 /** Runtime for EOC leftover scripts. Replay-safe via api.once / api.ask. */
 import type { Card, Game } from './engine';
-import {
+import { putInGy,
   addCounters, addDelayed, amt, CARDS, cmc, createToken, ctr, ctl, def, dealDamage, draw, enter, exileCard,
   findCard, isType, layer, locate, log, loseLife, moveCard, opponents, pay, phaseOut, power, sacrifice,
   shuffle,
@@ -117,7 +117,7 @@ export function runEocLeftovers(kind: string, api: FrcApi): boolean {
           const u = q.hand.length === 1 ? q.hand[0].uid : ask<number[]>(`${key}:d${pid}`, { pid, kind: 'pick', cards: q.hand, min: 1, max: 1, zone: 'hand', text: `${srcName}: discard a card.` })[0];
           const c = q.hand.find(x => x.uid === u) ?? q.hand[0];
           const wasLand = isType(c, 'Land');
-          q.hand = q.hand.filter(x => x !== c); q.graveyard.push(c); c.fromBfT = undefined;
+          q.hand = q.hand.filter(x => x !== c); putInGy(g, c, 'hand'); c.fromBfT = undefined;
           log(g, `${q.name} discards ${nm(c)}.`);
           if (wasLand) lands++;
         }
@@ -202,7 +202,7 @@ export function runEocLeftovers(kind: string, api: FrcApi): boolean {
       if (!lands.length) break;
       const u = lands.length === 1 ? lands[0].uid : ask<number[]>(key, { pid: me, kind: 'pick', cards: lands, min: 1, max: 1, zone: 'hand', text: `${srcName}: discard a land card.` })[0];
       const c = lands.find(x => x.uid === u) ?? lands[0];
-      P.hand = P.hand.filter(x => x !== c); P.graveyard.push(c);
+      P.hand = P.hand.filter(x => x !== c); putInGy(g, c, 'hand');
       log(g, `${P.name} discards ${nm(c)}.`);
       break;
     }
@@ -212,7 +212,7 @@ export function runEocLeftovers(kind: string, api: FrcApi): boolean {
       if (!ask<boolean>(key, { pid: me, kind: 'may', text: `${srcName}: discard one or more land cards?` })) break;
       const pick = ask<number[]>(key + ':d', { pid: me, kind: 'pick', cards: lands, min: 1, max: lands.length, zone: 'hand', text: `${srcName}: discard one or more land cards.` });
       const discarded: Card[] = [];
-      for (const u of pick) { const c = lands.find(x => x.uid === u); if (c) { P.hand = P.hand.filter(x => x !== c); P.graveyard.push(c); discarded.push(c); } }
+      for (const u of pick) { const c = lands.find(x => x.uid === u); if (c) { P.hand = P.hand.filter(x => x !== c); putInGy(g, c, 'hand'); discarded.push(c); } }
       if (!discarded.length) break;
       log(g, `${P.name} discards ${discarded.map(nm).join(', ')}.`);
       const gy = P.graveyard.filter(c => !isType(c, 'Land') && !['Instant', 'Sorcery'].some(t => def(c).types.includes(t)));

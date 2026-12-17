@@ -1,6 +1,6 @@
 /** Runtime bodies for Popular Batch 3 scripts (kinds prefixed 'b3:'). Replay-safe via api.once / api.ask. */
 import type { Card, Game, Player } from './engine';
-import {
+import { millCount, putInGy,
   addCounters, addDelayed, CARDS, castNowStep, changeControl, cmc, createToken, ctr, ctl, def, dealDamage, destroy,
   discardCard, draw, emit, enter, exileCard, findCard, gainLife, isType, isTypeOrSub, locate, log, loseLife, moveCard,
   opponents, pay, phaseOut, validSlot, power, rand, sacrifice, shuffle, subtypes, toughness, winGame, becomeCopy,
@@ -27,9 +27,9 @@ const isLandCard = (c: Card) => isType(c, 'Land');
 const isNonland = (c: Card) => !isType(c, 'Land');
 
 export function milled(g: Game, pid: number, n: number): Card[] {
-  const p = g.players[pid]; const k = Math.min(n, p.library.length);
+  const p = g.players[pid]; const k = Math.min(millCount(g, pid, n), p.library.length);
   const cs = p.library.splice(p.library.length - k, k).reverse();
-  for (const c of cs) { p.graveyard.push(c); emit(g, 'enterGy', { player: pid, from: 'library' }, c); }
+  for (const c of cs) putInGy(g, c, 'library');
   if (cs.length) log(g, `${p.name} mills ${cs.map(nm).join(', ')}.`);
   return cs;
 }
@@ -177,7 +177,7 @@ export function runB3Impl(kind: string, api: FrcApi): boolean {
       const sid = ctx.item.targets?.[0]?.stack; const it = g.stack.find(s => s.id === sid && s.kind === 'spell');
       if (!it || !it.card) break;
       const owner = it.controller; const q = g.players[owner]; const spellName = nm(it.card);
-      once('c', () => { g.stack = g.stack.filter(s => s !== it); if (!it.card!.isCopy) q.graveyard.push(it.card!); log(g, `${srcName} counters ${spellName}.`); });
+      once('c', () => { g.stack = g.stack.filter(s => s !== it); if (!it.card!.isCopy) putInGy(g, it.card!, 'stack'); log(g, `${srcName} counters ${spellName}.`); });
       const rk = 'roll'; if (!(rk in ctx.ans)) ctx.ans[rk] = 1 + Math.floor(rand(g) * 3);
       once('m', () => { milled(g, owner, ctx.ans[rk] as number); });
       const ek = 'exiled';

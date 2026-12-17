@@ -1,6 +1,6 @@
 /** Runtime for FIC leftover scripts. Replay-safe via api.once / api.ask. */
 import type { Card, CardDef, Effect, Game, TokenSpec } from './engine';
-import {
+import { millCount, putInGy,
   addCounters, becomeCopy, CARDS, cmc, createToken, ctr, def, dealDamage, draw, enter, exileCard, findCard,
   isType, locate, log, loseLife, moveCard, opponents, power, sacrifice, shuffle,
   alive, changeControl, pay,
@@ -54,7 +54,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
       const pick = n0 ? ask<number[]>(key, { pid: me, kind: 'pick', cards: P.hand, min: 0, max: n0, zone: 'hand', text: 'Discard any number of cards, then draw that many plus one.' }) : [];
       once('c', () => {
         const cs = P.hand.filter(x => pick.includes(x.uid));
-        for (const c of cs) { P.hand = P.hand.filter(x => x !== c); P.graveyard.push(c); c.discarded = g.turn as never; }
+        for (const c of cs) { P.hand = P.hand.filter(x => x !== c); putInGy(g, c, 'hand'); c.discarded = g.turn as never; }
         draw(g, me, cs.length + 1);
         if (cs.length) log(g, `${P.name} discards ${cs.length}, then draws ${cs.length + 1}.`);
         else log(g, `${P.name} draws 1.`);
@@ -210,7 +210,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
       const yes = P.hand.length && ask<boolean>(key, { pid: me, kind: 'may', text: 'Pay {1} and discard a card to draw a card?' });
       if (yes && pay(g, P, { generic: 1 })) {
         const pick = ask<number[]>(key + ':d', { pid: me, kind: 'pick', cards: P.hand, min: 1, max: 1, zone: 'hand', text: 'Discard a card.' });
-        once('bl', () => { const c = P.hand.find(x => pick.includes(x.uid)); if (c) { P.hand = P.hand.filter(x => x !== c); P.graveyard.push(c); } draw(g, me, 1); });
+        once('bl', () => { const c = P.hand.find(x => pick.includes(x.uid)); if (c) { P.hand = P.hand.filter(x => x !== c); putInGy(g, c, 'hand'); } draw(g, me, 1); });
       }
       return true;
     }
@@ -289,7 +289,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
       once('cg', () => {
         if (yes) draw(g, me, 3);
         else {
-          const milled = popTop(P, 3); P.graveyard.push(...milled);
+          const milled = popTop(P, millCount(g, me, 3)); for (const c of milled) putInGy(g, c, 'library');
           const dmg = milled.reduce((s, c) => s + cmc(def(c)), 0);
           if (src) dealDamage(g, (src)?.id ?? ctx.item.sourceId, src, { player: pid }, dmg);
           log(g, `${P.name} mills ${milled.map(nm).join(', ')}; ${srcName} deals ${dmg} damage.`);
@@ -571,7 +571,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
     case 'lockeMug': {
       once('lm', () => {
         let land = false; const milled: Card[] = [];
-        for (const p of g.players) { const c = p.library.pop(); if (c) { p.graveyard.push(c); milled.push(c); if (isType(c, 'Land')) land = true; } }
+        for (const p of g.players) for (let mi = 0; mi < millCount(g, p.id, 1); mi++) { const c = p.library.pop(); if (c) { putInGy(g, c, 'library'); milled.push(c); if (isType(c, 'Land')) land = true; } }
         if (land) createToken(g, me, TREASURE);
         for (const c of milled) { c.mayPlay = g.turn; }
         log(g, `${P.name} mills and may cast a spell from among those cards this turn.`);
@@ -602,7 +602,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
           if (yes) {
             const pick = ask<number[]>(key + ':d' + p.id, { pid: p.id, kind: 'pick', cards: p.hand, min: 1, max: 1, zone: 'hand', text: 'Discard a card.' });
             const c = p.hand.find(x => pick.includes(x.uid));
-            if (c) { p.hand = p.hand.filter(x => x !== c); p.graveyard.push(c); discarded.push(c); draw(g, p.id, 1); }
+            if (c) { p.hand = p.hand.filter(x => x !== c); putInGy(g, c, 'hand'); discarded.push(c); draw(g, p.id, 1); }
           }
         }
         if (discarded.some(c => isType(c, 'Creature'))) createToken(g, me, { name: 'Moogle', p: 1, t: 2, colors: ['W'], types: ['Creature'], sub: ['Moogle'], kws: ['lifelink'] });
@@ -789,7 +789,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
         const discarded: number[] = [];
         for (const p of g.players) if (!p.lost) {
           const yes = !p.hand.length ? false : ask<boolean>(key + ':' + p.id, { pid: p.id, kind: 'may', text: 'Discard your hand and draw five cards?' });
-          if (yes) { const nH = p.hand.length; for (const c of [...p.hand]) { p.hand = p.hand.filter(x => x !== c); p.graveyard.push(c); } draw(g, p.id, 5); discarded.push(p.id); }
+          if (yes) { const nH = p.hand.length; for (const c of [...p.hand]) { p.hand = p.hand.filter(x => x !== c); putInGy(g, c, 'hand'); } draw(g, p.id, 5); discarded.push(p.id); }
         }
         for (const pid of discarded) if (pid !== me) dealDamage(g, (src ?? { id: ctx.item.sourceId } as Card)?.id ?? ctx.item.sourceId, src ?? { id: ctx.item.sourceId } as Card, { player: pid }, 5);
       });
@@ -856,7 +856,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
       const pick = ask<number[]>(key, { pid: me, kind: 'pick', cards: P.hand, min: 1, max: 1, zone: 'hand', text: 'Discard a card, then draw two cards.' });
       once('kj', () => {
         const c = P.hand.find(x => pick.includes(x.uid)); if (!c) return;
-        P.hand = P.hand.filter(x => x !== c); P.graveyard.push(c);
+        P.hand = P.hand.filter(x => x !== c); putInGy(g, c, 'hand');
         draw(g, me, 2);
         const mv = cmc(def(c));
         if (src && mv) for (const o of opponents(g, me)) dealDamage(g, (src)?.id ?? ctx.item.sourceId, src, { player: o.id }, mv);
@@ -965,7 +965,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
       const mode = Math.floor(Math.random() * 3);
       once('um', () => {
         if (mode === 0) { for (const c of P.battlefield.filter(x => isType(x, 'Creature') && x !== src)) { c.pp = (c.pp ?? 0) + 3; (c as Card & { pkw?: string[] }).pkw = [...((c as Card & { pkw?: string[] }).pkw ?? []), 'trample']; } log(g, 'Other creatures get +3/+0 and trample.'); }
-        else if (mode === 1) { for (const c of [...P.hand]) { P.hand = P.hand.filter(x => x !== c); P.graveyard.push(c); } draw(g, me, 4); log(g, `${P.name} discards their hand and draws four.`); }
+        else if (mode === 1) { for (const c of [...P.hand]) { P.hand = P.hand.filter(x => x !== c); putInGy(g, c, 'hand'); } draw(g, me, 4); log(g, `${P.name} discards their hand and draws four.`); }
         else { const t = tgt(g, ctx); if (t) dealDamage(g, (src ?? t)?.id ?? ctx.item.sourceId, src ?? t, { card: findCard(g, t.uid) ?? locate(g, t.uid)?.c }, 5); else { const pid = tgtPl(ctx) ?? opponents(g, me)[0]?.id; if (pid !== undefined && src) dealDamage(g, (src)?.id ?? ctx.item.sourceId, src, { player: pid }, 5); } }
       });
       return true;

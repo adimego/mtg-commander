@@ -1,18 +1,27 @@
 /** Runtime bodies for Popular Batch 4 scripts (kinds prefixed 'b4:'). Replay-safe via api.once / api.ask. */
 import type { Card, Game } from './engine';
 import {
-  addCounters, cmc, createToken, ctl, def, destroy, draw, emit, findCard, gainLife, isType, log, moveCard, refPlayers,
+  addCounters, addPlayerCounters, cmc, createToken, ctl, dealDamage, def, destroy, discardCard, draw, emit, findCard, gainLife, isType, locate, log, loseLife, moveCard, refPlayers, sacrifice, shuffle,
 } from './engine';
 import type { FrcApi } from './frc';
 import type { TokenSpec } from './types';
-import { milled, pickCards, tgt } from './b3-run';
+import { milled, pickCards, tgt, yes } from './b3-run';
+import { addTempRepl } from './replacements';
 
 const nm = (c: { id: string }) => def(c).name;
 const allBf = (g: Game): Card[] => g.players.flatMap(p => p.battlefield);
+const MARIT_LAGE: TokenSpec = { name: 'Marit Lage', legendary: true, p: 20, t: 20, colors: ['B'], types: ['Creature'], sub: ['Avatar'], kws: ['flying', 'indestructible'] };
+const SPIDER: TokenSpec = { name: 'Spider', p: 2, t: 2, colors: ['G'], types: ['Creature'], sub: ['Spider'], kws: ['reach'] };
 const TREASURE: TokenSpec = { name: 'Treasure', colors: [], types: ['Artifact'], preset: 'Treasure' };
 const COMBAT_STEPS = ['beginCombat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat'];
 const playerTarget = (api: FrcApi): number | undefined => (api.ctx.item.targets ?? []).find(t => t?.player !== undefined)?.player;
 
+/** Proliferate (as the engine's proliferate op does). */
+function proliferate(g: Game, me: number) {
+  for (const c of g.players.flatMap(p => p.battlefield)) for (const [k, v] of Object.entries(c.counters ?? {})) if (v > 0 && ((ctl(c) === me) === (k !== '-1/-1'))) addCounters(g, c, k, 1, me);
+  for (const o of g.players) if (o.id !== me && !o.lost && o.poison) addPlayerCounters(g, o.id, 'poison', 1, me);
+  log(g, `${g.players[me].name} proliferates.`);
+}
 export function runB4Impl(kind: string, api: FrcApi): boolean {
   const { g, ctx, e, key, me, P, srcName, once } = api;
   void key; void createToken;
@@ -86,6 +95,75 @@ export function runB4Impl(kind: string, api: FrcApi): boolean {
       draw(g, pid, hand.length);
       break;
     }
+    // ---- 4b: replacement effects and rules ----
+    case 'chatterfangPump': once('x', () => { const c = tgt(g, ctx); const x = ctx.item.x ?? 0; if (!c || !findCard(g, c.uid) || !x) return; c.pp += x; c.pt -= x; log(g, `${nm(c)} gets +${x}/-${x} until end of turn.`); }); break;
+    case 'kalonianDouble': once('x', () => { for (const c of P.battlefield) if (isType(c, 'Creature') && (c.counters?.['+1/+1'] ?? 0) > 0) addCounters(g, c, '+1/+1', c.counters!['+1/+1']); log(g, `${srcName}: the number of +1/+1 counters on each creature ${P.name} controls is doubled.`); }); break;
+    case 'awbo': once('x', () => {
+      const n = ctx.item.event?.amount ?? 0; if (n <= 0) return;
+      const t = ctx.item.targets?.[0]; const src = findCard(g, ctx.item.sourceUid);
+      if (!t) return;
+      dealDamage(g, ctx.item.sourceId, src, t.player !== undefined ? { player: t.player } : { card: findCard(g, t.card!) }, n);
+    }); break;
+    case 'twitchingDoll': once('x', () => {
+      const src = g.players.flatMap(p => [...p.graveyard, ...p.exile]).find(c => c.uid === ctx.item.sourceUid) ?? findCard(g, ctx.item.sourceUid);
+      const n = Object.values(src?.lastCtrs ?? {}).reduce((x, y) => x + Math.max(0, y), 0);
+      for (let i = 0; i < n; i++) createToken(g, me, SPIDER);
+      log(g, `${srcName}: ${n} Spider token${n === 1 ? '' : 's'} (${n} counter${n === 1 ? '' : 's'} on it).`);
+    }); break;
+    case 'giftViper': once('x', () => { const c = tgt(g, ctx); if (!c || !findCard(g, c.uid)) return; addCounters(g, c, '+1/+1', 1, me); addCounters(g, c, 'reach', 1, me); addCounters(g, c, 'deathtouch', 1, me); c.tapped = false; log(g, `${nm(c)} gets a +1/+1, a reach and a deathtouch counter and is untapped.`); }); break;
+    case 'contagionEtb': once('x', () => { const pid = playerTarget(api); if (pid === undefined) return; for (const c of [...g.players[pid].battlefield]) if (isType(c, 'Creature')) addCounters(g, c, '-1/-1', 1, me); }); break;
+    case 'deflectingPalm': {
+      const src = findCard(g, ctx.item.sourceUid) ?? ctx.item.card;
+      const opts = [...allBf(g), ...g.stack.map(s => s.card).filter((c): c is Card => !!c && c.uid !== ctx.item.sourceUid)];
+      if (!opts.length) { once('x', () => log(g, `${srcName}: there is no source to choose.`)); break; }
+      const pick = pickCards(api, ':src', me, opts, 1, 1, 'battlefield', `${srcName}: choose a source.`);
+      once('x', () => { const c = pick[0]; if (!c) return; addTempRepl(g, { ev: 'damage', pl: 'you', toPlayersOnly: true, srcUid: c.uid, once: true, until: 'eot', instead: { k: 'reflect' }, text: srcName }, me, src?.uid ?? ctx.item.sourceUid); log(g, `${srcName}: the next time ${nm(c)} would deal damage to ${P.name} this turn, prevent it and deal that much to ${nm(c)}'s controller.`); });
+      break;
+    }
+    case 'shuffleSelf': once('x', () => { const c = P.graveyard.find(x => x.uid === ctx.item.sourceUid) ?? g.players.flatMap(p => p.graveyard).find(x => x.uid === ctx.item.sourceUid); if (!c) return; const o = g.players[c.owner]; o.graveyard = o.graveyard.filter(x => x !== c); o.library.push(c); shuffle(g, o.library); log(g, `${nm(c)} is shuffled into ${o.name}'s library.`); }); break;
+    case 'obscuringHaze': once('x', () => { addTempRepl(g, { ev: 'damage', byOppCreatures: true, until: 'eot', instead: { k: 'prevent' }, text: srcName }, me, ctx.item.sourceUid); log(g, `${srcName}: damage that would be dealt this turn by creatures ${P.name}'s opponents control is prevented.`); }); break;
+    case 'mutational': once('x', () => {
+      const cs = P.battlefield.filter(c => Object.values(c.counters ?? {}).some(v => v > 0));
+      for (const c of cs) c.kw = [...(c.kw ?? []), 'hexproof', 'indestructible'];
+      if (cs.length) addTempRepl(g, { ev: 'damage', toUids: cs.map(c => c.uid), until: 'eot', instead: { k: 'prevent' }, text: srcName }, me, ctx.item.sourceUid);
+      log(g, `${srcName}: ${cs.map(nm).join(', ') || 'no permanents'} gain hexproof and indestructible; damage to them is prevented this turn.`);
+      const times = P.battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'prolifTwice')) ? 2 : 1;
+      for (let i = 0; i < times; i++) proliferate(g, me);
+    }); break;
+    case 'darknessReturn': once('x', () => {
+      const pool = g.players.flatMap(p => p.exile).filter(c => c.exBy === ctx.item.sourceUid && isType(c, 'Creature'));
+      if (!pool.length) { log(g, `${srcName}: no creature card exiled with it.`); return; }
+      ctx.ans._pool = pool.map(c => c.uid);
+    });
+    if (kind === 'darknessReturn') {
+      const pool = ((ctx.ans._pool as number[] | undefined) ?? []).map(u => g.players.flatMap(p => p.exile).find(c => c.uid === u)).filter((c): c is Card => !!c);
+      if (pool.length) { const pick = pickCards(api, ':c', me, pool, 1, 1, 'exile', `${srcName}: put a creature card exiled with it onto the battlefield tapped.`); once('r', () => { const c = pick[0]; if (!c) return; moveCard(g, c, 'battlefield', { ctl: me, tapped: true }); if (findCard(g, c.uid)) addCounters(g, c, '+1/+1', 2, me); }); }
+      break;
+    }
+    break;
+    case 'eldraziShuffle': once('x', () => { const o = g.players.flatMap(p => p.graveyard).find(x => x.uid === ctx.item.sourceUid); const owner = o ? g.players[o.owner] : g.players[ctx.item.card?.owner ?? me]; const cs = [...owner.graveyard]; owner.graveyard = []; owner.library.push(...cs); shuffle(g, owner.library); log(g, `${owner.name} shuffles their graveyard into their library (${srcName}).`); }); break;
+    case 'waterCrystalMill': once('x', () => { for (const q of g.players) if (q.id !== me && !q.lost) milled(g, q.id, P.hand.length); }); break;
+    case 'merenExp': once('x', () => addPlayerCounters(g, me, 'experience', 1, me)); break;
+    case 'merenEnd': once('x', () => { const c = (ctx.item.targets ?? []).map(t => t?.card !== undefined ? g.players.flatMap(p => p.graveyard).find(x => x.uid === t!.card) : undefined).find(Boolean); if (!c) return; if (cmc(def(c)) <= (P.experience ?? 0)) { moveCard(g, c, 'battlefield', { ctl: me }); log(g, `${srcName} returns ${nm(c)} to the battlefield.`); } else { moveCard(g, c, 'hand'); log(g, `${nm(c)} is put into ${g.players[c.owner].name}'s hand.`); } }); break;
+    case 'betraysTake': case 'tergridTake': once('x', () => { const c = ctx.item.evCard; if (!c || c.token) return; const l = locate(g, c.uid); if (l?.zone !== 'graveyard') return; moveCard(g, c, 'battlefield', { ctl: me }); log(g, `${srcName} puts ${nm(c)} onto the battlefield under ${P.name}'s control.`); }); break;
+    case 'lantern': {
+      const pid = playerTarget(api); if (pid === undefined) break; const q = g.players[pid];
+      const nl = q.battlefield.filter(c => !isType(c, 'Land'));
+      let mode = 'life';
+      if (nl.length && yes(api, ':s', pid, `${srcName}: sacrifice a nonland permanent instead of losing 3 life?`)) mode = 'sac';
+      else if (q.hand.length && yes(api, ':d', pid, `${srcName}: discard a card instead of losing 3 life?`)) mode = 'discard';
+      if (mode === 'sac') { const pick = pickCards(api, ':sp', pid, nl, 1, 1, 'battlefield', `${srcName}: sacrifice a nonland permanent.`); once('x', () => { const c = pick[0]; if (c && findCard(g, c.uid)) sacrifice(g, c); else loseLife(g, pid, 3); }); }
+      else if (mode === 'discard') { const pick = pickCards(api, ':dp', pid, q.hand, 1, 1, 'hand', `${srcName}: discard a card.`); once('x', () => { const c = pick[0]; if (c && q.hand.includes(c)) discardCard(g, c); else loseLife(g, pid, 3); }); }
+      else once('x', () => loseLife(g, pid, 3));
+      break;
+    }
+    case 'forgottenCellar': once('x', () => { P.gyCastT = g.turn; addTempRepl(g, { ev: 'toGy', pl: 'you', until: 'eot', instead: { k: 'exile' }, text: srcName }, me, ctx.item.sourceUid); log(g, `${P.name} may cast spells from their graveyard this turn; cards that would be put into their graveyard this turn are exiled instead.`); }); break;
+    case 'darkDepthsTrig': once('x', () => {
+      const c = findCard(g, ctx.item.sourceUid); if (!c) return;
+      sacrifice(g, c);
+      if (findCard(g, c.uid)) { log(g, `${nm(c)} couldn't be sacrificed.`); return; }
+      createToken(g, me, MARIT_LAGE);
+    }); break;
     default: return false;
   }
   void ctl;

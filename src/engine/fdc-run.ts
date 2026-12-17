@@ -1,6 +1,6 @@
 /** Runtime for FDC leftover scripts. Replay-safe via api.once / api.ask. */
 import type { Card, Game } from './engine';
-import {
+import { putInGy,
   addCounters, addDelayed, canCast, CARDS, cmc, createToken, ctr, ctl, def, dealDamage, destroy,
   discardCard, draw, enter, exileCard, findCard, hasKw, isType, isTypeOrSub, locate, log, moveCard,
   opponents, pay, power, sacrifice, shuffle, toughness,
@@ -593,7 +593,7 @@ export function runFdcLeftovers(kind: string, api: FrcApi): boolean {
         if (!P.library.length) return;
         const c = P.library.pop()!;
         const mill = ask<boolean>(key + ':s', { pid: me, kind: 'may', text: `${srcName}: put ${nm(c)} into your graveyard? (surveil 1)` });
-        if (mill) P.graveyard.push(c); else P.library.push(c);
+        if (mill) putInGy(g, c, 'library'); else P.library.push(c);
       });
       break;
     }

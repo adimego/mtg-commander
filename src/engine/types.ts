@@ -26,13 +26,13 @@ export type Ref = string | { all: Filter; zone?: 'graveyard' };
 /** Player reference: you, opps, all, evp (event player), tctl (controller of target 0), t0 (player target slot 0), ctl:tN, def (defending), owner:tN. */
 export type PRef = string;
 export interface Cond {
-  k: 'selfAttached' | 'solved' | 'and' | 'atkMonarch' | 'cmdrAttacking' | 'evByYou' | 'attackedLastTurn' | 'atkMoreLife' | 'subjAtkMonarchOpp' | 'evAtkMonarch' | 'yourTurnPreAtk' | 'srcDamagedEv' | 'ctrCross' | 'discardedThisTurn' | 'ctlCommander' | 'monstrous' | 'yourTurn' | 'notYourTurn' | 'control' | 'controlNo' | 'lifeGE' | 'lifeLE' | 'kicked' | 'handLE' | 'handGE' | 'gyGE' | 'oppControlsMore' | 'attacking' | 'tapped' | 'untapped' | 'evCtlYou' | 'evCtlOpp' | 'evIs' | 'xGE' | 'lifeGainedThisTurn' | 'cardsInGyGE' | 'noCardsHand' | 'manaSpent' | 'oppLifeLE' | 'gotCounters' | 'creatureDiedThisTurn' | 'descended' | 'oppsGE' | 'not' | 'enteredThisTurn' | 'prepared' | 'ctrGE' | 'maxSpeed' | 'void' | 'saddled' | 'oppLandsGE' | 'incr' | 'spentGE' | 'leftYours' | 'enduring' | 'chosenNonland' | 'teamwork' | 'evAmt' | 'evAmtGE' | 'enteredUntapped' | 'ctrIn' | 'ctrEq' | 'sneakPaid' | 'webSlung' | 'libEmpty' | 'attachedCreature' | 'refIs' | 'castNoncThisTurn' | 'oppCastThisTurn' | 'monarch' | 'noMonarch' | 'handHas' | 'otherLandsLE' | 'yourUpkeep' | 'atkMeGE' | 'wasCast' | 'yourMain' | 'atkGE' | 'oppPoisonGE' | 'toughSumGE' | 'attackedThisTurn' | 'createdTokenThisTurn' | 'evPowGE' | 'doorOpen' | 'coven' | 'goadedAttack' | 'attackersStep' | 'firstLoseLife' | 'anyHandLE' | 'modDiedYou' | 'blessing' | 'leftGyYou' | 'evVsYou' | 'evVsOpp' | 'lostLifeGE' | 'evolve' | 'noP1P1' | 'firstCombat' | 'gotCtrSelf' | 'putCtrYou' | 'oppGyGE' | 'atkMostLife' | 'giftPromised' | 'celebration' | 'delirium' | 'formidable' | 'packTactics' | 'evSpellYou' | 'battalion' | 'spellMastery' | 'powSumGE' | 'notRenowned' | 'offspringPaid' | 'training' | 'bargained' | 'tributeUnpaid' | 'anyLifeLE' | 'tgtTappedCreature' | 'attacksAlone' | 'or' | 'srcType' | 'srcZone' | 'diedYou' | 'oppLostLife' | 'castFromHand' | 'noCreatures' | 'evHandLE' | 'fullParty' | 'escaped' | 'spentColor' | 'atkOrBlkCombat' | 'isDay' | 'isNight' | 'neitherDayNight' | 'noSpellsLastTurn' | 'twoSpellsLastTurn' | 'uniqLandsGE' | 'creaturesGE' | 'earlyTurns' | 'spent0' | 'srcAtkFirst' | 'oppCast3' | 'oppCastUB' | 'harnessed';
+  k: 'redNcGE' | 'selfCtrsGE' | 'selfAttached' | 'solved' | 'and' | 'atkMonarch' | 'cmdrAttacking' | 'evByYou' | 'attackedLastTurn' | 'atkMoreLife' | 'subjAtkMonarchOpp' | 'evAtkMonarch' | 'yourTurnPreAtk' | 'srcDamagedEv' | 'ctrCross' | 'discardedThisTurn' | 'ctlCommander' | 'monstrous' | 'yourTurn' | 'notYourTurn' | 'control' | 'controlNo' | 'lifeGE' | 'lifeLE' | 'kicked' | 'handLE' | 'handGE' | 'gyGE' | 'oppControlsMore' | 'attacking' | 'tapped' | 'untapped' | 'evCtlYou' | 'evCtlOpp' | 'evIs' | 'xGE' | 'lifeGainedThisTurn' | 'cardsInGyGE' | 'noCardsHand' | 'manaSpent' | 'oppLifeLE' | 'gotCounters' | 'creatureDiedThisTurn' | 'descended' | 'oppsGE' | 'not' | 'enteredThisTurn' | 'prepared' | 'ctrGE' | 'maxSpeed' | 'void' | 'saddled' | 'oppLandsGE' | 'incr' | 'spentGE' | 'leftYours' | 'enduring' | 'chosenNonland' | 'teamwork' | 'evAmt' | 'evAmtGE' | 'enteredUntapped' | 'ctrIn' | 'ctrEq' | 'sneakPaid' | 'webSlung' | 'libEmpty' | 'attachedCreature' | 'refIs' | 'castNoncThisTurn' | 'oppCastThisTurn' | 'monarch' | 'noMonarch' | 'handHas' | 'otherLandsLE' | 'yourUpkeep' | 'atkMeGE' | 'wasCast' | 'yourMain' | 'atkGE' | 'oppPoisonGE' | 'toughSumGE' | 'attackedThisTurn' | 'createdTokenThisTurn' | 'evPowGE' | 'doorOpen' | 'coven' | 'goadedAttack' | 'attackersStep' | 'firstLoseLife' | 'anyHandLE' | 'modDiedYou' | 'blessing' | 'leftGyYou' | 'evVsYou' | 'evVsOpp' | 'lostLifeGE' | 'evolve' | 'noP1P1' | 'firstCombat' | 'gotCtrSelf' | 'putCtrYou' | 'oppGyGE' | 'atkMostLife' | 'giftPromised' | 'celebration' | 'delirium' | 'formidable' | 'packTactics' | 'evSpellYou' | 'battalion' | 'spellMastery' | 'powSumGE' | 'notRenowned' | 'offspringPaid' | 'training' | 'bargained' | 'tributeUnpaid' | 'anyLifeLE' | 'tgtTappedCreature' | 'attacksAlone' | 'or' | 'srcType' | 'srcZone' | 'diedYou' | 'oppLostLife' | 'castFromHand' | 'noCreatures' | 'evHandLE' | 'fullParty' | 'escaped' | 'spentColor' | 'atkOrBlkCombat' | 'isDay' | 'isNight' | 'neitherDayNight' | 'noSpellsLastTurn' | 'twoSpellsLastTurn' | 'uniqLandsGE' | 'creaturesGE' | 'earlyTurns' | 'spent0' | 'srcAtkFirst' | 'oppCast3' | 'oppCastUB' | 'harnessed';
   f?: Filter; n?: number; max?: number; ref?: Ref; c?: Cond; or?: Cond[]; kind?: string; zone?: string; color?: Color;
 }
 export interface TokenSpec { name: string; p?: number; t?: number; colors: Color[]; types: string[]; sub?: string[]; kws?: string[]; legendary?: boolean; /** compiled quoted abilities (\"{t}: add {g}.\") */ ext?: Pick<CardDef, 'text' | 'mana' | 'abilities' | 'triggers' | 'statics' | 'keywords'>; preset?: 'Lander' | 'Heartwood' | 'Treasure' | 'Food' | 'Clue' | 'Blood' | 'Map' | 'Gold' | 'Powerstone' | 'Vibranium'; /** printed mana value (Gingerbrute is a {1} token) */ mv?: number }
 
 /** A “would…instead” replacement (CR 614 / 616). */
-export type ReplEv = 'damage' | 'die' | 'toGy' | 'draw' | 'token' | 'counters' | 'gainLife' | 'loseLife' | 'extraTurn';
+export type ReplEv = 'damage' | 'die' | 'toGy' | 'draw' | 'token' | 'counters' | 'gainLife' | 'loseLife' | 'extraTurn' | 'mill';
 export type ReplInstead =
   | { k: 'prevent'; n?: number }
   | { k: 'redirect'; to: 'self' | 'attached' }
@@ -41,6 +41,14 @@ export type ReplInstead =
   | { k: 'plusCount'; n: number }
   | { k: 'plusToken'; preset: 'Treasure' | 'Food' | 'Clue' | 'Blood' | 'Gold' | 'Map' }
   | { k: 'oneOfEachCFT' }
+  | { k: 'plusTokN'; tok: TokenSpec; n: number }
+  | { k: 'plusTok1'; tok: TokenSpec }
+  | { k: 'halfDown' }
+  | { k: 'halfPrevent' }
+  | { k: 'preventCtr' }
+  | { k: 'reflect' }
+  | { k: 'raiseToSrcPow' }
+  | { k: 'stealDraw' }
   | { k: 'exile' }
   | { k: 'exileVoid' }
   | { k: 'shuffle' }
@@ -82,6 +90,21 @@ export interface Replacement {
   fromAnywhere?: boolean;
   /** Cards only (not tokens). */
   cardsOnly?: boolean;
+  /** also applies to counters put on players ('a permanent or player') */ playersToo?: boolean;
+  /** 'another creature you control' */ notSelf?: boolean;
+  /** damage to players only ('to an opponent') */ toPlayersOnly?: boolean;
+  /** damage amount less than the source's power */ ltSrcPow?: boolean;
+  /** only damage from this source (Deflecting Palm's chosen source) */ srcUid?: number;
+  /** only damage to these permanents */ toUids?: number[];
+  /** only damage dealt by a source an opponent controls */ byOpp?: boolean;
+  /** 'if an opponent would put counters' — the player putting them is an opponent */ ctrOpp?: boolean;
+  /** the controller of the replacement gains this much life when it applies (The Darkness Crystal) */ gainLife?: number;
+  /** temporary replacement: use only once */ once?: boolean;
+  /** exile 'with' the replacement's source */ withSrc?: boolean;
+  /** only the permanent this source is attached to */ attachedOnly?: boolean;
+  /** only counters put on a player */ playerSelf?: boolean;
+  /** only damage dealt by a creature an opponent of the replacement's controller controls */ byOppCreatures?: boolean;
+  /** skip the first card a player draws in their draw step (Notion Thief) */ notFirstDrawStep?: boolean;
   text?: string;
 }
 
@@ -133,7 +156,7 @@ export interface CardDef {
   /** If it is neither day nor night, it becomes day as this permanent enters. */ dayAsEnters?: boolean;
   /** "costs {1} less to cast for each ..." */ selfCostLess?: { n: number; per: Amt }; /** costs {n} less if cond */ costLessIf?: { n: number; cond: Cond };
   /** Additional casting costs. */ extraCost?: { sacF?: { f: Filter; n: number }; discard?: number; life?: number; discardX?: boolean; lifeX?: boolean; sacX?: boolean; blight?: number; sacOrDiscard?: { f: Filter } };
-  /** 'that ability triggers an additional time' for: triggers of another colorless permanent / colorless spell you control (Echoes of Eternity); a creature dying (Teysa Karlov); a matching permanent entering (Traveling Chocobo); this creature or its Equipment while equipped (Cloud) */ colorlessTrigTwice?: boolean; /** permanents entering don't cause abilities of permanents your opponents control to trigger */ noOppEtbTrig?: boolean; dieTrigTwice?: boolean; etbTrigTwiceF?: Filter; equippedTrigTwice?: boolean;
+  /** 'that ability triggers an additional time' for: triggers of another colorless permanent / colorless spell you control (Echoes of Eternity); a creature dying (Teysa Karlov); a matching permanent entering (Traveling Chocobo); this creature or its Equipment while equipped (Cloud) */ colorlessTrigTwice?: boolean; /** Dark Depths state trigger */ darkDepths?: boolean; /** Twenty-Toed Toad */ maxHand20?: boolean; /** Valgavoth: play cards exiled with it */ valgavothPlay?: boolean; /** Arwen: each other creature you control enters with additional +1/+1 counters equal to this creature's toughness */ arwenTough?: boolean; /** permanents entering don't cause abilities of permanents your opponents control to trigger */ noOppEtbTrig?: boolean; dieTrigTwice?: boolean; etbTrigTwiceF?: Filter; equippedTrigTwice?: boolean;
   /** the card has no mana cost (an effect that uses its mana cost can't be paid) */ noMana?: boolean;
   /** Reconfigure cost (CR 702.151): while attached it isn't a creature */ reconfigure?: Cost;
   /** Prepare cards: enters prepared; the prepare spell (back face) whose copy may be cast while prepared. */ etbPrepared?: boolean; /** Saga: final chapter number */ saga?: number; /** double-faced / adventure: the other face */ back?: CardDef; /** modal DFC: the back face may be cast/played */ mdfc?: boolean; /** this face is an Adventure */ adventure?: boolean; /** split card (either or both halves may be cast) */ split?: boolean; /** Fuse: both halves may be cast together from hand */ fuse?: boolean; /** Aftermath: this face (usually the back) is only castable from the graveyard, then exiled */ aftermath?: boolean; /** Kamigawa-style flip card: the back face is reached by flipping in place */ flip?: boolean; /** foretell cost */ foretell?: Cost; /** Ninjutsu cost (activated from hand during declare blockers) */ ninjutsu?: Cost; /** Improvise: tap artifacts to help pay generic */ improvise?: boolean; /** Evolve keyword */ evolve?: boolean; evoke?: Cost; mayhem?: Cost; harmonize?: Cost; webSling?: Cost; prepDef?: CardDef; /** Spacecraft: artifact creature at this many charge counters */ stationAt?: number; /** Sneak cost */ sneak?: Cost; /** Teamwork N (optional additional cost) */ teamwork?: number; /** Storied */ storied?: boolean; /** Warp cost */ warp?: Cost; /** Start your engines! */ engines?: boolean;
