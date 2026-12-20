@@ -1,5 +1,6 @@
 /** Popular Batch 4: hand-written rules for exact Oracle lines in ranks 1,001–2,000 the generic compiler can't express.
  * Keys are the exact normalized unparsed lines ("~" = the card's name, lowercase, no trailing period). */
+import { B4E_SCRIPTS } from './b4e-scripts';
 import type { CardDef, Effect, TriggerDef, TSlot, TokenSpec, ActAbility, Static, Cost, Modes } from './types';
 
 type Patch = (d: CardDef) => void;
@@ -757,3 +758,5 @@ const B4D_SCRIPTS: Record<string, Record<string, Patch>> = {
 for (const [k, v] of Object.entries(B4D_SCRIPTS)) B4_SCRIPTS[k] = { ...(B4_SCRIPTS[k] ?? {}), ...v };
 
 void st; void cost;
+
+for (const [k, v] of Object.entries(B4E_SCRIPTS)) B4_SCRIPTS[k] = { ...(B4_SCRIPTS[k] ?? {}), ...v };

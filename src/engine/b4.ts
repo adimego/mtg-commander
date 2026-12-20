@@ -1,7 +1,9 @@
+import { runB4eImpl } from './b4e-run';
 /** Runtime for Popular Batch 4 hand-written card scripts. Replay-safe via api.once / api.ask. */
 import type { FrcApi } from './frc';
 export function runB4(kind: string | undefined, api: FrcApi): boolean {
   if (kind?.startsWith('b4d:')) return runB4dImpl(kind.slice(4), api);
+  if (kind?.startsWith('b4e:')) return runB4eImpl(kind.slice(4), api);
   if (!kind || !kind.startsWith('b4:')) return false;
   return runB4Impl(kind.slice(3), api);
 }
