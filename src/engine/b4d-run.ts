@@ -58,6 +58,7 @@ const canSearch = (g: Game, pid: number) => !hasPStatic(g, opponents(g, pid).map
 function searchZones(api: FrcApi, k: string, pid: number, pred: (c: Card) => boolean, n: number, text: string, gy = false): { c: Card; from: 'library' | 'graveyard' }[] {
   const { g } = api; const p = g.players[pid];
   if (!canSearch(g, pid)) { log(g, `${p.name} can't search their library.`); if (!gy) return []; }
+  { const sk = `searched:${api.key}:${pid}`; if (!(sk in api.ctx.ans)) { api.ctx.ans[sk] = true; emit(g, 'searchLib', { player: pid }); } } // one search per resolution (Krosan Verge searches once for two cards)
   const pool = [...(canSearch(g, pid) ? p.library : []), ...(gy ? p.graveyard : [])].filter(pred);
   const cs = pickCards(api, k, pid, pool, 0, Math.min(n, pool.length), 'library', text);
   return cs.map(c => ({ c, from: p.graveyard.includes(c) ? 'graveyard' as const : 'library' as const })).map(x => { const z = g.players[pid][x.from]; g.players[pid][x.from] = z.filter(y => y !== x.c); return x; });

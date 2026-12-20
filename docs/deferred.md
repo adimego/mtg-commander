@@ -370,3 +370,26 @@ Fixed before Batch 4f; see "Exactness fixes before Batch 4f".
 - Face-down exiled cards (CR 406.3): the exile viewer and pick dialogs now show a face-down card back to players who aren't allowed to look at the card. The engine tracks who has looked at each face-down exiled card: the caster of Praetor's Grasp and Hoarding Broodlord (who searched), the hideaway controller (Fight Rigging), Ugin the Ineffable's controller ("look at it"), a player who may play the card, a foretold card's owner, and the Abstract Performance caster once they look at the other pile. Someone allowed to look keeps being allowed while the card stays exiled; the record is cleared when the card leaves exile or is turned face up.
 
 Remaining, recorded: CR 903.9b lets a commander that would be put into its owner's hand or library go to the command zone instead. The engine doesn't offer that choice; the commander goes to the hand or library.
+
+### Popular Batch 4f (first half of group O by rank)
+
+Supported in Batch 4f (78 of 90): Kodama of the East Tree; Noxious Gearhulk; Portal to Phyrexia; Wurmcoil Engine; Ocelot Pride; Hunter's Insight; Mesmeric Orb; City of Traitors; Skrelv, Defector Mite; Well of Lost Dreams; Shalai, Voice of Plenty; Anim Pakal, Thousandth Moon; Crackle with Power; Suture Priest; Summon: Bahamut; Nezahal, Primal Tide; Wan Shi Tong, Librarian; Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel; Spymaster's Vault; Homeward Path; Kediss, Emberclaw Familiar; Mount Doom; Siren Stormtamer; Zopandrel, Hunger Dominus; Amulet of Vigor; Full Throttle; Liberator, Urza's Battlethopter; Haliya, Guided by Light; Valakut, the Molten Pinnacle; Vexing Bauble; Defense of the Heart; Balefire Dragon; Peer into the Abyss; Staff of Compleation; Keeper of the Accord; Ad Nauseam; Finale of Revelation; Bulk Up; Unleash Fury; Legion Leadership // Legion Stronghold; Giver of Runes; Electrodominance; Ghostly Pilferer; Misdirection; Spellskite; No Mercy; Delayed Blast Fireball; Shatterskull Smashing // Shatterskull, the Hammer Pass; Guide of Souls; Arid Archway; Dark Deal; Eldrazi Monument; Mantle of the Ancients; Triskaidekaphile; Terastodon; Elixir of Immortality; Thalia, Heretic Cathar; Long River's Pull; Ancient Silver Dragon; Sneak Attack; Rebuff the Wicked; Temur Battle Rage; Rites of Flourishing; Tortured Existence; Decree of Pain; Frostcliff Siege; Stubborn Denial; In Garruk's Wake; Fell the Mighty; Valakut Exploration; Rumor Gatherer; Dour Port-Mage; Kozilek, the Great Distortion; Creeping Bloodsucker; Phelia, Exuberant Shepherd; Eerie Ultimatum; Tannuk, Memorial Ensign; Unstoppable Slasher.
+
+Portal to Phyrexia's "each opponent sacrifices three creatures of their choice" is kept because each opponent is prompted to choose which creatures to sacrifice, so the choice is exact.
+
+Exactness work inside 4f: library searches that were done by hand-written scripts (Batch 4d searches, Keeper of the Accord, Defense of the Heart, and several older scripted searches) now announce the search, so "whenever an opponent searches their library" (Wan Shi Tong, Librarian) sees them. Dour Port-Mage now records where a leaving permanent went, so a token that dies doesn't count as leaving without dying. Frostcliff Siege now asks for its mode even when it is put onto the battlefield without being cast.
+
+#### Deferred from popular Batch 4f (still Limited)
+
+- Necromancy: it can be cast as though it had flash, is sacrificed at the next cleanup step if cast when a sorcery couldn't be cast, becomes an Aura on entering, and makes the creature's controller sacrifice it when Necromancy leaves. Flash timing plus the cleanup sacrifice and the Aura change aren't modelled exactly.
+- Charismatic Conqueror: the opponent chooses whether to tap the permanent that entered. Opponent-choice cards stay deferred (Batch 4 default).
+- Soul Shatter: each opponent chooses which of their creatures or planeswalkers with the greatest mana value to sacrifice. Opponent-choice card.
+- Flare of Malice: same opponent sacrifice choice as Soul Shatter, plus an alternative cost.
+- Painful Quandary: each opponent who casts a spell chooses to lose 5 life or discard a card. Opponent-choice card.
+- Patriarch's Bidding: each player chooses a creature type. Each-player choice, and creature-type choice isn't modelled.
+- Hedge Shredder: "whenever one or more land cards are put into your graveyard from your library" needs every library-to-graveyard move tracked and batched; not tracked exactly.
+- Aven Mindcensor: replaces an opponent's library search with the top four cards; search replacement isn't implemented.
+- Avatar's Wrath: airbend (exile, and the owner may cast it for {2}) isn't implemented.
+- Comet Storm: multikicker shares the X value with the printed X, so the number of targets and the damage can't both be exact.
+- Rain of Riches: needs tracking whether mana from a Treasure was spent to cast a spell; mana sources aren't tracked.
+- Ulamog, the Defiler: annihilator X (X = +1/+1 counters), enters with counters based on cards in exile, and its cast trigger makes a target opponent exile half their library; these aren't modelled exactly.

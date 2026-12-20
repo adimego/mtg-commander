@@ -1,6 +1,6 @@
 /** Exact resolution for Star Trek Commander cards the generic compiler can't express. Replay-safe: library moves happen once. */
 import type { Card, CardDef, Color, Effect, Game, Player, ResCtx, TokenSpec } from './engine';
-import {
+import { emit,
   addCounters, becomeCopy, canCast, CARDS, castNowStep, cmc, createToken, def, draw, enter,
   exileCard, findCard, isPermanentCard, isType, isTypeOrSub, locate, log, loseLife, moveCard,
   opponents, phaseOut, power, shuffle, dealDamage,
@@ -105,6 +105,7 @@ dealDamage(g, ctx.item.sourceId, src, { player: o.id }, dmg);
       return true;
     }
     case 'kirk': {
+      emit(g, 'searchLib', { player: me });
       const ok = (c: Card) => !!def(c).basic || def(c).name === 'Starship Enterprise';
       const gy = P.graveyard.filter(ok);
       const lib = P.library.filter(ok);
