@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { newGame, startGame, Game, Card, costOf, castSpell, destroy, findPayment, declareAttackers, declareBlockers, pass, DECKS, validateDeck, mulligan, CARDS, activate, canActivate, power, alive, playLand, blockReason, menaceShort, answerDecision } from '../src/engine/engine';
+import { checkState, newGame, startGame, Game, Card, costOf, castSpell, destroy, findPayment, declareAttackers, declareBlockers, pass, DECKS, validateDeck, mulligan, CARDS, activate, canActivate, power, alive, playLand, blockReason, menaceShort, answerDecision } from '../src/engine/engine';
 import '../src/engine/ai';
 import { tick, waitingForHuman } from '../src/engine/controller';
 
@@ -65,9 +65,9 @@ describe('commander tax', () => {
     const g = setup(); const p = g.players[0]; const cmd = p.command[0]; const base = CARDS[cmd.id].cost.generic;
     expect(costOf(g, cmd).generic).toBe(base); lands(g, 0, 'Plains', 7); lands(g, 0, 'Island', 7);
     expect(castSpell(g, 0, cmd.uid)).toBe(true); resolveAll(g); expect(p.battlefield).toContain(cmd);
-    destroy(g, cmd); expect(p.command).toContain(cmd); expect(costOf(g, cmd).generic).toBe(base + 2);
+    destroy(g, cmd); checkState(g); expect(p.command).toContain(cmd); expect(costOf(g, cmd).generic).toBe(base + 2);
     g.pending = []; for (const c of p.battlefield) c.tapped = false;
-    expect(castSpell(g, 0, cmd.uid)).toBe(true); resolveAll(g); destroy(g, cmd); expect(costOf(g, cmd).generic).toBe(base + 4);
+    expect(castSpell(g, 0, cmd.uid)).toBe(true); resolveAll(g); destroy(g, cmd); checkState(g); expect(costOf(g, cmd).generic).toBe(base + 4);
   });
 });
 

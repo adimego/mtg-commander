@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { groupTiles, stackCaption, pickFromStack } from './stacks';
-import { Game, Card, Decision, def, CARDS, power } from './engine/engine';
+import { Game, Card, Decision, def, CARDS, power, locate, exileHiddenFrom } from './engine/engine';
 import type { Modes } from './engine/types';
 
 type Face = (p: { d: ReturnType<typeof def> }) => React.ReactElement;
@@ -11,6 +11,19 @@ function Box({ title, sub, children, wide, banner }: { title: string; sub?: stri
   return <div className={`modal choice actionsheet${banner ? ' maybanner' : ''}`}><div className={`mbox ${wide ? 'wide' : ''}`} data-dialog={title} data-sheet="1">
     <h2>{title}</h2>{sub && <p className="csub">{sub}</p>}{children}
   </div></div>;
+}
+/** Face-down card back for cards the viewer may not look at. */
+export function FaceDownBack({ label = 'Face-down card' }: { label?: string }) {
+  return <div className="fdback" aria-label={label}><span>{label}</span></div>;
+}
+let pickCtx: { g: Game; pid: number } | null = null;
+/** Id to show instead of the card's own when the deciding player may not look at it (hidden zones, face-down exile). */
+function hiddenId(c: Card): string | null {
+  if (!pickCtx) return null;
+  const { g, pid } = pickCtx; const l = locate(g, c.uid); if (!l) return null;
+  if (l.zone === 'hand' && l.p.id !== pid) return 'fd-back';
+  if (l.zone === 'exile' && exileHiddenFrom(g, c, pid)) return 'fd-back';
+  return null;
 }
 function CardPick({ cards, sel, toggle, Face, setHover, badge, onPeek }: { cards: Card[]; sel: number[]; toggle: (u: number) => void; Face: Face; setHover: (id: string | null) => void; badge?: (c: Card) => string | null; onPeek?: (id: string) => void }) {
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
@@ -27,14 +40,15 @@ function CardPick({ cards, sel, toggle, Face, setHover, badge, onPeek }: { cards
   };
   const end = () => { const pr = press.current; if (!pr) return; window.clearTimeout(pr.timer); press.current = null; };
   const click = (u: number) => { if (eaten.current) { eaten.current = false; return; } toggle(u); };
-  return <div className="zgrid pickgrid">{cards.map(c => { const i = sel.indexOf(c.uid); const b = badge?.(c); return (
-    <div key={c.uid} className={`zcard pick ${i >= 0 ? 'on' : ''}`} data-pick={c.uid} onPointerDown={e => start(c.id, e)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onClick={() => click(c.uid)} onMouseEnter={() => setHover(c.id)} onMouseLeave={() => setHover(null)}>
-      <Face d={def(c)} />{(b ?? (i >= 0 ? String(i + 1) : null)) && <span className="pickn">{b ?? i + 1}</span>}
+  return <div className="zgrid pickgrid">{cards.map(c => { const i = sel.indexOf(c.uid); const b = badge?.(c); const hid = hiddenId(c); const id = hid ?? c.id; return (
+    <div key={c.uid} className={`zcard pick ${i >= 0 ? 'on' : ''} ${hid ? 'fdhidden' : ''}`} data-pick={c.uid} data-hidden={hid ? '1' : undefined} onPointerDown={e => start(id, e)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onClick={() => click(c.uid)} onMouseEnter={() => setHover(id)} onMouseLeave={() => setHover(null)}>
+      {hid ? <FaceDownBack /> : <Face d={def(c)} />}{(b ?? (i >= 0 ? String(i + 1) : null)) && <span className="pickn">{b ?? i + 1}</span>}
     </div>); })}</div>;
 }
 
 /** Prompts raised while a spell or ability resolves: may, pick, scry/surveil, trigger order, color, player. */
 export function DecisionDialog({ g, d, answer, Face, setHover, castNow, onPeek }: { g: Game; d: Decision; answer: (a: unknown) => void; Face: Face; setHover: (id: string | null) => void; castNow?: (uid: number) => void; onPeek?: (id: string) => void }) {
+  pickCtx = { g, pid: d.pid };
   const [sel, setSel] = useState<number[]>([]);
   const toggle = (u: number, max = 99) => setSel(s => (s.includes(u) ? s.filter(x => x !== u) : s.length >= max ? [...s.slice(1), u] : [...s, u]));
   const src = d.src ? CARDS[d.src]?.name : undefined;

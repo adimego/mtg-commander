@@ -113,7 +113,8 @@ export function runB4Impl(kind: string, api: FrcApi): boolean {
     case 'deflectingPalm': {
       const src = findCard(g, ctx.item.sourceUid) ?? ctx.item.card;
       // Any source may be chosen: permanents, spells and abilities on the stack, and cards in other zones (e.g. a dies trigger's source).
-      const zoneCards = g.players.flatMap(p => [...p.battlefield, ...p.graveyard, ...p.exile, ...p.command, ...(p.id === me ? p.hand : [])]);
+      // Choosing isn't targeting, and a card in a hidden zone may be chosen (CR 101.4a): hands and libraries are included too.
+      const zoneCards = g.players.flatMap(p => [...p.battlefield, ...p.graveyard, ...p.exile, ...p.command, ...p.hand, ...p.library]);
       const opts = [...new Set([...allBf(g), ...g.stack.map(s => s.card).filter((c): c is Card => !!c), ...zoneCards])].filter(c => c.uid !== ctx.item.sourceUid && c.uid !== src?.uid);
       if (!opts.length) { once('x', () => log(g, `${srcName}: there is no source to choose.`)); break; }
       const pick = pickCards(api, ':src', me, opts, 1, 1, 'battlefield', `${srcName}: choose a source.`);

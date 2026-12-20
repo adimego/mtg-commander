@@ -966,7 +966,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
     case 'uriLook': {
       const c = P.library[P.library.length - 1]; if (!c) return true;
       const yes = ask<boolean>(key, { pid: me, kind: 'may', text: `Exile ${nm(c)} face down?` });
-      if (yes) once('ul', () => { P.library.pop(); P.exile.push(c); c.faceDown = true; c.exBy = src?.uid; });
+      if (yes) once('ul', () => { P.library.pop(); P.exile.push(c); c.faceDown = true; c.exBy = src?.uid; c.fdSeen = [me]; });
       return true;
     }
     case 'uriPlay': {

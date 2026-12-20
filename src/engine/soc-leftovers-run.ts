@@ -272,11 +272,12 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
     case 'abstractPerf': {
       once('ap', () => {
         const a = popTop(P, 4); const b = popTop(P, 4);
-        for (const c of a) { c.faceDown = true; P.exile.push(c); }
+        for (const c of a) { c.faceDown = true; c.fdSeen = []; P.exile.push(c); }
         for (const c of b) P.exile.push(c);
         const opp = opponents(g, me)[0];
         const pile = opp ? ask<boolean>(key, { pid: opp.id, kind: 'may', text: 'Choose the face-up pile for the graveyard? (No = face-down pile.)' }) : true;
         const gy = pile ? b : a; const other = pile ? a : b;
+        for (const c of other) c.fdSeen = [...new Set([...(c.fdSeen ?? []), me])]; // 'look at the cards in the other pile'
         for (const c of gy) { P.exile = P.exile.filter(x => x !== c); delete c.faceDown; putInGy(g, c, 'exile'); }
         const spells = other.filter(c => !isType(c, 'Land'));
         const pick = spells.length ? ask<number[]>(key + ':cast', { pid: me, kind: 'pick', cards: spells, min: 0, max: 1, zone: 'exile', text: 'Cast a spell from the other pile without paying its mana cost?' }) : [];
