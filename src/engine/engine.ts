@@ -1221,7 +1221,8 @@ export function legalTargets(g: Game, pid: number, spec?: TargetSpec | TSlot): T
 /** Can every required slot get a (distinct) legal target? */
 export function slotsFillable(g: Game, pid: number, slots: TSlot[] | undefined, x: TCtx = {}): boolean {
   if (!slots) return true; const taken: Target[] = []; const takenSlots: TSlot[] = [];
-  for (const s of slots) { if (s.opt) continue; const t = slotTargets(g, pid, s, { ...x, taken, takenSlots }); if (!t.length) return false; taken.push(t[0]); takenSlots.push(s); }
+  for (const s of slots) { if (s.opt || s.xIdx !== undefined) continue; // 'X target' slots depend on X, chosen later; checkTargets enforces the count
+    const t = slotTargets(g, pid, s, { ...x, taken, takenSlots }); if (!t.length) return false; taken.push(t[0]); takenSlots.push(s); }
   return true;
 }
 /** Rules characteristics of a morph spell: no name, no mana cost, no abilities, colorless 2/2. */
@@ -1604,7 +1605,8 @@ function checkTargets(g: Game, pid: number, slots: TSlot[], ts: (Target | undefi
   const groups = new Set(active.filter(i => slots[i]?.exactX && slots[i].grp !== undefined).map(i => slots[i].grp));
   for (const grp of groups) {
     const idx = active.filter(i => slots[i]?.grp === grp && slots[i].xIdx !== undefined);
-    const xv = x.xVal ?? 0;
+    const s0 = slots[idx[0]]; const src = x.srcUid !== undefined ? findCard(g, x.srcUid) : undefined;
+    const xv = (s0.xAmt === undefined || s0.xAmt === 'X') && x.xVal !== undefined ? x.xVal : s0.xAmt !== undefined && x.srcUid !== undefined ? amt(g, { item: { id: 0, kind: 'ability', controller: pid, sourceId: src?.id ?? '', sourceUid: x.srcUid, effects: [], label: '' }, i: 0, ans: {}, chosen: [], created: [] }, s0.xAmt) : (src?.x ?? x.xVal ?? 0);
     const chosen = idx.filter(i => ts[i]);
     if (chosen.length > xv || chosen.length < Math.min(xv, idx.length)) {
       if (chosen.length < xv && chosen.length < idx.length) {
@@ -1948,7 +1950,7 @@ export function activate(g: Game, pid: number, uid: number, i: number, opt?: Tar
   const a = abilitiesOf(g, c)[i]; if (!a) return false; const slots = abilitySlots(a); const ts = o.targets ?? [];
   let active = slots.map((_, k) => k); let modes: number[] | undefined;
   if (a.modes) { modes = o.modes ?? AI.modes(g, pid, a.modes, c.uid); active = modes.flatMap(k => modeRange(a.modes!, k)); }
-  if (!checkTargets(g, pid, slots, ts, active, { srcId: c.id, srcUid: c.uid })) return false;
+  if (!checkTargets(g, pid, slots, ts, active, { srcId: c.id, srcUid: c.uid, xVal: o.x ?? 0 })) return false;
   // costs
   const forgeFree = !!a.equip && forgeFreeOk(g, pid);
   if (a.equip) { if (p.equipActT !== g.turn) { p.equipActT = g.turn; p.equipActN = 0; } p.equipActN = (p.equipActN ?? 0) + 1; }
@@ -2368,7 +2370,7 @@ export function chooseTriggerTargets(g: Game, ts: (Target | undefined)[], modes?
   const p = g.choice; if (!p) return false; const t = p.trig; const slots = trigSlots(t);
   let active = slots.map((_, i) => i);
   if (t.modes) { if (!modes || modes.length < t.modes.min || modes.length > t.modes.max) return false; active = modes.flatMap(i => modeRange(t.modes!, i)); }
-  if (!checkTargets(g, p.controller, slots, ts, active, { srcId: p.sourceId, srcUid: p.sourceUid })) return false;
+  if (!checkTargets(g, p.controller, slots, ts, active, { srcId: p.sourceId, srcUid: p.sourceUid, xVal: findCard(g, p.sourceUid)?.x })) return false;
   g.choice = null; pushTrigger(g, p, slots.map((_, i) => (active.includes(i) ? ts[i] : undefined)), modes); flushTriggers(g); return true;
 }
 export function chooseTriggerTarget(g: Game, t: Target) { return chooseTriggerTargets(g, [t]); }
@@ -3076,6 +3078,16 @@ function continueRes(g: Game): boolean {
 /** Answer the current decision (human). */
 export function answerDecision(g: Game, a: unknown) {
   const d = g.decision; if (!d) return false; g.decision = null;
+  if (d.key.startsWith('atkTax:')) {
+    const P = atkTaxPend.get(g); if (!P) return false;
+    const q = P.queue.shift()!; P.pay[q.uid] = !!a;
+    log(g, `${g.players[P.pid].name} ${a ? 'chooses to pay' : 'declines to pay'} {${q.n}} for ${findCard(g, q.uid) ? nm(findCard(g, q.uid)!) : 'a creature'} to attack.`);
+    if (P.queue.length) { askAtkTax(g); return true; }
+    declareAttackers0(g, P.pid, P.list);
+    atkTaxPend.delete(g);
+    checkState(g); if (!g.res && !g.decision && !g.choice && g.priority !== null) flushTriggers(g);
+    return true;
+  }
   if (d.key.startsWith('chekov:') && !g.res) {
     (g.chekovAns ??= {})[d.key] = a;
     draw(g, d.pid, g.drawOpen?.n ?? 1);
@@ -5097,8 +5109,44 @@ export function canBeAttackedPw(g: Game, w: Card): boolean {
   }
   return true;
 }
-export function declareAttackers(g: Game, pid: number, list: { uid: number; defender: number; pw?: number }[]) {
+type AtkDecl = { uid: number; defender: number; pw?: number };
+/** Attack tax (Propaganda / Ghostly Prison {2}, Sphere of Safety {1} per enchantment) the defender charges for `c` attacking them. */
+export function attackTax(g: Game, c: Card, d: Player): number {
+  let n = 0;
+  n += 2 * d.battlefield.filter(x => def(x).statics?.some(s => s.k === 'propaganda')).length;
+  const sph = d.battlefield.filter(x => (def(x).statics ?? []).some(s => s.k === 'sphereSafety')).length;
+  if (sph) n += sph * d.battlefield.filter(x => isType(x, 'Enchantment')).length;
+  return n;
+}
+/** Human attack declaration waiting on per-creature attack-tax choices. */
+interface AtkTaxPending { pid: number; list: AtkDecl[]; queue: { uid: number; n: number; vs: string }[]; pay: Record<number, boolean> }
+const atkTaxPend = new WeakMap<Game, AtkTaxPending>();
+function askAtkTax(g: Game) {
+  const P = atkTaxPend.get(g)!; const q = P.queue[0]; const c = findCard(g, q.uid);
+  g.decision = { key: `atkTax:${q.uid}`, pid: P.pid, kind: 'may', src: c?.id, text: `${c ? nm(c) : 'This creature'} attacks ${q.vs}: pay {${q.n}}? If you don't pay, it doesn't attack.` };
+}
+export function declareAttackers(g: Game, pid: number, list: AtkDecl[]) {
   if (g.active !== pid || g.awaiting !== 'attack') return false;
+  // A human attacker chooses, for each creature, whether to pay the attack tax; unpaid creatures can't attack.
+  _G = g;
+  if (g.players[pid].human && !atkTaxPend.has(g)) {
+    const queue: AtkTaxPending['queue'] = []; const opp = opponents(g, pid);
+    for (const { uid, defender } of list) {
+      const c = g.players[pid].battlefield.find(x => x.uid === uid); let d = g.players[defender];
+      if (!c || !canAttack(g, c) || !d || d.lost || defender === pid) continue;
+      if (goadBy(g, c) !== undefined && defender === goadBy(g, c)) { const alt = opp.find(o => o.id !== goadBy(g, c)); if (alt) d = alt; }
+      { const mv = mustVs(g, c); if (mv !== undefined && mv !== d.id) d = g.players[mv]; }
+      if (atkBlocked(g, c, d.id)) continue;
+      const n = attackTax(g, c, d); if (!n || !planPayment(g.players[pid], { generic: n })) continue;
+      // "attacks if able" requirements must pay if able
+      if (mustAttack(c)) continue;
+      queue.push({ uid, n, vs: d.name });
+    }
+    if (queue.length) { atkTaxPend.set(g, { pid, list, queue, pay: {} }); askAtkTax(g); return true; }
+  }
+  return declareAttackers0(g, pid, list);
+}
+function declareAttackers0(g: Game, pid: number, list: AtkDecl[]) {
   if (list.some(l => { const x = g.players[pid].battlefield.find(c => c.uid === l.uid); return !!x && def(x).noAtkAlone; }) && list.length < 2) return false;
   const p = g.players[pid]; const opp = opponents(g, pid);
   _G = g; for (const c of p.battlefield) if (mustAttack(c) && canAttack(g, c) && !list.some(l => l.uid === c.uid) && opp.length) {
@@ -5114,8 +5162,7 @@ export function declareAttackers(g: Game, pid: number, list: { uid: number; defe
     if (goadBy(g, c) !== undefined && defender === goadBy(g, c)) { const alt = opp.find(o => o.id !== goadBy(g, c)); if (alt) d = alt; }
     { const mv = mustVs(g, c); if (mv !== undefined && mv !== d.id) d = g.players[mv]; }
     { const why = atkBlocked(g, c, d.id); if (why) { log(g, `${nm(c)} can't attack ${d.name} (${why}).`); continue; } }
-    { const k = d.battlefield.filter(x => def(x).statics?.some(s => s.k === 'propaganda')).length; if (k) { const cost = { generic: 2 * k }; if (!planPayment(p, cost) || !pay(g, p, cost)) { log(g, `${nm(c)} can't attack ${d.name}: can't pay {${2 * k}} (Propaganda).`); continue; } log(g, `${p.name} pays {${2 * k}} to attack ${d.name} with ${nm(c)}.`); } }
-    { const sph = d.battlefield.filter(x => (def(x).statics ?? []).some(s => s.k === 'sphereSafety')).length; if (sph) { const ench = d.battlefield.filter(x => isType(x, 'Enchantment')).length; const cost = { generic: sph * ench }; if (cost.generic && (!planPayment(p, cost) || !pay(g, p, cost))) { log(g, `${nm(c)} can't attack ${d.name}: can't pay {${cost.generic}} (Sphere of Safety).`); continue; } if (cost.generic) log(g, `${p.name} pays {${cost.generic}} for ${nm(c)} to attack (Sphere of Safety).`); } }
+    { const n = attackTax(g, c, d); if (n) { const tp = atkTaxPend.get(g); const declined = !!tp && tp.pid === pid && tp.pay[c.uid] === false; if (declined || !planPayment(p, { generic: n }) || !pay(g, p, { generic: n })) { log(g, `${nm(c)} can't attack ${d.name}: ${declined ? 'declined to pay' : "can't pay"} {${n}} (attack tax).`); continue; } log(g, `${p.name} pays {${n}} to attack ${d.name} with ${nm(c)}.`); } }
     // Kardur: attack a player other than Kardur's controller if able
     if (c.kardurBy !== undefined && d.id === c.kardurBy) { const alt = opp.find(o => o.id !== c.kardurBy && !atkBlocked(g, c, o.id)); if (alt) d = alt; }
     { const taxes = d.battlefield.flatMap(x => (def(x).statics ?? []).filter(s => s.k === 'taxAtkCtr')); if (taxes.length) { const ctrs = Object.values(c.counters ?? {}).reduce((a, b) => a + b, 0); if (ctrs > 0) { const cost = { generic: ctrs * taxes.length }; if (!planPayment(p, cost) || !pay(g, p, cost)) { log(g, `${nm(c)} can't attack ${d.name}: can't pay {${cost.generic}} (Nils).`); continue; } log(g, `${p.name} pays {${cost.generic}} to attack ${d.name} with ${nm(c)}.`); } } }

@@ -415,6 +415,8 @@ export function applyScripts(name: string, d: CardDef, unparsed: string[], oracl
   }
   if (!unparsed.length) d.compiled = true;
   B4_FIX[name]?.(d);
+  exactXTargets(d);
+  if (d.back) exactXTargets(d.back as CardDef);
 }
 
 /** Batch 4 audit fixes: correct lines the generic compiler parsed wrongly (applied to every copy of the card). */
@@ -422,3 +424,54 @@ const B4_FIX: Record<string, (d: CardDef) => void> = {
   'Davriel, Rogue Shadowmage': d => { for (const t of d.triggers ?? []) if (t.ev === 'upkeep') t.effects = t.effects.map(e => e.op === 'damage' && e.who === 'self' ? { op: 'damage', n: e.n, pl: 'evp' } : e); },
   'Razorkin Needlehead': d => { for (const t of d.triggers ?? []) if (t.ev === 'drawCard') t.effects = t.effects.map(e => e.op === 'damage' && e.who === 'self' ? { op: 'damage', n: e.n, pl: 'evp' } : e); },
 };
+
+/**
+ * "X target …" (not "up to X target …") needs exactly X targets (CR 601.2c); fewer is legal only when fewer legal
+ * targets exist. The generic compiler makes those slots optional and caps them at 8. Mark each such X group exactX and,
+ * when the group ends its target list, extend it to 40 slots and widen the "tr:a-b" references that cover it.
+ */
+export function exactXTargets(d: CardDef) {
+  const text = (d.text ?? '').toLowerCase();
+  const exact = (label?: string) => {
+    const t = (label ?? '').toLowerCase();
+    const has = (s: string) => /(^|[^a-z])x targets?\b/.test(s.replace(/up to x targets?\b/g, ''));
+    if (label !== undefined && /(^|[^a-z])x targets?\b/.test(t)) return has(t);
+    return has(text);
+  };
+  const seen = new Set<object>();
+  const visit = (o: any, label?: string) => {
+    if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o);
+    if (Array.isArray(o)) { for (const v of o) visit(v, label); return; }
+    const slots: TSlot[] | undefined = Array.isArray(o.tslots) ? o.tslots : undefined;
+    if (slots && slots.some(sl => sl?.xIdx !== undefined)) {
+      let k = 0; const origLen = slots.length;
+      while (k < origLen) {
+        if (slots[k]?.xIdx === undefined) { k++; continue; }
+        const start = k; while (k < origLen && slots[k]?.xIdx !== undefined) k++;
+        const end = k - 1; const grpSlots = slots.slice(start, end + 1);
+        const lab = typeof o.label === 'string' ? o.label : label;
+        if (!exact(lab)) continue;
+        const grp = grpSlots[0].grp ?? start;
+        for (const sl of grpSlots) { sl.opt = true; sl.exactX = true; sl.grp = grp; }
+        let last = end;
+        if (end === origLen - 1 && grpSlots.length < 40) {
+          const tmpl = grpSlots[grpSlots.length - 1];
+          for (let i = grpSlots.length; i < 40; i++) slots.push({ ...tmpl, ...(tmpl.f ? { f: { ...tmpl.f } } : {}), xIdx: i, distinct: true });
+          last = slots.length - 1;
+        }
+        const wseen = new Set<object>();
+        const widen = (v: any): void => {
+          if (!v || typeof v !== 'object' || wseen.has(v)) return; wseen.add(v);
+          if (Array.isArray(v)) { for (const w of v) widen(w); return; }
+          for (const [key, w] of Object.entries(v)) {
+            if (typeof w === 'string') { const m = /^tr:(\d+)-(\d+)$/.exec(w); if (m && +m[1] <= end && +m[2] >= start && +m[2] < last) v[key] = `tr:${m[1]}-${last}`; }
+            else widen(w);
+          }
+        };
+        widen(o.effects); if (o.modes) widen(o.modes);
+      }
+    }
+    for (const [key, v] of Object.entries(o)) if (key !== 'tslots' && v && typeof v === 'object') visit(v, typeof o.label === 'string' ? o.label : label);
+  };
+  visit(d);
+}
