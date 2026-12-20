@@ -347,3 +347,15 @@ Fixes shipped with 4d:
 - "Return this permanent to its owner's hand" as an activation cost (Shigeki, Jukai Visionary; also Rootha, Mercurial Artist) did nothing, so the permanent stayed on the battlefield. It now returns to hand as the ability is activated.
 
 Known approximations (pre-existing): Deflecting Palm can't choose sources in hidden opponent zones. The older myriad implementation (soc.ts) always creates the tokens, only attacks players (not planeswalkers) and ignores "you may". Face-down exiled cards are shown face up in the exile viewer to anyone who opens that zone.
+
+### Popular Batch 4e (granted abilities and type changes)
+
+Supported in Batch 4e (29 of 30 tried: the 29 group-L cards plus Deadeye Navigator): Mirror Entity; Herd Heirloom; Destiny Spinner; Triumph of the Hordes; Akroma's Memorial; Undying Malice; Mikaeus, the Unhallowed; Legolas's Quick Reflexes; Fake Your Own Death; Feign Death; Odric, Lunarch Marshal; Ophidian Eye; Blood Moon; Allosaurus Shepherd; Mirror Box; Leyline of the Guildpact; Kaldra Compleat; Supernatural Stamina; Song of the Dryads; Power Fist; Passionate Archaeologist; Valgavoth's Lair; Sticky Fingers; Multiversal Passage; Inkmoth Nexus; Witness Protection; Drana and Linvala; Maha, Its Feathers Night; Deadeye Navigator.
+
+Deadeye Navigator: soulbond pairing already existed. While paired, both creatures now get "{1}{U}: Exile this creature, then return it to the battlefield under your control" as a layer effect, so it appears and disappears with the pairing. Pairs also break when either creature changes controller ("for as long as you control both of them"), which wasn't handled before. A blinked creature enters again, so soulbond may pair it again.
+
+#### Deferred from popular Batch 4e (still Limited)
+
+- Not Dead After All: it creates a Wicked Role token attached to the returned creature. Role tokens are parked (Batch 4 default), so the card can't be fully supported yet.
+
+Known approximation (pre-existing, affects commander interactions): when a commander would go to its owner's graveyard or exile, the engine always moves it to the command zone. The rules let the owner choose. So if a commander dies with Feign Death, Undying Malice, Fake Your Own Death or Supernatural Stamina's granted ability, or is blinked with Deadeye Navigator, it goes to the command zone and doesn't return, even if its owner would have left it in the graveyard or exile to bring it back.

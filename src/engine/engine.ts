@@ -682,13 +682,15 @@ export function applyCEs(base: CardDef, list: (CEFx & { ts: number })[]): CardDe
   let colors = [...base.colors];
   for (const e of L) { if (e.setColors) colors = [...e.setColors]; for (const k of e.addColors ?? []) if (!colors.includes(k)) colors.push(k); }
   const d: CardDef = { ...base, types, sub: subs, colors };
+  for (const e of L) if (e.setName) d.name = e.setName;
   let text = base.text;
   for (const e of L) {
-    if (e.loseAll) { d.keywords = undefined; d.abilities = undefined; d.triggers = undefined; d.statics = undefined; d.static = undefined; d.mana = undefined; d.ward = undefined; d.mustAttack = undefined; d.loseTs = e.ts; text = ''; }
+    if (e.loseAll) { d.keywords = undefined; d.abilities = undefined; d.triggers = undefined; d.statics = undefined; d.static = undefined; d.mana = undefined; d.ward = undefined; d.wardDiscard = undefined; d.wardLife = undefined; d.mustAttack = undefined; d.loseTs = e.ts; text = ''; }
     if (e.addKw?.length) d.keywords = [...new Set([...(d.keywords ?? []), ...e.addKw])];
+    if (e.allCTypes && !d.keywords?.includes('changeling')) d.keywords = [...(d.keywords ?? []), 'changeling'];
     if (e.grant) { const gr = e.grant; if (gr.mana) d.mana = [...(d.mana ?? []), ...gr.mana]; if (gr.abilities) d.abilities = [...(d.abilities ?? []), ...gr.abilities]; if (gr.triggers) d.triggers = [...(d.triggers ?? []), ...gr.triggers]; if (gr.statics) d.statics = [...(d.statics ?? []), ...gr.statics]; if (gr.text) text = [text, gr.text].filter(Boolean).join('\n'); }
   }
-  for (const e of L) if (e.p !== undefined) { d.power = e.p; d.toughness = e.t ?? e.p; }
+  for (const e of L) { if (e.p !== undefined) { d.power = e.p; d.toughness = e.t ?? e.p; } if (e.setTough !== undefined) d.toughness = e.setTough; }
   if (types.includes('Creature') && d.power === undefined) { d.power = 0; d.toughness = 0; }
   d.text = text; d.typeLine = `${base.legendary ? 'Legendary ' : ''}${base.basic ? 'Basic ' : ''}${types.join(' ')}${subs.length ? ' — ' + subs.join(' ') : ''}`;
   return d;
@@ -713,6 +715,41 @@ function withBasicMana(d: CardDef): CardDef {
   return { ...d, mana: [...(d.mana ?? []), ...add.map(s => ({ add: [BASIC_MANA[s]] }))] };
 }
 function devotionTo(g: Game, pid: number, colors: Color[]): number { return g.players[pid].battlefield.reduce((s, c) => s + colors.reduce((x, k) => x + colorPips(CARDS[c.origId ?? c.id] ?? def(c), k), 0), 0); }
+const WUBRG: Color[] = ['W', 'U', 'B', 'R', 'G'];
+const LAND_BASIC = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+const LAND_COLOR: Record<string, Color> = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
+/** Is this paired with another creature, both still creatures under the same controller? */
+function pairedOk(g: Game, c: Card): Card | undefined {
+  if (c.pair === undefined) return undefined; const o = findCard(g, c.pair);
+  if (!o || o.pair !== c.uid || ctl(o) !== ctl(c) || !isType(c, 'Creature') || !isType(o, 'Creature')) return undefined;
+  return o;
+}
+const DEADEYE_ABIL: ActAbility = { label: 'Exile this creature, then return it to the battlefield under your control', mana: { generic: 1, U: 1 }, effects: [{ op: 'script', kind: 'b4e:blink' }] };
+let b4eBusy = false;
+/** Popular Batch 4e continuous effects: Blood Moon, Song of the Dryads, Witness Protection, Leyline of the Guildpact, Maha, Multiversal Passage, Deadeye Navigator. */
+function b4eLayerFx(g: Game, c: Card, list: (CEFx & { ts: number })[]) {
+  if (b4eBusy) return;
+  b4eBusy = true;
+  try {
+    const all = g.players.flatMap(p => p.battlefield);
+    if (!all.includes(c)) return;
+    const base = CARDS[c.id];
+    const sts = (x: Card) => ((x.eff ?? CARDS[x.id])?.statics ?? []);
+    const has = (k: string) => all.some(s => sts(s).some(st => (st.k as string) === k));
+    const isLand = () => applyCEs(base!, list).types.includes('Land');
+    const isCrt = () => applyCEs(base!, list).types.includes('Creature');
+    if (!base) return;
+    if (!base.basic && has('areMountain') && isLand()) for (const s of all) if (sts(s).some(st => (st.k as string) === 'areMountain')) list.push({ ts: s.ts ?? 0, setLand: ['Mountain'], loseAll: true });
+    for (const s of all) if (s.attachedTo === c.uid) for (const st of sts(s)) {
+      if ((st.k as string) === 'songDryads') list.push({ ts: (s.ts ?? 0) + 1, setTypes: ['Land'], setLand: ['Forest'], setColors: [] });
+      if ((st.k as string) === 'witnessProt') list.push({ ts: (s.ts ?? 0) + 1, loseAll: true, setTypes: ['Creature'], setCSub: ['Citizen'], setColors: ['G', 'W'], p: 1, t: 1, setName: 'Legitimate Businessperson' });
+    }
+    if (has('allColors')) for (const s of all) if (ctl(s) === ctl(c) && sts(s).some(st => (st.k as string) === 'allColors') && !isLand()) list.push({ ts: s.ts ?? 0, setColors: [...WUBRG] });
+    if (has('baseTough1')) for (const s of all) if (ctl(s) !== ctl(c) && sts(s).some(st => (st.k as string) === 'baseTough1') && isCrt()) list.push({ ts: s.ts ?? 0, setTough: 1 });
+    if (has('deadeyePair')) for (const s of all) if (sts(s).some(st => (st.k as string) === 'deadeyePair')) { const mate = pairedOk(g, s); if (mate && (c === s || c === mate)) list.push({ ts: s.ts ?? 0, grant: { abilities: [DEADEYE_ABIL] } }); }
+    if (c.chosenType && LAND_BASIC.includes(c.chosenType) && (base.statics ?? []).some(st => (st.k as string) === 'chosenLandSelf')) list.push({ ts: c.ts ?? 0, setLand: [c.chosenType] });
+  } finally { b4eBusy = false; }
+}
 function computeEff(g: Game, c: Card): CardDef | undefined {
   const list: (CEFx & { ts: number })[] = (g.ces ?? []).filter(x => x.uid === c.uid);
   { const b = CARDS[c.id]; if (b?.stationAt && ctr(c, 'charge') >= b.stationAt) list.push({ ts: c.ts ?? 0, addTypes: ['Creature'] }); }
@@ -735,6 +772,7 @@ function computeEff(g: Game, c: Card): CardDef | undefined {
     list.push({ ts: (c.ts ?? 0) + 1, setColors: colors, p: pr.power, t: pr.toughness });
   }
   if (c.loseSrc !== undefined) { const s = findCard(g, c.loseSrc); if (s) list.push({ ts: (s.ts ?? 0) + 1, loseAll: true }); }
+  b4eLayerFx(g, c, list);
   const eff = list.length ? applyCEs(CARDS[c.id], list) : undefined;
   if (eff && c.protoCast && CARDS[c.id]?.prototype) return withBasicMana({ ...eff, cost: CARDS[c.id]!.prototype!.cost });
   return eff ? withBasicMana(eff) : undefined;
@@ -829,6 +867,11 @@ export function layer(g: Game) {
     const mc = new Set<string>(); for (const l of p.battlefield) if (isType(l, 'Land')) for (const m of def(l).mana ?? []) for (const sy of m.add) { const b = sy.split('@')[0]; if (b === 'MINE' || b === 'OPP') continue; for (const k of symColors0(p, b)) mc.add(k); }
     p.mineCols = [...mc];
     const lc = new Set<string>(); for (const c of p.battlefield) if (def(c).legendary) for (const k of def(c).colors) lc.add(k); p.legCols = COLORS.filter(k => lc.has(k));
+  }
+  // Mirror Box: each nontoken creature you control gets +1/+1 for each other creature you control with the same name.
+  for (const src of liveSources(g)) if ((def(src).statics ?? []).some(st => (st.k as string) === 'mirrorNames')) {
+    const mine = g.players[ctl(src)].battlefield;
+    for (const c of mine) if (!c.token && isType(c, 'Creature')) { const k = mine.filter(o => o !== c && isType(o, 'Creature') && def(o).name === def(c).name).length; c.sp = (c.sp ?? 0) + k; c.st = (c.st ?? 0) + k; }
   }
   applyEocLayers(g);
   applyFdcLayers(g);
@@ -1002,7 +1045,7 @@ export function planPayment(p: Player, cost: Cost, o: PayOpts = {}): Payment | n
   const tagU = (u: string[], tg?: string) => { if (tg) (u as Tagged).tag = tg; return u; };
   const srcs: Src[] = [
     ...p.pool.map((s, pi) => ({ pi, units: [tagU(symColors(p, s), s.split('@')[1])], rank: 0 })).filter(x => { const tg = (x.units[0] as Tagged).tag; return !tg || restrOk(tg, o.spend); }).map(x => o.spend?.onlyColor ? { ...x, units: x.units.map(u => u.includes(o.spend!.onlyColor!) ? [o.spend!.onlyColor!] : []) } : x).filter(x => x.units.some(u => u.length)),
-    ...manaSources(p).filter(c => c.uid !== o.exclude && !hasKw(c, '_cantactivate') && !(_G && _G.active !== p.id && hasPStatic(_G, [_G.active], 'oppsCantAct') && (isType(c, 'Artifact') || isType(c, 'Creature') || isType(c, 'Enchantment')))).flatMap(c => manaIdx(c).filter(i => !manaTag(c, i) || restrOk(manaTag(c, i)!, o.spend)).map(i => ({ c, i, units: unitsOf(c, i).map(s => tagU(symColors(p, s), manaTag(c, i))).filter(u => u.length).map(u => o.spend?.onlyColor ? (u.includes(o.spend.onlyColor) ? [o.spend.onlyColor] : []) : u).filter(u => u.length), rank: def(c).mana![i].sac ? 3 : isType(c, 'Creature') ? 2 : 1 })).filter(x => x.units.length)),
+    ...manaSources(p).filter(c => c.uid !== o.exclude && !hasKw(c, '_cantactivate') && !oppCreatureActBlocked(_G ?? ({ players: [] } as unknown as Game), p.id, c) && !(_G && _G.active !== p.id && hasPStatic(_G, [_G.active], 'oppsCantAct') && (isType(c, 'Artifact') || isType(c, 'Creature') || isType(c, 'Enchantment')))).flatMap(c => manaIdx(c).filter(i => !manaTag(c, i) || restrOk(manaTag(c, i)!, o.spend)).map(i => ({ c, i, units: unitsOf(c, i).map(s => tagU(symColors(p, s), manaTag(c, i))).filter(u => u.length).map(u => o.spend?.onlyColor ? (u.includes(o.spend.onlyColor) ? [o.spend.onlyColor] : []) : u).filter(u => u.length), rank: def(c).mana![i].sac ? 3 : isType(c, 'Creature') ? 2 : 1 })).filter(x => x.units.length)),
   ];
   if (o.convoke) for (const c of creatures(p)) if (!c.tapped && c.uid !== o.exclude && !srcs.some(s => s.c === c)) srcs.push({ c, units: [[...def(c).colors, 'C']], rank: 4 });
   if (o.improvise) for (const c of p.battlefield) if (isType(c, 'Artifact') && !c.tapped && c.uid !== o.exclude && !srcs.some(s => s.c === c)) srcs.push({ c, units: [['C']], rank: 7 });
@@ -1027,7 +1070,7 @@ export function planPayment(p: Player, cost: Cost, o: PayOpts = {}): Payment | n
     chosen.add(cand); const u = [...cand.units]; const j = u.findIndex(ok); record(u[j], want); u.splice(j, 1); pool.push(...u); return true;
   };
   const avail = (k: string) => srcs.some(s => s.units.some(u => u.includes(k)));
-  const anyCol = p.battlefield.some(c => { const a = def(c).anyColorSpend; return a === true || (a === 'creatureAbil' && !!o.spend?.act && isType(o.spend.act, 'Creature') && ctl(o.spend.act) === p.id); });
+  const anyCol = (o.spend?.b4eAny && !!o.spend.act && !!(def(o.spend.act) as CardDef & { copyOppActs?: boolean }).copyOppActs) || p.battlefield.some(c => { const a = def(c).anyColorSpend; return a === true || (a === 'creatureAbil' && !!o.spend?.act && isType(o.spend.act, 'Creature') && ctl(o.spend.act) === p.id); });
   const pays = (u: string[], r: string[]) => anyCol && !(r.length === 1 && r[0] === 'C') ? u.length > 0 : u.some(x => r.includes(x));
   let generic = cost.generic;
   const req: string[][] = [];
@@ -1049,7 +1092,7 @@ export function planPayment(p: Player, cost: Cost, o: PayOpts = {}): Payment | n
 }
 type Tagged = string[] & { tag?: string };
 /** What mana is being spent on (for "spend this mana only to …" restrictions). */
-export interface Spend { spell?: CardDef; act?: Card; commander?: boolean; /** Throne of Eldraine draw ability: spend only mana of this color */ onlyColor?: string }
+export interface Spend { b4eAny?: boolean; spell?: CardDef; act?: Card; commander?: boolean; /** Throne of Eldraine draw ability: spend only mana of this color */ onlyColor?: string }
 export interface PayOpts { exclude?: number; convoke?: boolean; improvise?: boolean; wb?: number; spend?: Spend; delve?: boolean; channel?: boolean; /** Prefer these sources when several can pay (lands, convoke, delve, improvise). Pool is still spent first. */ prefer?: number[] }
 /** Restriction tag of a mana source's mana: '<code>:<chosen type>'. */
 const manaTag = (c: Card, i = 0) => { const m = def(c).mana?.[i]; if (!m?.only && !m?.uncounter) return undefined; const base = m.only === 'monoChosen' ? `monoChosen:${c.chosenColor ?? ''}` : `${m.only ?? 'any'}:${c.chosenType ?? ''}`; return m.uncounter ? base + '*Unc' : base; };
@@ -1118,6 +1161,7 @@ export function pay(g: Game, p: Player, cost: Cost, o: PayOpts = {}) { const s =
 export function tapForMana(g: Game, pid: number, uid: number, ai = 0) {
   const p = g.players[pid]; const c = p.battlefield.find(x => x.uid === uid);
   if (!c || !autoMana(def(c).mana?.[0]) || !canTapNow(c) || g.winner !== null || hasKw(c, '_cantactivate')) return false;
+  if (oppCreatureActBlocked(g, pid, c)) return false;
   if (g.active !== pid && hasPStatic(g, [g.active], 'oppsCantAct')) { const d0 = def(c); if (d0.types.includes('Artifact') || d0.types.includes('Creature') || d0.types.includes('Enchantment')) return false; }
   if (!def(c).mana?.[ai] || !autoMana(def(c).mana![ai])) return false;
   const mb = def(c).mana![ai]; if (mb.cost && !planPayment(p, mb.cost, { exclude: c.uid })) return false; if (mb.cost && !pay(g, p, mb.cost, { exclude: c.uid })) return false;
@@ -1902,6 +1946,18 @@ const costedManaAbs = (c: Card): ActAbility[] => (def(c).mana ?? []).map((m, i):
 } as ActAbility) : null).filter((a): a is ActAbility => !!a);
 export function abilitiesOf(g: Game, c: Card): ActAbility[] {
   const base = [...(def(c).abilities ?? []), ...costedManaAbs(c)];
+  if ((def(c) as CardDef & { copyOppActs?: boolean }).copyOppActs && g.players.some(p => p.battlefield.includes(c))) {
+    const extra: ActAbility[] = [];
+    for (const q of g.players) { if (q.id === ctl(c) || q.lost) continue; for (const x of q.battlefield) { if (!isType(x, 'Creature')) continue;
+      for (const a of def(x).abilities ?? []) if (a.loyalty === undefined) extra.push({ ...a, b4eAny: true, label: `${def(x).name}: ${a.label}` } as ActAbility);
+      for (const m of def(x).mana ?? []) {
+        const tag = m.only || m.uncounter ? `${m.only ?? 'any'}:${x.chosenType ?? ''}${m.uncounter ? '*Unc' : ''}` : undefined;
+        const ab: ActAbility & { b4eAny?: boolean } = { label: `${def(x).name}: Add mana${m.only ? ' (restricted)' : ''}`, tap: m.tap !== false, sac: m.sac, mana: m.cost, manaAb: true, b4eAny: true, cond: m.cond, effects: [{ op: 'addMana', mana: m.add, n: m.n ?? 1, b4eTag: tag, b4ePain: m.pain } as Effect] };
+        extra.push(ab);
+      }
+    } }
+    return [...base, ...extra];
+  }
   if (!def(c).copyActs) return base;
   const p = g.players[ctl(c)];
   const extra: ActAbility[] = [];
@@ -1912,10 +1968,16 @@ export function abilitiesOf(g: Game, c: Card): ActAbility[] {
   }
   return [...base, ...extra];
 }
+/** Drana and Linvala: activated abilities of creatures your opponents control can't be activated. */
+function oppCreatureActBlocked(g: Game, pid: number, c: Card): boolean {
+  if (!isType(c, 'Creature')) return false;
+  return g.players.some(q => q.id !== pid && !q.lost && q.battlefield.some(s => ctl(s) !== pid && (def(s).statics ?? []).some(st => (st.k as string) === 'oppCreaturesCantAct')));
+}
 export function canActivate(g: Game, pid: number, c: Card, i: number) {
   const a = abilitiesOf(g, c)[i]; const p = g.players[pid];
   if (!a || !abZoneOk(p, c, a)) return false;
   if (hasKw(c, '_cantactivate')) return false;
+  if (oppCreatureActBlocked(g, pid, c)) return false;
   if (g.active !== pid && hasPStatic(g, [g.active], 'oppsCantAct')) { const d0 = def(c); if (d0.types.includes('Artifact') || d0.types.includes('Creature') || d0.types.includes('Enchantment')) return false; }
   if (a.oppOnly ? c.owner === pid : c.owner !== pid) return false;
   if (a.door !== undefined && !(c.unlocked ?? []).includes(a.door)) return false;
@@ -1946,7 +2008,7 @@ export function canActivate(g: Game, pid: number, c: Card, i: number) {
   const cut = (def(c).equipColorLess && a.equip ? Math.max(0, ...creatures(p).map(x => def(x).colors.length), 0) : 0) + (a.lessLegend ? p.battlefield.filter(x => def(x).legendary && isType(x, 'Creature')).length : 0);
   const cut2 = actLessCut(g, pid, c, a, a.mana);
   if (a.equip && forgeFreeOk(g, pid)) return true;
-  return !!planPayment(p, { ...a.mana, generic: Math.max(0, a.mana.generic - cut - cut2), x: 0 }, { exclude: a.tap ? c.uid : undefined, wb: a.wb, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined } });
+  return !!planPayment(p, { ...a.mana, generic: Math.max(0, a.mana.generic - cut - cut2), x: 0 }, { exclude: a.tap ? c.uid : undefined, wb: a.wb, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined, b4eAny: !!(a as ActAbility & { b4eAny?: boolean }).b4eAny } });
 }
 const valueOf = (g: Game, c: Card) => (isType(c, 'Creature') ? power(g, c) + toughness(g, c) : cmc(def(c))) + (c.token ? -2 : 0) + (isCommander(g, c) ? 20 : 0) + (isType(c, 'Land') ? 3 : 0);
 export function activate(g: Game, pid: number, uid: number, i: number, opt?: Target | ActOpts) {
@@ -1959,8 +2021,8 @@ export function activate(g: Game, pid: number, uid: number, i: number, opt?: Tar
   // costs
   const forgeFree = !!a.equip && forgeFreeOk(g, pid);
   if (a.equip) { if (p.equipActT !== g.turn) { p.equipActT = g.turn; p.equipActN = 0; } p.equipActN = (p.equipActN ?? 0) + 1; }
-  if (a.mana && !forgeFree) { const cost = { ...a.mana, generic: a.mana.generic + (a.mana.x ?? 0) * (o.x ?? 0) + wardCost(g, pid, ts) + merfolkTax(g, pid, ts, 'taxAct'), life: (a.mana.life ?? 0) + wardLifeCost(g, pid, ts), x: 0 }; if (def(c).equipColorLess && a.equip) { const tgt = ts.map(t => t?.card !== undefined ? findCard(g, t.card) : undefined).find(x => x && isType(x, 'Creature')); cost.generic = Math.max(0, cost.generic - (tgt ? def(tgt).colors.length : 0)); } if (a.lessLegend) cost.generic = Math.max(0, cost.generic - p.battlefield.filter(x => def(x).legendary && isType(x, 'Creature')).length); if (a.equip && p.battlefield.filter(x => isType(x, 'Artifact')).length >= 3 && liveSources(g).some(s => ctl(s) === pid && (def(s).statics ?? []).some(st => st.k === 'equip0Metalcraft'))) cost.generic = 0; cost.generic = Math.max(0, cost.generic - actLessCut(g, pid, c, a, cost)); if (!pay(g, p, cost, { exclude: a.tap ? c.uid : undefined, wb: a.wb, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined }, prefer: o.prefer })) return false; }
-  else if ((wardCost(g, pid, ts) || wardLifeCost(g, pid, ts) || merfolkTax(g, pid, ts, 'taxAct')) && !pay(g, p, { generic: wardCost(g, pid, ts) + merfolkTax(g, pid, ts, 'taxAct'), life: wardLifeCost(g, pid, ts) }, { exclude: a.tap ? c.uid : undefined, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined }, prefer: o.prefer })) return false;
+  if (a.mana && !forgeFree) { const cost = { ...a.mana, generic: a.mana.generic + (a.mana.x ?? 0) * (o.x ?? 0) + wardCost(g, pid, ts) + merfolkTax(g, pid, ts, 'taxAct'), life: (a.mana.life ?? 0) + wardLifeCost(g, pid, ts), x: 0 }; if (def(c).equipColorLess && a.equip) { const tgt = ts.map(t => t?.card !== undefined ? findCard(g, t.card) : undefined).find(x => x && isType(x, 'Creature')); cost.generic = Math.max(0, cost.generic - (tgt ? def(tgt).colors.length : 0)); } if (a.lessLegend) cost.generic = Math.max(0, cost.generic - p.battlefield.filter(x => def(x).legendary && isType(x, 'Creature')).length); if (a.equip && p.battlefield.filter(x => isType(x, 'Artifact')).length >= 3 && liveSources(g).some(s => ctl(s) === pid && (def(s).statics ?? []).some(st => st.k === 'equip0Metalcraft'))) cost.generic = 0; cost.generic = Math.max(0, cost.generic - actLessCut(g, pid, c, a, cost)); if (!pay(g, p, cost, { exclude: a.tap ? c.uid : undefined, wb: a.wb, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined, b4eAny: !!(a as ActAbility & { b4eAny?: boolean }).b4eAny }, prefer: o.prefer })) return false; }
+  else if ((wardCost(g, pid, ts) || wardLifeCost(g, pid, ts) || merfolkTax(g, pid, ts, 'taxAct')) && !pay(g, p, { generic: wardCost(g, pid, ts) + merfolkTax(g, pid, ts, 'taxAct'), life: wardLifeCost(g, pid, ts) }, { exclude: a.tap ? c.uid : undefined, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined, b4eAny: !!(a as ActAbility & { b4eAny?: boolean }).b4eAny }, prefer: o.prefer })) return false;
   { const wbl = wardBlightAmounts(g, pid, ts); const used: number[] = []; for (const n of wbl) { const uid = pickBlightUid(g, pid, used); if (uid === undefined || !payBlight(g, pid, n, uid)) return false; used.push(uid); } }
   const lki = isType(c, 'Creature') && p.battlefield.includes(c) ? { p: power(g, c), t: toughness(g, c) } : undefined;
   if (a.tap) c.tapped = true;
@@ -2022,6 +2084,7 @@ function trigMatches(g: Game, src: Card, t: TriggerDef, type: string, ev: GameEv
     if (t.evF) { const that = evCard ?? subj; if (!that || !matches(g, that, t.evF, me, src.uid)) return false; }
     if (t.kindF && ev.kind !== t.kindF) return false;
     if (t.zoneFrom && ev.from !== t.zoneFrom) return false;
+    if ((t as TriggerDef & { b4eFromExile?: boolean }).b4eFromExile && (!subj || subj.castFrom !== 'exile')) return false;
     if (t.filter === 'noncreature' && (!subj || isType(subj, 'Creature'))) return false;
     if (t.filter === 'instantSorcery' && (!subj || isPermanentCard(def(subj)))) return false;
     if (t.filter === 'nonland' && (!subj || isType(subj, 'Land'))) return false;
@@ -2416,7 +2479,9 @@ export function changeControl(g: Game, c: Card, to: number) {
   const from = g.players[c.owner]; if (c.owner === to || !from.battlefield.includes(c)) return;
   from.battlefield = from.battlefield.filter(x => x !== c); delete c.attacking; delete c.blocking; delete c.blockedBy; delete c.atkPw;
   if (c.realOwner === undefined) c.realOwner = c.owner; c.owner = to; if (c.realOwner === to) delete c.realOwner; c.sick = true;
-  g.players[to].battlefield.push(c); log(g, `${g.players[to].name} gains control of ${nm(c)}.`); layer(g);
+  g.players[to].battlefield.push(c); log(g, `${g.players[to].name} gains control of ${nm(c)}.`);
+  if (c.pair !== undefined) { const o = findCard(g, c.pair); if (o && o.pair === c.uid) { delete o.pair; log(g, `${nm(c)} and ${nm(o)} are no longer paired.`); } delete c.pair; }
+  layer(g);
 }
 /** Move a card from wherever it is to another zone. Tokens cease to exist off the battlefield; commanders go to the command zone instead of graveyard/exile. */
 let _cpN = 0;
@@ -2579,10 +2644,19 @@ export function enter(g: Game, c: Card, pid: number, o: { tapped?: boolean; atta
   for (const q of g.players) if (!q.lost && !q.blessing && q.battlefield.length >= 10 && q.battlefield.some(x => def(x).ascend)) { q.blessing = true; log(g, `${q.name} gets the city's blessing.`); }
   if (d.chooseType) { const opts = typeOptions(g, pid); setChosen(g, c, aiType(g, pid, opts.length ? opts : ['Human'])); if (p.human && g.started && !g.decision) g.decision = { key: `ctype:${c.uid}`, pid, kind: 'ctype', options: opts.length ? opts : ['Human'], text: `${d.name}: choose a creature type.`, src: c.id } as Decision; }
   if (d.chooseType && (d.statics ?? []).some(st => st.k === 'bannerKinship') && !(p.human && g.started && g.decision?.key === `ctype:${c.uid}`)) bannerCounters(g, c);
+  const clt = d as CardDef & { chooseLandType?: boolean };
+  if (clt.chooseLandType && !c.chosenType) {
+    const opts = [...LAND_BASIC];
+    const ai = opts.slice().sort((a, b) => p.identity.indexOf(LAND_COLOR[b]) - p.identity.indexOf(LAND_COLOR[a]))[0];
+    c.chosenType = p.identity.length ? ai : 'Forest';
+    if (p.human && g.started && !g.decision) g.decision = { key: `ltype:${c.uid}`, pid, kind: 'ctype', options: opts, text: `${d.name}: choose a basic land type.`, src: c.id } as Decision;
+  }
+  if (clt.chooseLandType && g.decision?.key === `ltype:${c.uid}`) { (c as Card & { shockAfter?: boolean }).shockAfter = true; }
   if (d.chooseColor && !c.chosenColor) { if (!p.human || !g.started) c.chosenColor = 'R'; else if (!g.decision) g.decision = { key: `ccol:${c.uid}`, pid, kind: 'color', options: [...COLORS], text: `${d.name}: choose a color.`, src: c.id } as Decision; }
   if (d.colorMana && !c.chosenColor) { const opts = COLORS.filter(k => k !== d.colorMana); if (!p.human || !g.started) c.chosenColor = opts[0]; else if (!g.decision) g.decision = { key: `ccol:${c.uid}`, pid, kind: 'color', options: opts, text: `${d.name}: choose a color other than ${d.colorMana}.`, src: c.id } as Decision; }
   if (d.shock && !c.tapped) {
-    if (p.human && g.started) { c.tapped = true; g.decision = { key: `shock:${c.uid}`, pid, kind: 'may', text: `Pay ${d.shock} life so ${d.name} enters untapped?`, src: c.id } as Decision; }
+    if (clt.chooseLandType && !p.human && !(p.life > 12 && g.active === pid)) c.tapped = true;
+    else if (p.human && g.started) { c.tapped = true; g.decision = { key: `shock:${c.uid}`, pid, kind: 'may', text: `Pay ${d.shock} life so ${d.name} enters untapped?`, src: c.id } as Decision; }
     else if (!p.human && p.life > 12 && g.active === pid) loseLife(g, pid, d.shock); else c.tapped = true;
   }
   p.battlefield.push(c); c.tapSeen = !!c.tapped;
@@ -3121,6 +3195,9 @@ export function answerDecision(g: Game, a: unknown) {
     g.pending = [...others, ...mine].sort((x, y) => ((x.controller - g.active + N) % N) - ((y.controller - g.active + N) % N));
     g.ordered = true; flushTriggers(g); return true;
   }
+  if (d.key.startsWith('ltype:')) { const c = findCard(g, +d.key.slice(6)); if (c) { c.chosenType = String(a); log(g, `${g.players[d.pid].name} chooses ${c.chosenType} for ${nm(c)}.`); layer(g);
+      if ((c as Card & { shockAfter?: boolean }).shockAfter) { delete (c as Card & { shockAfter?: boolean }).shockAfter; checkState(g); g.decision = { key: `shock:${c.uid}`, pid: d.pid, kind: 'may', text: `Pay ${def(c).shock ?? 2} life so ${def(c).name} enters untapped?`, src: c.id } as Decision; return true; } }
+    checkState(g); if (!g.res && g.priority !== null) flushTriggers(g); return true; }
   if (d.key.startsWith('ctype:')) { const c = findCard(g, +d.key.slice(6)); if (c) { setChosen(g, c, String(a)); log(g, `${g.players[d.pid].name} chooses ${c.chosenType} for ${nm(c)}.`); if ((def(c).statics ?? []).some(st => st.k === 'bannerKinship')) bannerCounters(g, c); layer(g); } checkState(g); if (!g.res && g.priority !== null) flushTriggers(g); return true; }
   if (d.key.startsWith('ccol:')) { const c = findCard(g, +d.key.slice(5)); if (c) { c.chosenColor = String(a) as Color; log(g, `${g.players[d.pid].name} chooses ${c.chosenColor} for ${nm(c)}.`); layer(g); } checkState(g); if (!g.res && g.priority !== null) flushTriggers(g); return true; }
   if (d.key.startsWith('shock:')) { const c = findCard(g, +d.key.slice(6)); if (c && a) { loseLife(g, d.pid, def(c).shock ?? 2); c.tapped = false; log(g, `${g.players[d.pid].name} pays ${def(c).shock} life; ${nm(c)} is untapped.`); } checkState(g); if (!g.res && g.priority !== null) flushTriggers(g); return true; }
@@ -3756,8 +3833,10 @@ function execBody(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       const syms = raw.length ? raw : ['C'];
       const mi2 = (e as Effect & { manaIdx?: number }).manaIdx; const msrc = locate(g, ctx.item.sourceUid)?.c;
       if (msrc && ctx.item.kind === 'ability' && (mi2 === undefined || def(msrc).mana?.[mi2]?.tap !== false) && (mi2 !== undefined || ctx.item.manaTap)) k *= manaMult(msrc);
+      const b4t = (e as Effect & { b4eTag?: string }).b4eTag;
+      if ((e as Effect & { b4ePain?: number }).b4ePain) { const pc = findCard(g, ctx.item.sourceUid); dealDamage(g, ctx.item.sourceId, pc, { player: me }, (e as Effect & { b4ePain?: number }).b4ePain!); }
       const mi = (e as Effect & { manaIdx?: number }).manaIdx; const mtg = mi !== undefined && ctx.item.sourceUid !== undefined ? manaTag(locate(g, ctx.item.sourceUid)?.c ?? ({ id: ctx.item.sourceId } as Card), mi) : undefined;
-      for (let i = 0; i < k; i++) for (const s of syms) { const sym = s === 'IDENTITY' ? (P.identity.length ? P.identity.join('|') : 'C') : s; P.pool.push(mtg ? sym + '@' + mtg : e.kind === 'opal' ? sym + '@opal' : e.kind === 'commander' ? sym + '@commander:' : e.kind === 'keep' ? sym + '@keep' : sym); }
+      for (let i = 0; i < k; i++) for (const s of syms) { const sym = s === 'IDENTITY' ? (P.identity.length ? P.identity.join('|') : 'C') : s; P.pool.push(b4t ? sym + '@' + b4t : mtg ? sym + '@' + mtg : e.kind === 'opal' ? sym + '@opal' : e.kind === 'commander' ? sym + '@commander:' : e.kind === 'keep' ? sym + '@keep' : sym); }
       g.lastMana = Array.from({ length: k }, () => syms).flat();
       log(g, `${P.name} adds ${Array.from({ length: k }, () => syms.map(s => `{${s === 'ANY' ? '★' : s}}`).join('')).join('')} (floating).`);
       break;
