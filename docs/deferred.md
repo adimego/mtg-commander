@@ -320,3 +320,30 @@ Audit fixes shipped with 4c:
 - "X target" spells other than Heliod's Intervention (fixed in #55) still let you choose fewer than X targets.
 
 Known approximations (pre-existing): Propaganda / Ghostly Prison / Sphere of Safety attack taxes are paid automatically whenever the attacker can pay; the attacker isn't asked whether to pay.
+
+### Exactness fixes after 4c (PR #57)
+
+- "X target …" (not "up to X target …"): every supported spell or ability with such a target group now needs exactly X targets, unless fewer legal targets exist (same rule as the Heliod's Intervention fix in #55). About 36 cards were affected, including By Force, Curse of the Swine, Candelabra of Tawnos, Death Denied, Reality Spasm and Shigeki's channel. "Up to X target" still allows fewer.
+- Propaganda, Ghostly Prison and Sphere of Safety: a human attacking player is now asked, for each attacking creature, whether to pay that creature's attack tax. A creature whose tax isn't paid doesn't attack. Creatures that must attack, and AI attackers, still pay automatically when they can.
+
+### Popular Batch 4d (copy effects; search and look-at-top)
+
+Supported in Batch 4d (42 of 47): Sakashima of a Thousand Faces; Thousand-Year Storm; Rings of Brighthearth; Phantasmal Image; Feldon of the Third Path; Illusionist's Bracers; The Scarab God; Molten Duplication; Jaxis, the Troublemaker; Vaultborn Tyrant; Jin-Gitaxias, Progress Tyrant; Delina, Wild Mage; Lithoform Engine; Lazotep Quarry; For the Common Good; Auton Soldier; Krosan Verge; Mishra's Bauble; Recruiter of the Guard; Twilight Prophet; Dark Confidant; Scapeshift; Wandering Archaic // Explore the Vastlands; Genesis Wave; Bonehoard Dracosaur; Waterlogged Teachings // Inundated Archive; Grisly Salvage; Coiling Oracle; Fauna Shaman; Planar Genesis; Fomori Vault; Consuming Aberration; Traverse the Outlands; Moonsilver Key; Praetor's Grasp; Hoarding Broodlord; Shigeki, Jukai Visionary; Circuitous Route; Demonic Counsel; Monster Manual // Zoological Study; Wild Magic Surge; Party Thrasher.
+
+#### Deferred from popular Batch 4d (still Limited)
+
+- Silent Hallcreeper: "choose one that hasn't been chosen" includes a mode that targets ("becomes a copy of another target creature you control"). The mode has to be chosen as the trigger goes on the stack so its target can be chosen then; the engine picks modes like this on resolution, so the targeting can't be exact.
+- Twinning Staff: "if you would copy a spell one or more times, instead copy it that many times plus an additional time" is a replacement effect over every spell-copying effect. Spell copies are created in about a dozen separate places in the engine, and the extra copy may get new targets. There's no single hook that counts copies per copying event, so it can't be exact yet.
+- Gifts Ungiven: "target opponent chooses two of those cards" is an opponent choice (kept deferred by default).
+- Scheming Symmetry: "each of them searches their library" lets a targeted opponent choose which card goes on top of their library. That's an opponent choice (kept deferred by default).
+- Invasion of Ikoria // Zilortha, Apex of Ikoria: Zilortha's "for each non-Human creature you control, you may have that creature assign its combat damage as though it weren't blocked" needs a per-creature choice during combat damage assignment, which isn't modelled. The Siege is only fully supported if both faces are, so the card stays deferred.
+
+Fixes shipped with 4d:
+- Jin-Gitaxias, Progress Tyrant: "triggers only once each turn" was tracked once per permanent, so its copy trigger used up its counter trigger for the turn. It's now tracked per trigger.
+- Demonic Counsel: the generic Demon search stayed in place next to the delirium script, so it searched twice. It now searches once.
+- Genesis Wave: revealed cards were removed from the library before the choice and lost. They now go to the battlefield or graveyard correctly.
+- Bonehoard Dracosaur: creating the Treasure token crashed the game (unknown token). Fixed.
+- Back-face and adventure lines (prefixed "back face:" / "adventure:") were only added after card scripts ran, so scripts couldn't support them. Scripts now get a second pass over those lines (Explore the Vastlands, Zoological Study).
+- "Return this permanent to its owner's hand" as an activation cost (Shigeki, Jukai Visionary; also Rootha, Mercurial Artist) did nothing, so the permanent stayed on the battlefield. It now returns to hand as the ability is activated.
+
+Known approximations (pre-existing): Deflecting Palm can't choose sources in hidden opponent zones. The older myriad implementation (soc.ts) always creates the tokens, only attacks players (not planeswalkers) and ignores "you may". Face-down exiled cards are shown face up in the exile viewer to anyone who opens that zone.

@@ -5,7 +5,7 @@ import type { ScryCard } from './import/scryfall';
 import * as decks from './import/deck';
 import { createPortal } from 'react-dom';
 import { DragEvent, type ReactElement, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { foretoldSrc } from './engine/engine';
+import { foretoldSrc, exileConvoke } from './engine/engine';
 import type { Filter } from './engine/types';
 import { backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, canNinjutsu, ninjutsu, sneakRets, emblemsOf, teamworkPick, modesMax, spellSlotsGift, sorceryTiming, Game, Card, CardDef, Target, TargetSpec, StackItem, Cost, newGame, layer, startGame, mulligan, def, isType, isTypeOrSub, hasKw, power, toughness, costOf, canCast, canPlayLand, castSpell, playLand, validTarget, canAttack, declareAttackers, declareBlockers, attackers, canBlock, opponents, findCard, locate, COLORS, STEPS, DECKS, CARDS, manaAvailable, pass, activate, canActivate, chooseTriggerTargets, describeTarget, validSlot, spellSlots, abilitySlots, trigSlots, answerDecision, maxX, modeRange, castZone, tapForMana, ctr, costText, defenders, isCommander, blockReason, menaceShort, registerCards, omniOn, topLook, topCastable, faceCommanders, visibleSpell, log, checkState, abilitiesOf, canUnlockDoor, unlockDoor, spellReplicate , evokeCost, wardBlightAmounts, payBlight, crewCands, broodshipCastOk, broodshipLandCands, manaSources, planPayment} from './engine/engine';
 import { AI_RANDOM, buildAiPool, normalizeAiPicks, resolveAiDecks } from './setup/aiDecks';
@@ -1167,7 +1167,7 @@ export default function App() {
         const cost = flow.kind === 'ability' && flowAb?.mana
           ? { ...flowAb.mana, generic: (flowAb.mana.generic ?? 0) + (flowAb.mana.x ?? 0) * (flow.x ?? 0), x: 0 }
           : costOf(g, flowCard, { kicked: flow.kicked, x: flow.x, warp: flow.warp, morph: flow.morph, impending: flow.impending, fuse: flow.fuse, door: flow.door, replicate: flow.replicate, squad: flow.squad, evoke: flow.alt === 'evoke', webSling: flow.alt === 'web', free: flow.alt === 'free', omni: flow.alt === 'omni', surge: flow.alt === 'surge', sneak: flow.sneak, modes: flow.modes, targets: flow.ts });
-        const convoke = !!(d.convoke && flow.kind === 'cast');
+        const convoke = !!((d.convoke || exileConvoke(g, HUMAN, flowCard, d)) && flow.kind === 'cast');
         const improvise = !!(d.improvise && flow.kind === 'cast');
         const delve = !!(d.delve && flow.kind === 'cast');
         const spend = flow.kind === 'ability' ? { act: flowCard } : { spell: d, commander: isCommander(g, flowCard) };

@@ -579,4 +579,181 @@ export const B4_SCRIPTS: Record<string, Record<string, Patch>> = {
     "~ can't attack a player it has already attacked this turn": d => { d.noReattack = true; },
   },
 };
+
+// ======================= Popular Batch 4d: copies, search and look-at-top =======================
+const D = (kind: string, extra: Partial<Effect> = {}): Effect => ({ op: 'script', kind: 'b4d:' + kind, ...extra });
+const YOUR_CREATURE_T: TSlot = { who: 'perm', f: { types: ['Creature'], ctrl: 'you' }, harm: false };
+const B4D_SCRIPTS: Record<string, Record<string, Patch>> = {
+  'Sakashima of a Thousand Faces': {
+    "you may have ~ enter as a copy of another creature you control, except it has ~'s other abilities": d => { (d.asEnters ??= []).push(D('sakashima')); },
+    'the "legend rule" doesn\'t apply to permanents you control': d => st(d, { k: 'noLegendRuleAll', who: 'self' }),
+  },
+  'Thousand-Year Storm': {
+    "whenever you cast an instant or sorcery spell, copy it for each other instant and sorcery spell you've cast before it this turn. you may choose new targets for the copies": d =>
+      trig(d, T('cast', [D('tys')], { pl: 'you', f: { anyType: ['Instant', 'Sorcery'] }, label: 'copy it for each other instant and sorcery cast before it this turn' })),
+  },
+  'Rings of Brighthearth': {
+    "whenever you activate an ability, if it isn't a mana ability, you may pay {2}. if you do, copy that ability. you may choose new targets for the copy": d =>
+      trig(d, T('activate', [D('rings')], { pl: 'you', label: 'you may pay {2} to copy that ability' })),
+  },
+  "Phantasmal Image": {
+    'you may have ~ enter as a copy of any creature on the battlefield, except it\'s an illusion in addition to its other types and it has "when ~ becomes the target of a spell or ability, sacrifice it."': d => { (d.asEnters ??= []).push(D('phantasmal')); },
+  },
+  'Feldon of the Third Path': {
+    "{2}{r}, {t}: create a token that's a copy of target creature card in your graveyard, except it's an artifact in addition to its other types. it gains haste. sacrifice it at the beginning of the next end step": d =>
+      abil(d, { label: "Create a hasty artifact token copy of target creature card in your graveyard; sacrifice it at the next end step", mana: cost(2, { R: 1 }), tap: true, tslots: [{ who: 'card', f: { types: ['Creature'] }, zoneOwner: 'you', harm: false }], effects: [D('feldon')] }),
+  },
+  "Illusionist's Bracers": {
+    "whenever an ability of equipped creature is activated, if it isn't a mana ability, copy that ability. you may choose new targets for the copy": d =>
+      trig(d, T('activate', [D('bracers')], { subj: 'attached', label: 'copy that ability' })),
+  },
+  'The Scarab God': {
+    "at the beginning of your upkeep, each opponent loses x life and you scry x, where x is the number of zombies you control": d =>
+      trig(d, T('upkeep', [D('scarabUpkeep')], { pl: 'you', label: 'opponents lose X, scry X' })),
+    "{2}{u}{b}: exile target creature card from a graveyard. create a token that's a copy of it, except it's a 4/4 black zombie": d =>
+      abil(d, { label: "Exile target creature card from a graveyard; create a 4/4 black Zombie token copy of it", mana: cost(2, { U: 1, B: 1 }), tslots: [{ who: 'card', f: { types: ['Creature'] }, zoneOwner: 'any', harm: false }], effects: [D('scarabGod')] }),
+    "when ~ dies, return it to its owner's hand at the beginning of the next end step": d =>
+      trig(d, T('dies', [D('scarabDies')], { subj: 'self', label: "return it to its owner's hand at the next end step" })),
+  },
+  'Molten Duplication': {
+    "create a token that's a copy of target artifact or creature you control, except it's an artifact in addition to its other types. it gains haste until end of turn. sacrifice it at the beginning of the next end step": d =>
+      spell(d, [D('moltenDup')], [{ who: 'perm', f: { anyType: ['Artifact', 'Creature'], ctrl: 'you' }, harm: false }]),
+  },
+  'Jaxis, the Troublemaker': {
+    '{r}, {t}, discard a card: create a token that\'s a copy of another target creature you control. it gains haste and "when ~ dies, draw a card." sacrifice it at the beginning of the next end step. activate only as a sorcery': d =>
+      abil(d, { label: 'Discard a card: create a token copy of another target creature you control', mana: cost(0, { R: 1 }), tap: true, discard: 1, sorcery: true, tslots: [{ ...YOUR_CREATURE_T, f: { types: ['Creature'], ctrl: 'you', other: true } }], effects: [D('jaxis')] }),
+  },
+  'Vaultborn Tyrant': {
+    "when ~ dies, if it's not a token, create a token that's a copy of it, except it's an artifact in addition to its other types": d =>
+      trig(d, T('dies', [D('vaultborn')], { subj: 'self', ifc: { k: 'not', c: { k: 'token' } } as never, label: "create an artifact token copy of it" })),
+  },
+  'Jin-Gitaxias, Progress Tyrant': {
+    'whenever you cast an artifact, instant, or sorcery spell, copy that spell. you may choose new targets for the copy. this ability triggers only once each turn': d =>
+      trig(d, T('cast', [D('jinCopy')], { pl: 'you', f: { anyType: ['Artifact', 'Instant', 'Sorcery'] }, once: true, label: 'copy that spell' })),
+    'whenever an opponent casts an artifact, instant, or sorcery spell, counter that spell. this ability triggers only once each turn': d =>
+      trig(d, T('cast', [D('jinCounter')], { pl: 'opp', f: { anyType: ['Artifact', 'Instant', 'Sorcery'] }, once: true, label: 'counter that spell' })),
+  },
+  'Delina, Wild Mage': {
+    'whenever ~ attacks, choose target creature you control, then roll a d20': d =>
+      trig(d, T('attacks', [D('delina')], { subj: 'self', label: 'choose target creature you control, then roll a d20', tslots: [YOUR_CREATURE_T] })),
+    '1—14 | create a tapped and attacking token that\'s a copy of that creature, except it\'s not legendary and it has "at end of combat, exile ~."': () => {},
+    '15—20 | create one of those tokens. you may roll again': () => {},
+  },
+  'Lithoform Engine': {
+    '{2}, {t}: copy target activated or triggered ability you control. you may choose new targets for the copy': d =>
+      abil(d, { label: 'Copy target activated or triggered ability you control', mana: cost(2), tap: true, tslots: [{ who: 'ability', f: { ctrl: 'you' }, harm: false }], effects: [D('copyAbil')] }),
+    '{4}, {t}: copy target permanent spell you control': d =>
+      abil(d, { label: 'Copy target permanent spell you control', mana: cost(4), tap: true, tslots: [{ who: 'spell', f: { ctrl: 'you', permanent: true } as never, harm: false }], effects: [D('copyPermSpell')] }),
+  },
+  'Lazotep Quarry': {
+    "{x}{2}, {t}, sacrifice a desert: exile target creature card with mana value x from your graveyard. create a token that's a copy of it, except it's a 4/4 black zombie. activate only as a sorcery": d =>
+      abil(d, { label: "Exile target creature card with mana value X from your graveyard; create a 4/4 black Zombie token copy of it", mana: { generic: 2, x: 1 }, xFromMana: true, tap: true, sacF: { f: { types: ['Desert'] }, n: 1 }, sorcery: true, tslots: [{ who: 'card', f: { types: ['Creature'], mvEqX: true }, zoneOwner: 'you', harm: false }], effects: [D('lazotep')] }),
+  },
+  'For the Common Good': {
+    'create x tokens that are copies of target token you control. then tokens you control gain indestructible until your next turn. you gain 1 life for each token you control': d =>
+      spell(d, [D('commonGood')], [{ who: 'perm', f: { token: true, ctrl: 'you' }, harm: false }]),
+  },
+  'Auton Soldier': {
+    "you may have ~ enter as a copy of any creature on the battlefield, except it isn't legendary, is an artifact in addition to its other types, and has myriad": d => { (d.asEnters ??= []).push(D('auton')); },
+  },
+  'Krosan Verge': {
+    '{2}, {t}, sacrifice ~: search your library for a forest card and a plains card, put them onto the battlefield tapped, then shuffle': d =>
+      abil(d, { label: 'Search for a Forest card and a Plains card, onto the battlefield tapped', mana: cost(2), tap: true, sac: true, effects: [D('krosanVerge')] }),
+  },
+  "Mishra's Bauble": {
+    "{t}, sacrifice ~: look at the top card of target player's library. draw a card at the beginning of the next turn's upkeep": d =>
+      abil(d, { label: "Look at the top card of target player's library; draw at the next turn's upkeep", tap: true, sac: true, tslots: [{ who: 'player', harm: false }], effects: [D('bauble')] }),
+  },
+  'Recruiter of the Guard': {
+    'when ~ enters, you may search your library for a creature card with toughness 2 or less, reveal it, put it into your hand, then shuffle': d =>
+      trig(d, T('etb', [D('recruiter')], { subj: 'self', label: 'you may search for a creature with toughness 2 or less' })),
+  },
+  'Twilight Prophet': {
+    "at the beginning of your upkeep, if you have the city's blessing, reveal the top card of your library and put it into your hand. each opponent loses x life and you gain x life, where x is that card's mana value": d =>
+      trig(d, T('upkeep', [D('twilight')], { pl: 'you', ifc: { k: 'blessing' }, label: "reveal the top card; opponents lose X, you gain X" })),
+  },
+  'Dark Confidant': {
+    'at the beginning of your upkeep, reveal the top card of your library and put that card into your hand. you lose life equal to its mana value': d =>
+      trig(d, T('upkeep', [D('confidant')], { pl: 'you', label: 'reveal the top card, put it into your hand, lose life equal to its mana value' })),
+  },
+  'Scapeshift': {
+    'sacrifice any number of lands. search your library for up to that many land cards, put them onto the battlefield tapped, then shuffle': d => spell(d, [D('scapeshift')]),
+  },
+  'Wandering Archaic // Explore the Vastlands': {
+    'back face: each player looks at the top five cards of their library and may reveal a land card and/or an instant or sorcery card from among them. each player puts the cards they revealed this way into their hand and the rest on the bottom of their library in a random order. each player gains 3 life': d => { if (d.back) d.back.spell = { effects: [D('exploreVastlands')] }; },
+  },
+  'Genesis Wave': {
+    "reveal the top x cards of your library. you may put any number of permanent cards with mana value x or less from among them onto the battlefield. then put all cards revealed this way that weren't put onto the battlefield into your graveyard": d => spell(d, [D('genesisWave')]),
+  },
+  'Bonehoard Dracosaur': {
+    'at the beginning of your upkeep, exile the top two cards of your library. you may play them this turn. if you exiled a land card this way, create a 3/1 red dinosaur creature token. if you exiled a nonland card this way, create a treasure token': d =>
+      trig(d, T('upkeep', [D('dracosaur')], { pl: 'you', label: 'exile the top two cards; Dinosaur / Treasure' })),
+  },
+  'Waterlogged Teachings // Inundated Archive': {
+    'search your library for an instant card or a card with flash, reveal it, put it into your hand, then shuffle': d => spell(d, [D('teachings')]),
+  },
+  'Grisly Salvage': {
+    'reveal the top five cards of your library. you may put a creature or land card from among them into your hand. put the rest into your graveyard': d => spell(d, [D('salvage')]),
+  },
+  'Coiling Oracle': {
+    "when ~ enters, reveal the top card of your library. if it's a land card, put it onto the battlefield. otherwise, put that card into your hand": d =>
+      trig(d, T('etb', [D('oracle')], { subj: 'self', label: 'reveal the top card' })),
+  },
+  'Fauna Shaman': {
+    '{g}, {t}, discard a creature card: search your library for a creature card, reveal it, put it into your hand, then shuffle': d =>
+      abil(d, { label: 'Discard a creature card: search for a creature card', mana: cost(0, { G: 1 }), tap: true, discard: 1, discardF: { types: ['Creature'] }, effects: [D('fauna')] }),
+  },
+  'Planar Genesis': {
+    "look at the top four cards of your library. you may put a land card from among them onto the battlefield tapped. if you don't, put a card from among them into your hand. put the rest on the bottom of your library in a random order": d => spell(d, [D('planarGenesis')]),
+  },
+  'Fomori Vault': {
+    '{3}, {t}, discard a card: look at the top x cards of your library, where x is the number of artifacts you control. put one of those cards into your hand and the rest on the bottom of your library in a random order': d =>
+      abil(d, { label: 'Discard a card: look at the top X (artifacts you control), put one into your hand', mana: cost(3), tap: true, discard: 1, effects: [D('fomori')] }),
+  },
+  'Consuming Aberration': {
+    "~'s power and toughness are each equal to the number of cards in your opponents' graveyards": d => { st(d, { k: 'pt', who: 'self', p: { cards: 'graveyard', pl: 'opps' }, t: { cards: 'graveyard', pl: 'opps' } }); },
+    'whenever you cast a spell, each opponent reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard': d =>
+      trig(d, T('cast', [D('aberration')], { pl: 'you', label: 'each opponent mills until a land' })),
+  },
+  'Traverse the Outlands': {
+    'search your library for up to x basic land cards, where x is the greatest power among creatures you control. put those cards onto the battlefield tapped, then shuffle': d => spell(d, [D('traverse')]),
+  },
+  'Moonsilver Key': {
+    '{1}, {t}, sacrifice ~: search your library for an artifact card with a mana ability or a basic land card, reveal it, put it into your hand, then shuffle': d =>
+      abil(d, { label: 'Search for an artifact card with a mana ability or a basic land card', mana: cost(1), tap: true, sac: true, effects: [D('moonsilver')] }),
+  },
+  "Praetor's Grasp": {
+    "search target opponent's library for a card and exile it face down. then that player shuffles. you may play that card for as long as it remains exiled": d =>
+      spell(d, [D('grasp')], [{ who: 'opp', harm: true }]),
+  },
+  'Hoarding Broodlord': {
+    'when ~ enters, search your library for a card, exile it face down, then shuffle. for as long as that card remains exiled, you may play it': d =>
+      trig(d, T('etb', [D('broodlord')], { subj: 'self', label: 'search for a card, exile it face down; you may play it' })),
+    'spells you cast from exile have convoke': d => { d.exileConvoke = true; },
+  },
+  'Shigeki, Jukai Visionary': {
+    '{1}{g}, {t}, return ~ to its owner\'s hand: reveal the top four cards of your library. you may put a land card from among them onto the battlefield tapped. put the rest into your graveyard': d =>
+      abil(d, { label: 'Reveal the top four; you may put a land onto the battlefield tapped', mana: cost(1, { G: 1 }), tap: true, returnSelf: true, effects: [D('shigeki')] }),
+  },
+  'Circuitous Route': {
+    'search your library for up to two basic land cards and/or gate cards, put them onto the battlefield tapped, then shuffle': d => spell(d, [D('circuitous')]),
+  },
+  'Demonic Counsel': {
+    'delirium — if there are four or more card types among cards in your graveyard, instead search your library for any card, put it into your hand, then shuffle': d => spell(d, [D('counsel')]),
+  },
+  'Monster Manual // Zoological Study': {
+    'adventure: mill five cards, then return a creature card milled this way to your hand': d => { if (d.back) d.back.spell = { effects: [D('zoological')] }; else spell(d, [D('zoological')]); },
+  },
+  'Wild Magic Surge': {
+    "destroy target permanent an opponent controls. its controller reveals cards from the top of their library until they reveal a permanent card that shares a card type with that permanent. they put that card onto the battlefield and the rest on the bottom of their library in a random order": d =>
+      spell(d, [D('wildSurge')], [{ who: 'perm', f: { ctrl: 'opp', notTypes: [] }, harm: true }]),
+  },
+  'Party Thrasher': {
+    'noncreature spells you cast from exile have convoke': d => { d.exileConvoke = true; },
+    'at the beginning of your first main phase, you may discard a card. if you do, exile the top two cards of your library, then choose one of them. you may play that card this turn': d =>
+      trig(d, T('firstMain', [D('thrasher')], { pl: 'you', label: 'you may discard; exile top two, choose one to play' })),
+  },
+};
+for (const [k, v] of Object.entries(B4D_SCRIPTS)) B4_SCRIPTS[k] = { ...(B4_SCRIPTS[k] ?? {}), ...v };
+
 void st; void cost;

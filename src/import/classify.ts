@@ -149,6 +149,8 @@ export function compileScry(c: ScryCard, opts?: GrammarOpts): Classified {
   // "Add X. Threshold — Add Y instead if ..." must be if/else, not both.
   { const fx = d.spell?.effects; if (fx && fx.length >= 2) { const last = fx[fx.length - 1]; if (last.op === 'if' && !last.else && fx.slice(0, -1).every(e => e.op === 'addMana')) d.spell!.effects = [{ op: 'if', cond: last.cond, sub: last.sub, else: fx.slice(0, -1) }]; } }
   res.unparsed.push(...prepUn);
+  // Back-face / adventure leftovers (prefixed "back face:" / "adventure:") are only known now; let card scripts handle them.
+  if (prepUn.length) applyScripts(c.name, d, res.unparsed, c.oracle_id);
   if (!res.unparsed.length && !problems.length) return maybeApplyGrammar({ def: d, support: 'auto', failures }, opts);
   const works = describeWorks(d);
   const why = formatLimitedWhy(res.unparsed, c.name, problems, failures);
