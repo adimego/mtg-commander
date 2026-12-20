@@ -1,6 +1,6 @@
 /** Runtime for EOC leftover scripts. Replay-safe via api.once / api.ask. */
 import type { Card, Game } from './engine';
-import { putInGy,
+import { emit, putInGy,
   addCounters, addDelayed, amt, CARDS, cmc, createToken, ctr, ctl, def, dealDamage, draw, enter, exileCard,
   findCard, isType, layer, locate, log, loseLife, moveCard, opponents, pay, phaseOut, power, sacrifice,
   shuffle,
@@ -259,6 +259,7 @@ export function runEocLeftovers(kind: string, api: FrcApi): boolean {
       break;
     }
     case 'myriadLand': {
+      emit(g, 'searchLib', { player: me });
       const basics = P.library.filter(c => def(c).basic && isType(c, 'Land'));
       if (!basics.length) { shuffle(g, P.library); break; }
       const pick = ask<number[]>(key, { pid: me, kind: 'pick', cards: basics, min: 0, max: 2, zone: 'library', text: `${srcName}: up to two basic lands that share a land type.` });

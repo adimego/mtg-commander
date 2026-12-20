@@ -1,6 +1,6 @@
 /** Runtime for SOC leftover scripts. Replay-safe via api.once / api.ask. */
 import type { Card, CardDef, Effect, Game, TokenSpec } from './engine';
-import { millCount, putInGy,
+import { emit, millCount, putInGy,
   addCounters, becomeCopy, CARDS, cmc, createToken, ctr, def, dealDamage, draw, enter, exileCard, findCard,
   isPermanentCard, isType, isTypeOrSub, locate, log, loseLife, moveCard, opponents, power, sacrifice, shuffle,
   subtypes, toughness, alive,
@@ -687,6 +687,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
       once('cj', () => {
         const more = () => opponents(g, me).some(o => o.battlefield.filter(c => isType(c, 'Land')).length > P.battlefield.filter(c => isType(c, 'Land')).length);
         let searched = false;
+        if (more()) emit(g, 'searchLib', { player: me });
         const findPlains = () => {
           const c = P.library.find(x => subtypes(def(x)).includes('Plains') || def(x).name === 'Plains');
           if (c) { P.library = P.library.filter(x => x !== c); enter(g, c, me, { tapped: true }); searched = true; }

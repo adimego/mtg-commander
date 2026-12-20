@@ -251,7 +251,7 @@ export function runB4Impl(kind: string, api: FrcApi): boolean {
       const src = findCard(g, ctx.item.sourceUid); if (!src || !allBf(g).includes(src)) return;
       const who = ctx.item.event?.player ?? g.active;
       if (ctl(src) !== who) changeControl(g, src, who);
-      if (src.tapped) { src.tapped = false; emit(g, 'untaps', { player: who }, src); }
+      if (src.tapped) { src.tapped = false; src.untapSeen = false; emit(g, 'untaps', { player: who }, src); }
       addCounters(g, src, '+1/+1', 1); src.kw = [...(src.kw ?? []), 'haste'];
       log(g, `${g.players[who].name} gains control of ${nm(src)}, untaps it, puts a +1/+1 counter on it; it gains haste until end of turn.`);
     }); break;

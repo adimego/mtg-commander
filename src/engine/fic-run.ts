@@ -1,6 +1,6 @@
 /** Runtime for FIC leftover scripts. Replay-safe via api.once / api.ask. */
 import type { Card, CardDef, Effect, Game, TokenSpec } from './engine';
-import { proliferateChoose, millCount, putInGy,
+import { emit, proliferateChoose, millCount, putInGy,
   addCounters, becomeCopy, CARDS, cmc, createToken, ctr, def, dealDamage, draw, enter, exileCard, findCard,
   isType, locate, log, loseLife, moveCard, opponents, power, sacrifice, shuffle,
   alive, changeControl, pay,
@@ -308,6 +308,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
         if (land) moveCard(g, land, 'graveyard');
         const searchBasic = (pid: number) => {
           const q = g.players[pid];
+          emit(g, 'searchLib', { player: pid });
           const basics = q.library.filter(c => isType(c, 'Land') && ((def(c).sub ?? []).includes('Basic') || ['Plains','Island','Swamp','Mountain','Forest'].includes(def(c).name)));
           const ok = q.library.filter(c => isType(c, 'Land') && ((def(c).sub ?? []).some(s => ['Plains','Island','Swamp','Mountain','Forest','Wastes'].includes(s)) || def(c).types.includes('Basic') || (def(c).name && ['Plains','Island','Swamp','Mountain','Forest'].includes(def(c).name))));
           const pool = ok.length ? ok : q.library.filter(c => isType(c, 'Land') && (def(c).sub ?? []).includes('Basic'));
@@ -655,6 +656,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
     }
     case 'rampantSearch': {
       const x = evC(ctx)?.lki?.p ?? (src ? power(g, src) : 0);
+      emit(g, 'searchLib', { player: me });
       const basics = P.library.filter(c => isType(c, 'Land') && (['Plains','Island','Swamp','Mountain','Forest','Wastes'].includes(def(c).name) || (def(c).sub ?? []).some(s => ['Plains','Island','Swamp','Mountain','Forest'].includes(s))));
       const pick = basics.length ? ask<number[]>(key, { pid: me, kind: 'pick', cards: basics, min: 0, max: Math.min(x, basics.length), zone: 'library', text: `Put up to ${x} basic lands onto the battlefield.` }) : [];
       once('rj', () => { for (const c of basics.filter(x => pick.includes(x.uid))) { P.library = P.library.filter(y => y !== c); enter(g, c, me, {}); } shuffle(g, P.library); });
@@ -694,6 +696,7 @@ export function runFicLeftovers(kind: string, api: FrcApi): boolean {
       const pickP = ask<number[]>(key, { pid: me, kind: 'pick', cards: perms, min: 1, max: 1, zone: 'battlefield', text: 'Remove a counter from a permanent you control.' });
       const host = perms.find(x => pickP.includes(x.uid)); if (!host) return true;
       const k0 = kindsOn(host)[0];
+      emit(g, 'searchLib', { player: me });
       const plains = P.library.filter(c => def(c).name === 'Plains' || (def(c).sub ?? []).includes('Plains'));
       once('sp', () => {
         addCounters(g, host, k0, -1);
