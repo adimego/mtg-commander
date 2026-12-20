@@ -46,6 +46,12 @@ async function returnCommander(page: Page) {
     });
     w.__ca.checkState();
   }, CMD);
+  // CR 903.9a: the owner chooses whether the commander goes to the command zone.
+  await page.waitForFunction(() => {
+    const g = (window as unknown as { __ca: { game: () => { decision: { key: string } | null } } }).__ca.game();
+    return !!g.decision && g.decision.key.startsWith('cmdzone:');
+  });
+  await page.evaluate(() => { (window as unknown as { __ca: { answerDecision: (a: unknown) => void } }).__ca.answerDecision(true); });
   await page.waitForFunction(id => {
     const g = (window as unknown as { __ca: { game: () => { players: { command: { id: string }[]; casts: Record<string, number> }[] } } }).__ca.game();
     const me = g.players[0];

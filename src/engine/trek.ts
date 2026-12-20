@@ -653,7 +653,7 @@ dealDamage(g, ctx.item.sourceId, src, { player: o.id }, dmg);
       once('h', () => {
         const c = top.find(x => x.uid === a[0]) ?? top[0];
         P.library = P.library.filter(x => !top.includes(x));
-        P.exile.push(c); c.exBy = src.uid; c.faceDown = true;
+        P.exile.push(c); c.exBy = src.uid; c.faceDown = true; c.fdSeen = [me];
         const rest = top.filter(x => x !== c);
         bottomRandom(g, P, rest);
         log(g, `${P.name} exiles a card face down with ${nm(src)} (hideaway).`);

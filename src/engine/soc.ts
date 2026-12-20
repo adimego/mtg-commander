@@ -2,7 +2,7 @@
 import type { Card, CardDef, Effect, Game, TokenSpec } from './engine';
 import { millCount, putInGy,
   addCounters, becomeCopy, CARDS, createToken, def, draw, findCard, isPermanentCard, isType, locate, log, loseLife, moveCard,
-  pay, planPayment, power, sacrifice,
+  pay, planPayment, power, sacrifice, canBeAttackedPw,
 } from './engine';
 import type { FrcApi } from './frc';
 import { runSocLeftovers } from './soc-leftovers-run';
@@ -57,17 +57,26 @@ export function runSoc(kind: string | undefined, api: FrcApi): boolean {
     case 'myriad': {
       if (!src || src.attacking === undefined) return true;
       const others = g.players.filter(o => o.id !== me && !o.lost && o.id !== src.attacking);
-      once('myriad', () => {
-        const base = CARDS[src.origId ?? src.id] ?? def(src);
-        for (const o of others) {
+      for (const o of others) {
+        if (!ask<boolean>(`${key}:my${o.id}`, { pid: me, kind: 'may', text: `Myriad: create a token copy of ${nm(src)} tapped and attacking ${o.name} or a planeswalker they control?` })) continue;
+        const pws = o.battlefield.filter(c => isType(c, 'Planeswalker') && canBeAttackedPw(g, c));
+        let pw: Card | undefined;
+        if (pws.length) {
+          const opts = [o.name, ...pws.map(nm)];
+          const pick = !g.players[me].human ? o.name : ask<string>(`${key}:pw${o.id}`, { pid: me, kind: 'color', options: opts, text: `Myriad: the token attacks ${o.name} or a planeswalker they control.` });
+          pw = pws.find(w => nm(w) === pick);
+        }
+        once(`my${o.id}`, () => {
+          const base = CARDS[src.origId ?? src.id] ?? def(src);
           const d: CardDef = { ...base, id: `${base.id}#myriad${g.nextUid}`, legendary: false };
+          d.typeLine = d.typeLine?.replace(/^Legendary /, '');
           CARDS[d.id] = d;
           const tok = createToken(g, me, d.id, { tapped: true, attackingLike: { ...src, attacking: o.id } as Card });
-          tok.attacking = o.id; tok.atkT = g.turn; tok.blockedBy = [];
-          log(g, `Myriad: a token copy of ${nm(src)} attacks ${o.name}.`);
+          tok.attacking = o.id; tok.atkT = g.turn; tok.blockedBy = []; if (pw) tok.atkPw = pw.uid; else delete tok.atkPw;
+          log(g, `Myriad: a token copy of ${nm(src)} attacks ${pw ? `${nm(pw)} (${o.name})` : o.name}.`);
           (g.delayed ??= []).push({ at: 'endCombat', turnAfter: g.turn - 1, controller: me, sourceId: ctx.item.sourceId, sourceUid: ctx.item.sourceUid, label: `exile ${nm(tok)} (myriad)`, effects: [{ op: 'exile', who: `uid:${tok.uid}` } as Effect] });
-        }
-      });
+        });
+      }
       return true;
     }
     case 'gravestorm': {

@@ -1,6 +1,6 @@
 /** Runtime bodies for Popular Batch 4d scripts (kinds prefixed 'b4d:'). Replay-safe via api.once / api.ask. */
 import type { Card, Game, StackItem } from './engine';
-import { CARDS, becomeCopy, chooseTargetsForCopy, opponents, power, toughness, subtypes, layer, planPayment, pay, runSub,
+import { canBeAttackedPw, CARDS, becomeCopy, chooseTargetsForCopy, opponents, power, toughness, subtypes, layer, planPayment, pay, runSub,
   addCounters, cmc, createToken, ctl, def, draw, emit, findCard, gainLife, isType, locate, log, loseLife, moveCard, sacrifice, shuffle, exileCard, putInGy, destroy, hasPStatic, rand, hasKw,
 } from './engine';
 import type { FrcApi } from './frc';
@@ -205,7 +205,7 @@ export function runB4dImpl(kind: string, api: FrcApi): boolean {
       const others = g.players.filter(o => o.id !== me && !o.lost && o.id !== src.attacking);
       for (const o of others) {
         if (!yes(api, `:my${o.id}`, me, `Myriad: create a token copy of ${nm(src)} tapped and attacking ${o.name} or a planeswalker they control?`)) continue;
-        const pws = o.battlefield.filter(c => isType(c, 'Planeswalker'));
+        const pws = o.battlefield.filter(c => isType(c, 'Planeswalker') && canBeAttackedPw(g, c));
         let pw: Card | undefined;
         if (pws.length) {
           const opts = [o.name, ...pws.map(nm)];
@@ -397,7 +397,7 @@ export function runB4dImpl(kind: string, api: FrcApi): boolean {
       if (pid === undefined) break;
       once('x', () => {
         const cs = searchZones(api, ':s', pid, () => true, 1, `${srcName}: search ${kind === 'grasp' ? `${g.players[pid].name}'s` : 'your'} library for a card.`);
-        for (const { c } of cs) { P.exile.push(c); c.faceDown = true; c.mayPlay = 1e9; c.playBy = me; log(g, `${P.name} exiles a card face down.`); }
+        for (const { c } of cs) { P.exile.push(c); c.faceDown = true; c.mayPlay = 1e9; c.playBy = me; c.fdSeen = [me]; log(g, `${P.name} exiles a card face down.`); }
         shuffle(g, g.players[pid].library);
       });
       break;

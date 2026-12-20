@@ -5,7 +5,7 @@ import type { ScryCard } from './import/scryfall';
 import * as decks from './import/deck';
 import { createPortal } from 'react-dom';
 import { DragEvent, type ReactElement, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { foretoldSrc, exileConvoke } from './engine/engine';
+import { foretoldSrc, exileConvoke, exileHiddenFrom } from './engine/engine';
 import type { Filter } from './engine/types';
 import { backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, canNinjutsu, ninjutsu, sneakRets, emblemsOf, teamworkPick, modesMax, spellSlotsGift, sorceryTiming, Game, Card, CardDef, Target, TargetSpec, StackItem, Cost, newGame, layer, startGame, mulligan, def, isType, isTypeOrSub, hasKw, power, toughness, costOf, canCast, canPlayLand, castSpell, playLand, validTarget, canAttack, declareAttackers, declareBlockers, attackers, canBlock, opponents, findCard, locate, COLORS, STEPS, DECKS, CARDS, manaAvailable, pass, activate, canActivate, chooseTriggerTargets, describeTarget, validSlot, spellSlots, abilitySlots, trigSlots, answerDecision, maxX, modeRange, castZone, tapForMana, ctr, costText, defenders, isCommander, blockReason, menaceShort, registerCards, omniOn, topLook, topCastable, faceCommanders, visibleSpell, log, checkState, abilitiesOf, canUnlockDoor, unlockDoor, spellReplicate , evokeCost, wardBlightAmounts, payBlight, crewCands, broodshipCastOk, broodshipLandCands, manaSources, planPayment} from './engine/engine';
 import { AI_RANDOM, buildAiPool, normalizeAiPicks, resolveAiDecks } from './setup/aiDecks';
@@ -14,7 +14,7 @@ import { StatusChips } from './StatusChips';
 import { sfx, soundOn, setSoundOn } from './sfx';
 import { CoachHint, nextHint, dismissHint, hintsBlocked, type HintId } from './CoachHints';
 import { needsBack, type BoardViews } from './setup/views';
-import { DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, TeamworkDialog, XDialog, ModesDialog, BlightCostDialog, WardBlightDialog, StationDialog, BroodshipDialog, PayManaDialog } from './Dialogs';
+import { FaceDownBack, DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, TeamworkDialog, XDialog, ModesDialog, BlightCostDialog, WardBlightDialog, StationDialog, BroodshipDialog, PayManaDialog } from './Dialogs';
 import type { TSlot, Modes } from './engine/types';
 import { tick, waitingForHuman, shouldAutoPass, PassOpts } from './engine/controller';
 import { groupTiles, stackCaption, crowdedCardWidth, pickFromStack, type Tile } from './stacks';
@@ -435,7 +435,9 @@ function ZoneViewer({ g, pid, zone, close, setHover, onPeek }: { g: Game; pid: n
   return (
     <div className="modal" onClick={close}><div className="mbox wide" onClick={e => e.stopPropagation()}>
       <h2>{g.players[pid].name}: {zone === 'graveyard' ? 'Graveyard' : 'Exile'} <span>({cards.length})</span><button className="x" onClick={close}>✕</button></h2>
-      <div className="zgrid">{cards.length ? cards.map(c => <div key={c.uid} className="zcard" onClick={() => onPeek({ id: c.id })} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}><CardFace d={def(c)} /></div>) : <p className="muted">Empty.</p>}</div>
+      <div className="zgrid">{cards.length ? cards.map(c => { const hid = zone === 'exile' && exileHiddenFrom(g, c, HUMAN); return hid
+        ? <div key={c.uid} className="zcard fdhidden" data-hidden="1"><FaceDownBack /></div>
+        : <div key={c.uid} className="zcard" onClick={() => onPeek({ id: c.id })} onMouseEnter={() => setHover({ id: c.id })} onMouseLeave={() => setHover(null)}><CardFace d={def(c)} /></div>; }) : <p className="muted">Empty.</p>}</div>
     </div></div>
   );
 }
@@ -543,7 +545,7 @@ export default function App() {
   // a back face / Adventure chosen in hand turns face up again if the cast is cancelled
   useEffect(() => { const gg = gref.current; if (!gg || pending) return; const hs = gg.players[HUMAN].hand.filter(c => c.face); if (hs.length) act(() => hs.forEach(frontFace)); }, [pending, act]);
   // test/debug hook (only with ?debug in the URL): lets scripted screenshots stage a board
-  useEffect(() => { if (/[?&]debug\b/.test(location.search)) (window as unknown as Record<string, unknown>).__ca = { game: () => gref.current, act, CARDS, castSpell, visibleSpell, checkState: () => { if (gref.current) { checkState(gref.current); bump(); } }, compile: (o: Record<string, unknown>) => { const d = compileScry({ colors: [], color_identity: [], keywords: [], mana_cost: '', ...o } as unknown as ScryCard).def; registerCards([d, ...(d.prepDef ? [d.prepDef] : [])]); return d.id; }, sfx, soundOn }; }, [act]);
+  useEffect(() => { if (/[?&]debug\b/.test(location.search)) (window as unknown as Record<string, unknown>).__ca = { game: () => gref.current, act, CARDS, castSpell, visibleSpell, checkState: () => { if (gref.current) { checkState(gref.current); bump(); } }, answerDecision: (a: unknown) => act(g => { answerDecision(g, a); }), compile: (o: Record<string, unknown>) => { const d = compileScry({ colors: [], color_identity: [], keywords: [], mana_cost: '', ...o } as unknown as ScryCard).def; registerCards([d, ...(d.prepDef ? [d.prepDef] : [])]); return d.id; }, sfx, soundOn }; }, [act]);
   function beginMatch(deckId: string, commanderId?: string) {
     setCmdChoice(null); setZoom(null);
     localStorage.setItem('ca_deck', deckId);

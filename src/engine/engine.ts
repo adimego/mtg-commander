@@ -63,6 +63,7 @@ export interface Card { foretoldUsedT?: number; /** cast for its alternative man
   /** entered from a resolving spell ("if you cast it") */ wasCast?: boolean; mockDone?: boolean; necroBy?: number; terraT?: number; monT?: number; monUsed?: string[]; addSubP?: string[]; /** Maze of Ith: prevent combat damage to and by this creature this turn */ mazeT?: number; /** Mox Diamond: land already discarded as it would enter */ enterPaid?: boolean; /** characteristics as it last left the battlefield (granted abilities included) */ lkiDef?: CardDef; /** front-face id while the back face is up */ face?: string; /** on an adventure (exile) */ onAdv?: boolean; /** exiled by rebound on this turn */ reboundT?: number; /** turn it was foretold */ foretold?: number;
   /** 'As this enters, choose a creature type' */ chosenType?: string;
   /** Soulbond: uid of the paired creature. */ pair?: number;
+  /** CR 406.3: players who have looked at this face-down exiled card (they may keep looking while it stays exiled). */ fdSeen?: number[];
   /** Champion: uid of the exiled card. */ champ?: number;
   /** Doesn't untap during this player's next untap step. */ freeze?: number;
   /** A flood counter on this land makes it an Island (Aquitect's Will, Eluge). */ floodIsle?: boolean;
@@ -142,6 +143,8 @@ export interface Game { /** 'this turn' delayed triggers (Great Train Heist): fi
   /** Opening-hand Leylines still waiting to be offered. */ leyQ?: { pid: number; uid: number }[];
   /** Mox Diamond waiting on a land discard as it would enter. */ holdEnter?: { c: Card; pid: number; kind: 'diamond' | 'mock' };
   /** Temporary “this turn” replacement effects. */ tempRepls?: { id: string; r: import('./types').Replacement; by: number; srcUid?: number; turn: number; until?: 'eot' }[];
+  /** CR 903.9a: for each commander, the graveyard/exile zone it sat in when state-based actions were last checked (null = elsewhere). */
+  cmdSeen?: Record<number, 'graveyard' | 'exile' | null>;
   /** Test hook: choose among 616-bucket replacements (index into the label list). */ pickRepl?: (labels: string[], ev: import('./replacements').ReplEvt) => number;
 }
 
@@ -561,6 +564,7 @@ function leaveCleanup(g: Game) {
   while (p.hand.length > max) { const c = [...p.hand].sort((a, b) => cmc(def(b)) - cmc(def(a)))[0]; discardCard(g, c); }
   layer(g); checkState(g);
   if (g.winner !== null) return;
+  if (g.decision?.key.startsWith('cmdzone:')) return; // the commander owner's choice comes first (CR 903.9a)
   if (g.pending.length) {
     flushTriggers(g);
     if (g.stack.length || g.choice || g.decision || g.pending.length) { if (!g.choice && g.decision?.key !== 'cleanupDiscard') givePriority(g); return; }
@@ -777,7 +781,36 @@ function computeEff(g: Game, c: Card): CardDef | undefined {
   if (eff && c.protoCast && CARDS[c.id]?.prototype) return withBasicMana({ ...eff, cost: CARDS[c.id]!.prototype!.cost });
   return eff ? withBasicMana(eff) : undefined;
 }
+/** CR 406.3: who may look at a card that is exiled face down (face-down exile, or a foretold card, which its owner may look at). */
+export function fdExileViewers(g: Game, c: Card): Set<number> | null {
+  const loc = locate(g, c.uid);
+  if (!loc || loc.zone !== 'exile') return null;
+  if (!c.faceDown && c.foretold === undefined) return null;
+  const s = new Set<number>(c.fdSeen ?? []);
+  if (c.foretold !== undefined) s.add(c.owner);
+  if (c.playBy !== undefined) s.add(c.playBy);
+  return s;
+}
+/** True when `viewer` isn't allowed to see this exiled card's face. */
+export function exileHiddenFrom(g: Game, c: Card, viewer: number): boolean {
+  const v = fdExileViewers(g, c);
+  return !!v && !v.has(viewer);
+}
+let fdTrack = new WeakMap<Game, Map<number, Set<number>>>();
+/** Remember who saw each face-down exiled card; forget cards that left exile or were turned face up (CR 406.3 "until it leaves the exile zone"). */
+function trackFdExile(g: Game) {
+  const t = fdTrack.get(g) ?? new Map<number, Set<number>>(); fdTrack.set(g, t);
+  const live = new Set<number>();
+  for (const p of g.players) for (const c of p.exile) {
+    const v = fdExileViewers(g, c); if (!v) { delete c.fdSeen; continue; }
+    live.add(c.uid);
+    const old = t.get(c.uid); if (old) for (const x of old) v.add(x);
+    t.set(c.uid, v); c.fdSeen = [...v];
+  }
+  for (const k of [...t.keys()]) if (!live.has(k)) t.delete(k);
+}
 export function layer(g: Game) {
+  trackFdExile(g);
   _G = g;
   syncPrep(g);
   for (const p of g.players) if (!p.enduring && p.battlefield.some(c => def(c).storied) && p.battlefield.filter(c => isType(c, 'Artifact') || def(c).legendary || subtypes(def(c)).includes('Saga')).length >= 3) { p.enduring = true; log(g, `${p.name} has an enduring story.`); }
@@ -1275,6 +1308,7 @@ const FACE_DOWN_RULES: CardDef = { id: 'face-down-rules', name: '', types: ['Cre
 /** What an opponent is allowed to see. */
 const FACE_DOWN_VIEW: CardDef = { id: 'face-down', name: 'Face-down creature', types: ['Creature'], cost: { generic: 0 }, colors: [], power: 2, toughness: 2, text: 'A 2/2 colorless creature with no name, no abilities, and no mana cost.', typeLine: 'Creature' };
 CARDS['face-down'] = FACE_DOWN_VIEW;
+CARDS['fd-back'] = { id: 'fd-back', name: 'Face-down card', types: [], cost: { generic: 0 }, colors: [], text: "A card exiled face down. You aren't allowed to look at it.", typeLine: 'Face-down card' };
 function hideMorphSpell(c: Card) { c.faceDown = true; c.eff = FACE_DOWN_RULES; }
 /** The spell as `viewer` is allowed to see it. The controller of a morph spell sees the printed card; everyone else sees a nameless 2/2. */
 export function visibleSpell(it: StackItem, viewer: number): CardDef {
@@ -2483,7 +2517,7 @@ export function changeControl(g: Game, c: Card, to: number) {
   if (c.pair !== undefined) { const o = findCard(g, c.pair); if (o && o.pair === c.uid) { delete o.pair; log(g, `${nm(c)} and ${nm(o)} are no longer paired.`); } delete c.pair; }
   layer(g);
 }
-/** Move a card from wherever it is to another zone. Tokens cease to exist off the battlefield; commanders go to the command zone instead of graveyard/exile. */
+/** Move a card from wherever it is to another zone. Tokens cease to exist off the battlefield. Commanders go to graveyards/exile like other cards (CR 903.9a, see commanderSBA). */
 let _cpN = 0;
 /** c becomes a copy of t (copiable values = t's printed/copied card). Reverts when it leaves the battlefield (or at cleanup with eot). */
 export function becomeCopy(g: Game, c: Card, t: Card, o: { name?: string; nonlegendary?: boolean; eot?: boolean; addTypes?: string[]; addSub?: string[]; kw?: string[]; abil?: CardDef['abilities']; pt?: { p: number; t: number } } = {}) {
@@ -2531,12 +2565,13 @@ export function moveCard(g: Game, c: Card, dest: 'hand' | 'graveyard' | 'exile' 
   if (wasBf && c.linkRet !== undefined) { g.pending.push({ controller: c.owner, sourceId: c.id, sourceUid: c.uid, trig: { on: 'x', label: 'put the exiled card into your hand', effects: [{ op: 'linkHand', n: c.linkRet }] }, event: { player: c.owner } }); delete c.linkRet; }
   if (dest === 'battlefield') { if (o.transformed) flipFace(c); enter(g, c, o.ctl ?? c.owner, { tapped: o.tapped }); return; }
   if (c.token) { if (wasBf) emit(g, 'ltb', { player: c.owner, from: 'battlefield' }, c); return; }
-  if (isCommander(g, c) && (dest === 'graveyard' || dest === 'exile')) { owner.command.push(c); if (!o.quiet) log(g, `${nm(c)} goes to the command zone.`); }
-  else if (dest === 'top') owner.library.push(c); else if (dest === 'bottom') owner.library.unshift(c);
+  // CR 903.9a: a commander that goes to a graveyard or exile is put there; its owner may move it to the command zone
+  // when state-based actions are next checked (see commanderSBA).
+  if (dest === 'top') owner.library.push(c); else if (dest === 'bottom') owner.library.unshift(c);
   else { if (wasBf) { c.fromBfT = g.turn; c.leftK = leftKey(g); } if (dest === 'exile') valgavothExile(g, c, owner); else owner[dest].push(c); }
   if (wasBf) emit(g, 'ltb', { player: c.owner, from: 'battlefield' }, c);
-  if (dest === 'graveyard' && !isCommander(g, c)) emit(g, 'enterGy', { player: c.owner, from: wasBf ? 'battlefield' : (l?.zone ?? 'other') }, c);
-  if (dest === 'graveyard' && wasBf && isType(c, 'Creature') && !isCommander(g, c)) queueRecover(g, c.owner, c);
+  if (dest === 'graveyard') emit(g, 'enterGy', { player: c.owner, from: wasBf ? 'battlefield' : (l?.zone ?? 'other') }, c);
+  if (dest === 'graveyard' && wasBf && isType(c, 'Creature')) queueRecover(g, c.owner, c);
   if (leftGy !== undefined) emit(g, 'leaveGy', { player: leftGy, from: 'graveyard' }, c);
   if (wasBf && g.oRing?.some(r => r.src === c.uid)) {
     const back = g.oRing.filter(r => r.src === c.uid); g.oRing = g.oRing.filter(r => r.src !== c.uid);
@@ -2734,10 +2769,11 @@ function putUnzonedInGy(g: Game, c: Card, from: string | undefined): void {
   else if (dest === 'library') { o.library.push(c); shuffle(g, o.library); log(g, `${nm(c)} is shuffled into ${o.name}'s library.`); }
   else { o.graveyard.push(c); emit(g, 'enterGy', { player: c.owner, from: from ?? 'other' }, c); }
 }
-function toGraveyardOrCommand(g: Game, c: Card, stackCtl?: number) { frontFace(c); const dest = applyToGyRepl(g, c, 'stack', false, stackCtl); const o = g.players[c.owner]; if (dest === 'exile') { if (isCommander(g, c)) { o.command.push(c); log(g, `${nm(c)} goes to the command zone.`); } else valgavothExile(g, c, o); log(g, `${nm(c)} is exiled instead.`); }
+function toGraveyardOrCommand(g: Game, c: Card, stackCtl?: number) { frontFace(c); const dest = applyToGyRepl(g, c, 'stack', false, stackCtl); const o = g.players[c.owner]; // CR 903.9a: commanders go to the graveyard/exile here; the owner may move them to the command zone at the next SBA check.
+  if (dest === 'exile') { valgavothExile(g, c, o); log(g, `${nm(c)} is exiled instead.`); }
   else if (dest === 'library') { o.library.push(c); shuffle(g, o.library); log(g, `${nm(c)} is shuffled into ${o.name}'s library.`); }
-  else if (isCommander(g, c)) { o.command.push(c); log(g, `${nm(c)} goes to the command zone.`); } else o.graveyard.push(c); }
-export function exileCard(g: Game, c: Card) { const cmd = isCommander(g, c); moveCard(g, c, 'exile', { quiet: true }); log(g, `${nm(c)} is exiled${cmd ? ' → command zone' : ''}.`); }
+  else o.graveyard.push(c); }
+export function exileCard(g: Game, c: Card) { moveCard(g, c, 'exile', { quiet: true }); log(g, `${nm(c)} is exiled.`); }
 function isModified(g: Game, c: Card) { return Object.values(c.counters ?? {}).some(v => v > 0) || g.players.some(q => q.battlefield.some(x => x.attachedTo === c.uid && (subtypes(def(x)).includes('Equipment') || (subtypes(def(x)).includes('Aura') && ctl(x) === ctl(c))))); }
 function noteDeath(g: Game, c: Card) {
   g.died++; const p = g.players[ctl(c)]; p.diedN = (p.diedT === g.turn ? (p.diedN ?? 0) : 0) + 1; p.diedT = g.turn;
@@ -2776,12 +2812,12 @@ export function destroy(g: Game, c: Card, why: string = 'dies', o2: { noRegen?: 
       return false;
     }
   }
-  const cmd = isCommander(g, c); const wasCreature = isType(c, 'Creature');
+  const wasCreature = isType(c, 'Creature');
   if (wasCreature) noteDeath(g, c);
   if (wasCreature && !c.token && hasKw(c, 'persist') && ctr(c, '-1/-1') === 0) c.willPersist = true;
   if (c.unearthed) { moveCard(g, c, 'graveyard', { quiet: true, skipRepl: true }); if (why === 'sacrifice') emit(g, 'sacrificed', { player: c.owner }, c); return true; }
   moveCard(g, c, 'graveyard', { quiet: true, skipRepl: true });
-  if (cmd) log(g, `${nm(c)} ${why === 'sacrifice' ? 'is sacrificed' : 'dies'} → command zone.`); else if (why !== 'sacrifice') log(g, `${nm(c)} ${wasCreature ? 'dies' : 'is put into the graveyard'}.`);
+  if (why !== 'sacrifice') log(g, `${nm(c)} ${wasCreature ? 'dies' : 'is put into the graveyard'}.`);
   emit(g, 'dies', { player: c.owner }, c);
   if (why === 'sacrifice') emit(g, 'sacrificed', { player: c.owner }, c);
   return true;
@@ -3165,6 +3201,13 @@ function continueRes(g: Game): boolean {
 /** Answer the current decision (human). */
 export function answerDecision(g: Game, a: unknown) {
   const d = g.decision; if (!d) return false; g.decision = null;
+  if (d.key.startsWith('cmdzone:')) {
+    const uid = +d.key.slice(8); const zone = cmdZoneOf(g, uid); const c = locate(g, uid)?.c;
+    if (c && zone) cmdAnswer(g, c, zone, !!a); else (g.cmdSeen ??= {})[uid] = null;
+    checkState(g);
+    if (!g.decision && !g.res && !g.choice && g.priority !== null) flushTriggers(g);
+    return true;
+  }
   if (d.key.startsWith('atkTax:')) {
     const P = atkTaxPend.get(g); if (!P) return false;
     const q = P.queue.shift()!; P.pay[q.uid] = !!a;
@@ -4067,7 +4110,7 @@ function execBody(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       break; }
     case 'mayCastFree': for (const c of who()) { const l = locate(g, c.uid); if (l?.zone === 'exile') { c.mayPlay = g.turn; c.mayFree = g.turn; } } if (who().length) log(g, `${P.name} may cast ${who().map(nm).join(', ')} without paying their mana costs this turn.`); break;
     case 'exileLinkTok': { // Ugin, the Ineffable: exile top face down, create a token; when it leaves, the card goes to hand
-      const ck = `c:${key}`; if (!(ck in ctx.ans)) { const c = P.library.pop(); if (c) { c.faceDown = true; P.exile.push(c); } ctx.ans[ck] = c ? c.uid : -1; log(g, `${P.name} exiles the top card of their library face down.`); }
+      const ck = `c:${key}`; if (!(ck in ctx.ans)) { const c = P.library.pop(); if (c) { c.faceDown = true; c.fdSeen = [me]; P.exile.push(c); } ctx.ans[ck] = c ? c.uid : -1; log(g, `${P.name} exiles the top card of their library face down.`); }
       const tok = createToken(g, me, e.tok!); ctx.created.push(tok); if ((ctx.ans[ck] as number) >= 0) tok.linkRet = ctx.ans[ck] as number; log(g, `${P.name} creates a ${e.tok!.name} token.`); break; }
     case 'linkHand': { const l = locate(g, amt(g, ctx, e.n)); if (l && l.zone === 'exile') { l.p.exile = l.p.exile.filter(x => x !== l.c); delete l.c.faceDown; l.p.hand.push(l.c); log(g, `${l.p.name} puts the exiled card into their hand.`); } break; }
     case 'poisonTo': { const k = n(); for (const pid of refPlayers(g, ctx, e.pl)) { const q = g.players[pid]; if ((q.poison ?? 0) < k) { q.poison = k; log(g, `${q.name} now has ${k} poison counters.`); } } break; }
@@ -5124,6 +5167,65 @@ function lose(g: Game, p: Player, why: string) {
   g.blockersDone = g.blockersDone.filter(x => x !== p.id);
   const a = alive(g); if (a.length === 1 && !g.players.some(q => q.id !== a[0].id && !q.lost && noGameEnd(g, q.id))) { g.winner = a[0].id; g.priority = null; log(g, `${a[0].name} wins the game!`); }
 }
+
+/** CR 903.9a state-based action: a commander in a graveyard or exile since state-based actions were last checked may be
+ *  put into the command zone by its owner. A commander exiled and returned during the resolution of one spell or ability
+ *  (e.g. blinked) is back before this check, exactly as the rules allow. */
+function cmdZoneOf(g: Game, uid: number): 'graveyard' | 'exile' | null {
+  for (const p of g.players) { if (p.graveyard.some(c => c.uid === uid)) return 'graveyard'; if (p.exile.some(c => c.uid === uid)) return 'exile'; }
+  return null;
+}
+function cmdToCommand(g: Game, c: Card, zone: 'graveyard' | 'exile') {
+  const loc = locate(g, c.uid); if (!loc) return;
+  const arr = loc.p[zone] as Card[]; arr.splice(arr.indexOf(c), 1);
+  g.players[c.owner].command.push(c);
+  if (zone === 'graveyard') emit(g, 'leaveGy', { player: loc.p.id, from: 'graveyard' }, c);
+  log(g, `${g.players[c.owner].name} puts ${nm(c)} into the command zone.`);
+}
+function cmdAnswer(g: Game, c: Card, zone: 'graveyard' | 'exile', yes: boolean) {
+  (g.cmdSeen ??= {})[c.uid] = zone;
+  if (yes) cmdToCommand(g, c, zone); else log(g, `${g.players[c.owner].name} leaves ${nm(c)} in the ${zone}.`);
+}
+/** AI owner: leave the commander where a waiting effect will bring it back; otherwise take it to the command zone. */
+function aiCmdToCommand(g: Game, c: Card, zone: 'graveyard' | 'exile'): boolean {
+  const items: { effects?: Effect[]; evCard?: Card; sourceUid?: number }[] = [
+    ...g.pending.map(x => ({ effects: x.trig.effects, evCard: x.evCard, sourceUid: x.sourceUid })),
+    ...g.stack.map(x => ({ effects: x.effects, evCard: x.evCard, sourceUid: x.sourceUid })),
+    ...(g.delayed ?? []).map(x => ({ effects: x.effects, evCard: x.evCard, sourceUid: x.sourceUid })),
+  ];
+  for (const it of items) {
+    if (it.evCard?.uid !== c.uid && it.sourceUid !== c.uid) continue;
+    if (/return|Ret|persist|undying|flicker|reanim/i.test(JSON.stringify(it.effects ?? []))) return false;
+  }
+  if (zone === 'exile') {
+    if (c.flicker !== undefined) return false;
+    if ((g.oRing ?? []).some(r => r.uid === c.uid)) return false;
+    if ((g.jail ?? []).some(r => r.uid === c.uid)) return false;
+  }
+  return true;
+}
+function commanderSBA(g: Game): void {
+  if (!g.started || g.decision) return;
+  const seen = (g.cmdSeen ??= {});
+  for (let guard = 0; guard < 30; guard++) {
+    let next: { c: Card; zone: 'graveyard' | 'exile' } | undefined;
+    outer: for (const p of g.players) for (const zone of ['graveyard', 'exile'] as const) for (const c of p[zone]) {
+      if (!isCommander(g, c)) continue;
+      if (seen[c.uid] !== zone) { next = { c, zone }; break outer; }
+    }
+    if (!next) break;
+    const { c, zone } = next; const owner = g.players[c.owner];
+    if (owner.lost) { seen[c.uid] = zone; continue; }
+    if (owner.human) {
+      g.decision = { key: `cmdzone:${c.uid}`, kind: 'may', pid: owner.id, src: c.id, text: `${nm(c)} is in your ${zone}. Put it into the command zone?` };
+      return;
+    }
+    cmdAnswer(g, c, zone, aiCmdToCommand(g, c, zone));
+  }
+  // commanders that left the graveyard/exile reset, so a later arrival is offered again
+  for (const k of Object.keys(seen)) if (!cmdZoneOf(g, +k)) seen[+k] = null;
+}
+
 export function checkState(g: Game) {
   flushTokens(g);
   for (let loop = 0; loop < 12; loop++) {
@@ -5160,6 +5262,7 @@ export function checkState(g: Game) {
     if (!changed) break;
   }
   layer(g);
+  commanderSBA(g);
   for (const p of g.players) {
     if (p.lost || g.winner !== null) continue;
     const cd = Object.entries(p.cmdDamage).find(([, v]) => v >= 21);

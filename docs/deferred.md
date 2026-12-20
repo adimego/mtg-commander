@@ -346,7 +346,7 @@ Fixes shipped with 4d:
 - Back-face and adventure lines (prefixed "back face:" / "adventure:") were only added after card scripts ran, so scripts couldn't support them. Scripts now get a second pass over those lines (Explore the Vastlands, Zoological Study).
 - "Return this permanent to its owner's hand" as an activation cost (Shigeki, Jukai Visionary; also Rootha, Mercurial Artist) did nothing, so the permanent stayed on the battlefield. It now returns to hand as the ability is activated.
 
-Known approximations (pre-existing): Deflecting Palm can't choose sources in hidden opponent zones. The older myriad implementation (soc.ts) always creates the tokens, only attacks players (not planeswalkers) and ignores "you may". Face-down exiled cards are shown face up in the exile viewer to anyone who opens that zone.
+Known approximations (pre-existing): fixed before Batch 4f; see "Exactness fixes before Batch 4f".
 
 ### Popular Batch 4e (granted abilities and type changes)
 
@@ -359,3 +359,14 @@ Deadeye Navigator: soulbond pairing already existed. While paired, both creature
 - Not Dead After All: it creates a Wicked Role token attached to the returned creature. Role tokens are parked (Batch 4 default), so the card can't be fully supported yet.
 
 Known approximation (pre-existing, affects commander interactions): when a commander would go to its owner's graveyard or exile, the engine always moves it to the command zone. The rules let the owner choose. So if a commander dies with Feign Death, Undying Malice, Fake Your Own Death or Supernatural Stamina's granted ability, or is blinked with Deadeye Navigator, it goes to the command zone and doesn't return, even if its owner would have left it in the graveyard or exile to bring it back.
+
+Fixed before Batch 4f; see "Exactness fixes before Batch 4f".
+
+### Exactness fixes before Batch 4f
+
+- Commander command zone (CR 903.9a): a commander that goes to a graveyard or exile is now put there. The next time state-based actions are checked, its owner may put it into the command zone. A human owner is asked ("… is in your graveyard/exile. Put it into the command zone?"). The question is asked once per arrival, and again if the commander leaves and comes back. Because the check happens after a spell or ability finishes resolving, a commander blinked by Deadeye Navigator is exiled and returns before the choice, so no choice comes up and it returns, as the rules say. A commander that dies with Feign Death, Undying Malice, Fake Your Own Death or Supernatural Stamina's granted ability stays in the graveyard if its owner declines, and the dies trigger returns it. An AI owner leaves the commander where a waiting trigger, delayed trigger or linked exile (Oblivion Ring-style, Palace Jailer, end-of-turn flicker) will bring it back; otherwise it puts the commander into the command zone.
+- Deflecting Palm: choosing a source isn't targeting, and a card in a hidden zone may be chosen (CR 101.4a). Sources offered now also include cards in every player's hand and library. The chooser sees those cards face down in the pick dialog.
+- Older myriad (soc.ts; used by printed myriad and by myriad granted by effects): for each opponent other than the defending player, the controller is now asked whether to create the token ("you may"). If an opponent controls a planeswalker that can be attacked, the controller chooses whether the token attacks that player or one of those planeswalkers. The newer 4d myriad (Auton Soldier) no longer offers planeswalkers that can't be attacked.
+- Face-down exiled cards (CR 406.3): the exile viewer and pick dialogs now show a face-down card back to players who aren't allowed to look at the card. The engine tracks who has looked at each face-down exiled card: the caster of Praetor's Grasp and Hoarding Broodlord (who searched), the hideaway controller (Fight Rigging), Ugin the Ineffable's controller ("look at it"), a player who may play the card, a foretold card's owner, and the Abstract Performance caster once they look at the other pile. Someone allowed to look keeps being allowed while the card stays exiled; the record is cleared when the card leaves exile or is turned face up.
+
+Remaining, recorded: CR 903.9b lets a commander that would be put into its owner's hand or library go to the command zone instead. The engine doesn't offer that choice; the commander goes to the hand or library.
