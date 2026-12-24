@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import fs from 'node:fs';
+import fixture from './fixtures/phase1a.json';
 import { compileScry, classify } from '../src/import/classify';
 import type { ScryCard } from '../src/import/scryfall';
 import { def, newGame, startGame, Game, Card, registerCards, pass, answerDecision, castSpell, power, toughness, layer, checkState, abilitiesOf, activate, chooseTriggerTargets } from '../src/engine/engine';
@@ -7,8 +7,7 @@ import type { CardDef } from '../src/engine/types';
 import { enter } from '../src/engine/rules/zones';
 import '../src/engine/ai';
 
-const raw = fs.readFileSync('.cache/oracle-cards.json', 'utf8').trim();
-const ALL: ScryCard[] = raw.startsWith('[') ? JSON.parse(raw) : raw.split('\n').filter(l => l.startsWith('{')).map(l => JSON.parse(l));
+const ALL = Object.values(fixture) as unknown as ScryCard[];
 let n = 0;
 const official = (name: string): ScryCard => { const c = ALL.find(x => x.name === name); if (!c) throw new Error('missing ' + name); return c; };
 function card(name: string): CardDef {

@@ -1,0 +1,552 @@
+{
+ "Galvanic Bombardment": {
+  "name": "Galvanic Bombardment",
+  "type_line": "Instant",
+  "mana_cost": "{R}",
+  "oracle_text": "Galvanic Bombardment deals X damage to target creature, where X is 2 plus the number of cards named Galvanic Bombardment in your graveyard.",
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": []
+ },
+ "Flame Burst": {
+  "name": "Flame Burst",
+  "type_line": "Instant",
+  "mana_cost": "{1}{R}",
+  "oracle_text": "Flame Burst deals X damage to any target, where X is 2 plus the number of cards named Flame Burst in all graveyards.",
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": []
+ },
+ "Accumulated Knowledge": {
+  "name": "Accumulated Knowledge",
+  "type_line": "Instant",
+  "mana_cost": "{1}{U}",
+  "oracle_text": "Draw a card, then draw cards equal to the number of cards named Accumulated Knowledge in all graveyards.",
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": []
+ },
+ "Ivory Tower": {
+  "name": "Ivory Tower",
+  "type_line": "Artifact",
+  "mana_cost": "{1}",
+  "oracle_text": "At the beginning of your upkeep, you gain X life, where X is the number of cards in your hand minus 4.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": []
+ },
+ "Viseling": {
+  "name": "Viseling",
+  "type_line": "Artifact Creature — Phyrexian Construct",
+  "mana_cost": "{4}",
+  "oracle_text": "At the beginning of each opponent's upkeep, this creature deals X damage to that player, where X is the number of cards in their hand minus 4.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "power": "2",
+  "toughness": "2"
+ },
+ "Iron Maiden": {
+  "name": "Iron Maiden",
+  "type_line": "Artifact",
+  "mana_cost": "{3}",
+  "oracle_text": "At the beginning of each opponent's upkeep, this artifact deals X damage to that player, where X is the number of cards in their hand minus 4.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": []
+ },
+ "Circular Logic": {
+  "name": "Circular Logic",
+  "type_line": "Instant",
+  "mana_cost": "{2}{U}",
+  "oracle_text": "Counter target spell unless its controller pays {1} for each card in your graveyard.\nMadness {U} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)",
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Madness"
+  ]
+ },
+ "Mind Sludge": {
+  "name": "Mind Sludge",
+  "type_line": "Sorcery",
+  "mana_cost": "{4}{B}",
+  "oracle_text": "Target player discards a card for each Swamp you control.",
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": []
+ },
+ "Honden of Night's Reach": {
+  "name": "Honden of Night's Reach",
+  "type_line": "Legendary Enchantment — Shrine",
+  "mana_cost": "{3}{B}",
+  "oracle_text": "At the beginning of your upkeep, target opponent discards a card for each Shrine you control.",
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": []
+ },
+ "Prime Speaker Zegana": {
+  "name": "Prime Speaker Zegana",
+  "type_line": "Legendary Creature — Merfolk Wizard",
+  "mana_cost": "{2}{G}{G}{U}{U}",
+  "oracle_text": "Prime Speaker Zegana enters with X +1/+1 counters on it, where X is the greatest power among other creatures you control.\nWhen Prime Speaker Zegana enters, draw cards equal to its power.",
+  "colors": [
+   "G",
+   "U"
+  ],
+  "color_identity": [
+   "G",
+   "U"
+  ],
+  "keywords": [],
+  "power": "1",
+  "toughness": "1"
+ },
+ "Stag Beetle": {
+  "name": "Stag Beetle",
+  "type_line": "Creature — Insect",
+  "mana_cost": "{3}{G}{G}",
+  "oracle_text": "This creature enters with X +1/+1 counters on it, where X is the number of other creatures on the battlefield.",
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "power": "0",
+  "toughness": "0"
+ },
+ "Body of Research": {
+  "name": "Body of Research",
+  "type_line": "Sorcery",
+  "mana_cost": "{G}{G}{G}{U}{U}{U}",
+  "oracle_text": "Create a 0/0 green and blue Fractal creature token. Put X +1/+1 counters on it, where X is the number of cards in your library.",
+  "colors": [
+   "G",
+   "U"
+  ],
+  "color_identity": [
+   "G",
+   "U"
+  ],
+  "keywords": []
+ },
+ "Leyline Invocation": {
+  "name": "Leyline Invocation",
+  "type_line": "Sorcery",
+  "mana_cost": "{5}{G}",
+  "oracle_text": "Create a 0/0 green and blue Fractal creature token. Put X +1/+1 counters on it, where X is the number of lands you control.",
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": []
+ },
+ "Festive Funeral": {
+  "name": "Festive Funeral",
+  "type_line": "Instant",
+  "mana_cost": "{4}{B}",
+  "oracle_text": "Target creature gets -X/-X until end of turn, where X is the number of cards in your graveyard.",
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": []
+ },
+ "Lord of Extinction": {
+  "name": "Lord of Extinction",
+  "type_line": "Creature — Elemental",
+  "mana_cost": "{3}{B}{G}",
+  "oracle_text": "Lord of Extinction's power and toughness are each equal to the number of cards in all graveyards.",
+  "colors": [
+   "B",
+   "G"
+  ],
+  "color_identity": [
+   "B",
+   "G"
+  ],
+  "keywords": [],
+  "power": "*",
+  "toughness": "*"
+ },
+ "Life Burst": {
+  "name": "Life Burst",
+  "type_line": "Instant",
+  "mana_cost": "{1}{W}",
+  "oracle_text": "Target player gains 4 life, then gains 4 life for each card named Life Burst in each graveyard.",
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": []
+ },
+ "Mind Burst": {
+  "name": "Mind Burst",
+  "type_line": "Sorcery",
+  "mana_cost": "{1}{B}",
+  "oracle_text": "Target player discards X cards, where X is one plus the number of cards named Mind Burst in all graveyards.",
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": []
+ },
+ "Masumaro, First to Live": {
+  "name": "Masumaro, First to Live",
+  "type_line": "Legendary Creature — Spirit",
+  "mana_cost": "{3}{G}{G}{G}",
+  "oracle_text": "Masumaro's power and toughness are each equal to twice the number of cards in your hand.",
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "power": "*",
+  "toughness": "*"
+ },
+ "Drag to the Bottom": {
+  "name": "Drag to the Bottom",
+  "type_line": "Sorcery",
+  "mana_cost": "{2}{B}{B}",
+  "oracle_text": "Domain — Each creature gets -X/-X until end of turn, where X is 1 plus the number of basic land types among lands you control.",
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Domain"
+  ]
+ },
+ "Polliwallop": {
+  "name": "Polliwallop",
+  "type_line": "Instant",
+  "mana_cost": "{3}{G}",
+  "oracle_text": "Affinity for Frogs (This spell costs {1} less to cast for each Frog you control.)\nTarget creature you control deals damage equal to twice its power to target creature you don't control.",
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Affinity"
+  ]
+ },
+ "Island": {
+  "name": "Island",
+  "type_line": "Basic Land — Island",
+  "mana_cost": "",
+  "oracle_text": "({T}: Add {U}.)",
+  "colors": [],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": []
+ },
+ "Swamp": {
+  "name": "Swamp",
+  "type_line": "Basic Land — Swamp",
+  "mana_cost": "",
+  "oracle_text": "({T}: Add {B}.)",
+  "colors": [],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": []
+ },
+ "Mountain": {
+  "name": "Mountain",
+  "type_line": "Basic Land — Mountain",
+  "mana_cost": "",
+  "oracle_text": "({T}: Add {R}.)",
+  "colors": [],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": []
+ },
+ "Forest": {
+  "name": "Forest",
+  "type_line": "Basic Land — Forest",
+  "mana_cost": "",
+  "oracle_text": "({T}: Add {G}.)",
+  "colors": [],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": []
+ },
+ "Plains": {
+  "name": "Plains",
+  "type_line": "Basic Land — Plains",
+  "mana_cost": "",
+  "oracle_text": "({T}: Add {W}.)",
+  "colors": [],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": []
+ },
+ "Grizzly Bears": {
+  "name": "Grizzly Bears",
+  "type_line": "Creature — Bear",
+  "mana_cost": "{1}{G}",
+  "oracle_text": "",
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "power": "2",
+  "toughness": "2"
+ },
+ "Shock": {
+  "name": "Shock",
+  "type_line": "Instant",
+  "mana_cost": "{R}",
+  "oracle_text": "Shock deals 2 damage to any target.",
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": []
+ },
+ "Lightning Bolt": {
+  "name": "Lightning Bolt",
+  "type_line": "Instant",
+  "mana_cost": "{R}",
+  "oracle_text": "Lightning Bolt deals 3 damage to any target.",
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": []
+ },
+ "Counterspell": {
+  "name": "Counterspell",
+  "type_line": "Instant",
+  "mana_cost": "{U}{U}",
+  "oracle_text": "Counter target spell.",
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": []
+ },
+ "Tezzeret, Agent of Bolas": {
+  "name": "Tezzeret, Agent of Bolas",
+  "type_line": "Legendary Planeswalker — Tezzeret",
+  "mana_cost": "{2}{U}{B}",
+  "oracle_text": "+1: Look at the top five cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in any order.\n−1: Target artifact becomes an artifact creature with base power and toughness 5/5.\n−4: Target player loses X life and you gain X life, where X is twice the number of artifacts you control.",
+  "colors": [
+   "B",
+   "U"
+  ],
+  "color_identity": [
+   "B",
+   "U"
+  ],
+  "keywords": [],
+  "loyalty": "3"
+ },
+ "Allosaurus Rider": {
+  "name": "Allosaurus Rider",
+  "type_line": "Creature — Elf Warrior",
+  "mana_cost": "{5}{G}{G}",
+  "oracle_text": "You may exile two green cards from your hand rather than pay this spell's mana cost.\nAllosaurus Rider's power and toughness are each equal to 1 plus the number of lands you control.",
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "power": "1+*",
+  "toughness": "1+*"
+ },
+ "Sickbay": {
+  "name": "Sickbay",
+  "type_line": "Artifact",
+  "mana_cost": "{5}",
+  "oracle_text": "Whenever a creature you control enters, you gain 1 life.\nAt the beginning of combat on your turn, put X +1/+1 counters on target creature you control, where X is one plus the amount of life you gained this turn.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": []
+ },
+ "Countervailing Winds": {
+  "name": "Countervailing Winds",
+  "type_line": "Instant",
+  "mana_cost": "{2}{U}",
+  "oracle_text": "Counter target spell unless its controller pays {1} for each card in your graveyard.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Cycling"
+  ]
+ },
+ "Ancestral Anger": {
+  "name": "Ancestral Anger",
+  "type_line": "Sorcery",
+  "mana_cost": "{R}",
+  "oracle_text": "Target creature gains trample and gets +X/+0 until end of turn, where X is 1 plus the number of cards named Ancestral Anger in your graveyard.\nDraw a card.",
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": []
+ },
+ "Eldritch Pact": {
+  "name": "Eldritch Pact",
+  "type_line": "Sorcery",
+  "mana_cost": "{6}{B}",
+  "oracle_text": "Target player draws X cards and loses X life, where X is the number of cards in their graveyard.",
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": []
+ },
+ "Flunk": {
+  "name": "Flunk",
+  "type_line": "Instant",
+  "mana_cost": "{1}{B}",
+  "oracle_text": "Target creature gets -X/-X until end of turn, where X is 7 minus the number of cards in that creature's controller's hand.",
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": []
+ },
+ "Stern Judge": {
+  "name": "Stern Judge",
+  "type_line": "Creature — Human Cleric",
+  "mana_cost": "{2}{W}",
+  "oracle_text": "{T}: Each player loses 1 life for each Swamp they control.",
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "power": "2",
+  "toughness": "2"
+ },
+ "Censor": {
+  "name": "Censor",
+  "type_line": "Instant",
+  "mana_cost": "{1}{U}",
+  "oracle_text": "Counter target spell unless its controller pays {1}.\nCycling {U} ({U}, Discard this card: Draw a card.)",
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Cycling"
+  ]
+ },
+ "Ixidor's Will": {
+  "name": "Ixidor's Will",
+  "type_line": "Instant",
+  "mana_cost": "{2}{U}",
+  "oracle_text": "Counter target spell unless its controller pays {2} for each Wizard on the battlefield.",
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": []
+ },
+ "Stone Drake": {
+  "name": "Stone Drake",
+  "type_line": "Creature — Drake",
+  "mana_cost": "{3}{U}{B}",
+  "oracle_text": "Flying\nWhen Stone Drake enters the battlefield, choose one —\n• Distract — Tap target land. Draw a card.\n• Enthrall — Target player discards a card for each spell you've cast this turn.",
+  "colors": [
+   "B",
+   "U"
+  ],
+  "color_identity": [
+   "B",
+   "U"
+  ],
+  "keywords": [
+   "Flying"
+  ],
+  "power": "4",
+  "toughness": "4"
+ },
+ "Dog Illusion": {
+  "name": "Dog Illusion",
+  "type_line": "Token Creature — Dog Illusion",
+  "mana_cost": "",
+  "oracle_text": "This creature's power and toughness are each equal to twice the number of cards in your hand.",
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "power": "*",
+  "toughness": "*"
+ }
+}
