@@ -703,6 +703,15 @@ function oppCreatureActBlocked(g: Game, pid: number, c: Card): boolean {
   if (!isType(c, 'Creature')) return false;
   return g.players.some(q => q.id !== pid && !q.lost && q.battlefield.some(s => ctl(s) !== pid && (def(s).statics ?? []).some(st => (st.k as string) === 'oppCreaturesCantAct')));
 }
+/** Phase 1b: power-up cost reduction — reduce `cost` by the card's mana cost (CR 118.7: unmatched coloured reductions reduce generic mana). */
+function reduceByManaCost(cost: Cost, mc: Cost | undefined) {
+  if (!mc) return;
+  let generic = mc.generic ?? 0;
+  for (const k of ['W', 'U', 'B', 'R', 'G', 'C'] as const) { let n = mc[k] ?? 0; if (!n) continue; const have = cost[k] ?? 0; const take = Math.min(have, n); if (take) cost[k] = have - take; generic += n - take; }
+  for (const h of mc.hyb ?? []) { const i = (cost.hyb ?? []).indexOf(h); if (i >= 0) cost.hyb!.splice(i, 1); else generic += 1; }
+  for (const h of mc.phy ?? []) { const i = (cost.phy ?? []).indexOf(h); if (i >= 0) cost.phy!.splice(i, 1); else generic += 1; }
+  cost.generic = Math.max(0, (cost.generic ?? 0) - generic);
+}
 export function canActivate(g: Game, pid: number, c: Card, i: number) {
   const a = abilitiesOf(g, c)[i]; const p = g.players[pid];
   if (!a || !abZoneOk(p, c, a)) return false;
@@ -721,6 +730,7 @@ export function canActivate(g: Game, pid: number, c: Card, i: number) {
   if (a.morphTurn && !c.faceDown) return false;
   if (c.faceDown && !a.morphTurn) return false;
   if (a.once && c.usedLoyalty === -g.turn) return false;
+  if (a.powerUp && c.powerUpUsed) return false;
   if (a.tap && !canTapNow(c)) return false;
   if (a.untap && !c.tapped) return false;
   if (a.sacF && !a.sacX && sacCands(g, p, a, c).length < a.sacF.n) return false;
@@ -739,6 +749,7 @@ export function canActivate(g: Game, pid: number, c: Card, i: number) {
   if (!a.mana) return true;
   const cut = (def(c).equipColorLess && a.equip ? Math.max(0, ...creatures(p).map(x => def(x).colors.length), 0) : 0) + (a.lessLegend ? p.battlefield.filter(x => def(x).legendary && isType(x, 'Creature')).length : 0);
   const cut2 = actLessCut(g, pid, c, a, a.mana);
+  if (a.powerUp && c.enteredTurn === g.turn) { const pc = { ...a.mana, hyb: a.mana.hyb ? [...a.mana.hyb] : undefined, phy: a.mana.phy ? [...a.mana.phy] : undefined }; reduceByManaCost(pc, def(c).cost); if (!planPayment(p, { ...pc, generic: Math.max(0, pc.generic - cut - cut2), x: 0 }, { exclude: a.tap ? c.uid : undefined, wb: a.wb, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined, b4eAny: !!(a as ActAbility & { b4eAny?: boolean }).b4eAny } })) return false; return true; }
   if (a.equip && forgeFreeOk(g, pid)) return true;
   return !!planPayment(p, { ...a.mana, generic: Math.max(0, a.mana.generic - cut - cut2), x: 0 }, { exclude: a.tap ? c.uid : undefined, wb: a.wb, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined, b4eAny: !!(a as ActAbility & { b4eAny?: boolean }).b4eAny } });
 }
@@ -753,7 +764,7 @@ export function activate(g: Game, pid: number, uid: number, i: number, opt?: Tar
   // costs
   const forgeFree = !!a.equip && forgeFreeOk(g, pid);
   if (a.equip) { if (p.equipActT !== g.turn) { p.equipActT = g.turn; p.equipActN = 0; } p.equipActN = (p.equipActN ?? 0) + 1; }
-  if (a.mana && !forgeFree) { const cost = { ...a.mana, generic: a.mana.generic + (a.mana.x ?? 0) * (o.x ?? 0) + wardCost(g, pid, ts) + merfolkTax(g, pid, ts, 'taxAct'), life: (a.mana.life ?? 0) + wardLifeCost(g, pid, ts), x: 0 }; if (def(c).equipColorLess && a.equip) { const tgt = ts.map(t => t?.card !== undefined ? findCard(g, t.card) : undefined).find(x => x && isType(x, 'Creature')); cost.generic = Math.max(0, cost.generic - (tgt ? def(tgt).colors.length : 0)); } if (a.lessLegend) cost.generic = Math.max(0, cost.generic - p.battlefield.filter(x => def(x).legendary && isType(x, 'Creature')).length); if (a.equip && p.battlefield.filter(x => isType(x, 'Artifact')).length >= 3 && liveSources(g).some(s => ctl(s) === pid && (def(s).statics ?? []).some(st => st.k === 'equip0Metalcraft'))) cost.generic = 0; cost.generic = Math.max(0, cost.generic - actLessCut(g, pid, c, a, cost)); if (!pay(g, p, cost, { exclude: a.tap ? c.uid : undefined, wb: a.wb, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined, b4eAny: !!(a as ActAbility & { b4eAny?: boolean }).b4eAny }, prefer: o.prefer })) return false; }
+  if (a.mana && !forgeFree) { const cost = { ...a.mana, generic: a.mana.generic + (a.mana.x ?? 0) * (o.x ?? 0) + wardCost(g, pid, ts) + merfolkTax(g, pid, ts, 'taxAct'), life: (a.mana.life ?? 0) + wardLifeCost(g, pid, ts), x: 0 }; if (def(c).equipColorLess && a.equip) { const tgt = ts.map(t => t?.card !== undefined ? findCard(g, t.card) : undefined).find(x => x && isType(x, 'Creature')); cost.generic = Math.max(0, cost.generic - (tgt ? def(tgt).colors.length : 0)); } if (a.lessLegend) cost.generic = Math.max(0, cost.generic - p.battlefield.filter(x => def(x).legendary && isType(x, 'Creature')).length); if (a.equip && p.battlefield.filter(x => isType(x, 'Artifact')).length >= 3 && liveSources(g).some(s => ctl(s) === pid && (def(s).statics ?? []).some(st => st.k === 'equip0Metalcraft'))) cost.generic = 0; cost.generic = Math.max(0, cost.generic - actLessCut(g, pid, c, a, cost)); if (a.powerUp && c.enteredTurn === g.turn) reduceByManaCost(cost, def(c).cost); if (!pay(g, p, cost, { exclude: a.tap ? c.uid : undefined, wb: a.wb, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined, b4eAny: !!(a as ActAbility & { b4eAny?: boolean }).b4eAny }, prefer: o.prefer })) return false; }
   else if ((wardCost(g, pid, ts) || wardLifeCost(g, pid, ts) || merfolkTax(g, pid, ts, 'taxAct')) && !pay(g, p, { generic: wardCost(g, pid, ts) + merfolkTax(g, pid, ts, 'taxAct'), life: wardLifeCost(g, pid, ts) }, { exclude: a.tap ? c.uid : undefined, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined, b4eAny: !!(a as ActAbility & { b4eAny?: boolean }).b4eAny }, prefer: o.prefer })) return false;
   { const wbl = wardBlightAmounts(g, pid, ts); const used: number[] = []; for (const n of wbl) { const uid = pickBlightUid(g, pid, used); if (uid === undefined || !payBlight(g, pid, n, uid)) return false; used.push(uid); } }
   const lki = isType(c, 'Creature') && p.battlefield.includes(c) ? { p: power(g, c), t: toughness(g, c) } : undefined;
@@ -764,6 +775,7 @@ export function activate(g: Game, pid: number, uid: number, i: number, opt?: Tar
   if (a.loyX) { const L = ctr(c, 'loyalty'); o.x = Math.max(0, Math.min(L, o.x ?? (L > 1 ? L - 1 : L))); }
   if (a.loyalty !== undefined) { addCounters(g, c, 'loyalty', a.loyX ? -(o.x ?? 0) : a.loyalty); c.usedLoyalty = g.turn; }
   if (a.once) c.usedLoyalty = -g.turn;
+  if (a.powerUp) c.powerUpUsed = true;
   if (a.station) { const cs = crewCands(g, pid, c); const x = cs.find(y => y.uid === o.crew?.[0]) ?? cs[cs.length - 1]; x.tapped = true; o.x = Math.max(0, power(g, x)); log(g, `${p.name} taps ${nm(x)} to station ${nm(c)} (${o.x}).`); }
   if (a.crew !== undefined) { const cs = crewPick(g, pid, c, a.crew, o.crew)!; for (const x of cs) x.tapped = true; log(g, `${p.name} crews ${nm(c)} with ${cs.map(nm).join(', ')}.`); }
   if (a.tapF) { const cs = tapCands(g, p, a, c).sort((x, y) => power(g, x) - power(g, y)).slice(0, a.tapF.n); for (const x of cs) x.tapped = true; }

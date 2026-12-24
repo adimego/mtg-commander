@@ -424,6 +424,8 @@ export function applyScripts(name: string, d: CardDef, unparsed: string[], oracl
 const B4_FIX: Record<string, (d: CardDef) => void> = {
   'Davriel, Rogue Shadowmage': d => { for (const t of d.triggers ?? []) if (t.ev === 'upkeep') t.effects = t.effects.map(e => e.op === 'damage' && e.who === 'self' ? { op: 'damage', n: e.n, pl: 'evp' } : e); },
   'Razorkin Needlehead': d => { for (const t of d.triggers ?? []) if (t.ev === 'drawCard') t.effects = t.effects.map(e => e.op === 'damage' && e.who === 'self' ? { op: 'damage', n: e.n, pl: 'evp' } : e); },
+  // Phase 1b: "Whenever one or more … attack" fires once per combat; the grammar's per-attacker 'attacks' trigger would fire once per attacker. Keep the batched script.
+  'Alibou, Ancient Witness': d => { d.triggers = (d.triggers ?? []).map(t => t.ev === 'attacks' && t.subj === 'any' ? { on: 'x', ev: 'youAttack', label: 'deal X and scry X', pl: 'you', ifc: { k: 'attacking' }, tslots: t.tslots, effects: [{ op: 'script', kind: 'alibou' }] } as TriggerDef : t); },
 };
 
 /**

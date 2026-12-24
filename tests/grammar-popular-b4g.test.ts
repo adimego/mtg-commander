@@ -221,7 +221,7 @@ describe('popular batch 4g behavior', () => {
   });
   it('Temur Sabertooth returns another creature and gains indestructible', () => {
     const g = setup(); const s = put(g, 0, official('Temur Sabertooth')); const b = put(g, 0, BEAR('b')); lands(g, 0, 2, 'G');
-    const i = abilitiesOf(g, s).findIndex(a => /Return another/.test(a.label));
+    const i = abilitiesOf(g, s).findIndex(a => /return another/i.test(a.label));
     expect(activate(g, 0, s.uid, i)).toBe(true); settleAI(g);
     expect(names(g.players[0].hand)).toContain('b'); expect(hasKw(s, 'indestructible')).toBe(true); void b;
   });

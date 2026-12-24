@@ -191,6 +191,8 @@ export function parseInto(sc: ScryLike, d: CardDef, failures: ParseFailure[] = [
         const cop = /^the next time an? (white|blue|black|red|green) source would deal damage to you this turn, prevent that damage$/.exec(body);
         if (cop) { const C: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }; ab.effects = [{ op: 'script', kind: 'preventColor', text: C[cop[1]] }]; abilities.push(ab); continue; }
       }
+      // Phase 1b: "Power-up — {cost}: …" — activate only once; costs the card's mana cost less if it entered this turn.
+      if (/^power-up — /i.test(raw)) ab.powerUp = true;
       body = body.replace(/\. activate (?:this ability )?only as a sorcery$/, () => { ab.sorcery = true; return ''; })
         .replace(/\. this ability costs \{1\} less to activate for each legendary creature you control$/, () => { ab.lessLegend = true; return ''; })
         .replace(/\. activate (?:this ability )?only once each turn$/, () => { ab.once = true; return ''; })

@@ -192,7 +192,7 @@ export function exec_permanents(g: Game, ctx: ResCtx, e: Effect, key: string, en
       log(g, `${nm(c)} connives.`); emit(g, 'connive', { player: pid }, c);
     } return true;
 
-    case 'doubleCtr': once('x', () => { for (const c of onBf(g, who())) { const ctrs = c.counters; if (!ctrs) continue; for (const k of Object.keys(ctrs)) if (ctrs[k] > 0) addCounters(g, c, k, ctrs[k]); log(g, `${P.name} doubles the counters on ${nm(c)}.`); } }); return true;
+    case 'doubleCtr': once('x', () => { for (const c of onBf(g, who())) { const ctrs = c.counters; if (!ctrs) continue; for (const k of Object.keys(ctrs)) if (ctrs[k] > 0 && (!e.kind || k === e.kind)) addCounters(g, c, k, ctrs[k]); log(g, `${P.name} doubles the counters on ${nm(c)}.`); } }); return true;
 
     case 'watchCombatUntap': (g.delayed ??= []).push({ at: 'beginCombat', turnAfter: g.turn, controller: me, sourceId: ctx.item.sourceId, sourceUid: ctx.item.sourceUid, label: 'untap creatures that attacked this turn', effects: [{ op: 'untap', who: { all: { types: ['Creature'], ctrl: 'you', attackedT: true } } }] }); return true;
 
