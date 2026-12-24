@@ -425,6 +425,37 @@ function kwList(s: string): string[] | null {
   return parts.every(p => KWS.includes(p)) ? parts : null;
 }
 
+/**
+ * Phase 1c: "Spend this mana only to …" restrictions → ManaAbility.only tag (enforced by restrOk in rules/mana.ts).
+ * Existing tags are kept as they were; new tags are prefixed for the generic checks.
+ */
+export function manaOnlyPhrase(w: string): string | undefined {
+  const fixed: Record<string, string | undefined> = { 'cast a creature spell of the chosen type': 'ctypeSpell', 'cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type': 'ctypeAny', 'cast a hero spell or to activate an ability of a hero source': 'hero', 'cast a villain spell or to activate an ability of a villain source': 'villain', 'cast a legendary spell': 'legendary', 'cast an instant or sorcery spell': 'is', 'cast artifact spells or activate abilities of artifacts': 'artifactOrArtifactAb', 'cast a creature spell': 'creature', 'cast elemental spells or activate abilities of elemental sources': 'elemental', 'cast an elemental spell or activate an ability of an elemental': 'elemental', 'cast elemental spells or activate abilities of elementals': 'elemental', 'cast an angel spell': 'angel', 'cast a dragon creature spell': 'dragonCreature', 'cast dragon spells or activate abilities of dragons': 'dragon' };
+  if (w in fixed) return fixed[w];
+  let m: RegExpExecArray | null;
+  if (/^cast creature spells$/.test(w)) return 'creature';
+  if (/^cast instant (?:and|and\/or) sorcery spells$/.test(w)) return 'is';
+  if (/^cast legendary spells$/.test(w)) return 'legendary';
+  if (/^cast dragon creature spells$/.test(w)) return 'dragonCreature';
+  if (/^cast an artifact spell or (?:to )?activate an ability of an artifact(?: source)?$/.test(w)) return 'artifactOrArtifactAb';
+  if (/^cast an artifact spell or (?:to )?activate an ability$/.test(w) || /^activate an ability or cast an artifact spell$/.test(w)) return 'artifactSpellOrAb';
+  if (/^cast artifact spells$/.test(w) || /^cast an artifact spell$/.test(w)) return 'artifactSpell';
+  if (/^activate abilities$/.test(w)) return 'actOnly';
+  if (/^cast spells$/.test(w)) return 'spellOnly';
+  if (/^cast planeswalker spells$/.test(w) || /^cast a planeswalker spell$/.test(w)) return 'pwSpell';
+  if (/^cast (?:a )?noncreature spells?$/.test(w)) return 'noncreatureSpell';
+  if (/^cast (?:a )?multicolored spells?$/.test(w)) return 'multicolorSpell';
+  if (/^cast artifact or creature spells$/.test(w)) return 'artifactOrCreatureSpell';
+  if ((m = /^activate abilities of ([a-z]+?)(?: sources|s)?$/.exec(w))) { const t = m[1] === 'creature' ? 'Creature' : SUB.get(m[1]); if (t) return 'subAb:' + t; }
+  if ((m = /^cast an? ([a-z]+) spell$/.exec(w))) { const t = m[1]; if (SUB.has(t)) return 'typeSpell:' + SUB.get(t); if (TYPES[t] && t !== 'legendary') return 'typeSpell:' + TYPES[t]; }
+  // lists: "cast a sliver or turtle spell", "cast vampire, cleric, and/or demon spells", "cast dwarf, equipment, and saga spells"
+  if ((m = /^cast (?:an? )?([a-z]+(?:, [a-z]+)*,? (?:or|and\/or|and) [a-z]+) spells?$/.exec(w))) {
+    const parts = m[1].split(/,? (?:or|and\/or|and) |, /).map(x => x.trim()).filter(Boolean);
+    const ts = parts.map(x => SUB.get(x) ?? (TYPES[x] && !['legendary', 'historic'].includes(x) ? TYPES[x] : undefined));
+    if (parts.length >= 2 && ts.every(Boolean)) return 'typeSpell:' + ts.join('+');
+  }
+  return undefined;
+}
 // ---------- mana ----------
 export function manaAdd(s: string, cx: Cx): { mana: ManaSym[]; n?: Amt } | null {
   let m: RegExpExecArray | null; s = s.trim();
@@ -784,6 +815,9 @@ const PATS: Pat[] = [
   [/^§mayshuffle$/, () => [{ op: 'mayShuffle' }]],
   [/^look at the top (\w+) cards of your library, then put them back in any order$/, m => { const n = num(m[1]); return n === null ? null : [{ op: 'reorder', n }]; }],
   [/^it doesn't untap during its controller's next untap step$/, (_m, cx) => [{ op: 'freeze', who: cx.it ?? 't0' }]],
+  // Phase 1c: "Target creature doesn't untap during its controller's next untap step." (and "up to N target …", "those creatures …").
+  [new RegExp(`^((?:up to (?:${N}|x) )?target .+?) (doesn't|don't) untap during (?:its controller's|their controllers?'?s?) next untap steps?$`), (m, cx) => { const o = obj(m[1], cx, true); return o && !o.card ? [{ op: 'freeze', who: o.ref }] : null; }],
+  [/^(that creature|that permanent|that land|that artifact|those creatures|those permanents|those lands|they|each of those creatures) (doesn't|don't) untap during (?:its controller's|their controllers?'?s?) next untap steps?$/, (m, cx) => { const r = cx.that ?? cx.it; if (!r || r === 'self') return null; const plural = /^(those|they|each)/.test(m[1]); if (plural && typeof r === 'string' && /^t\d+$/.test(r)) return null; if (!plural && typeof r === 'string' && /^tr:/.test(r)) return null; return [{ op: 'freeze', who: r }]; }],
   [/^tap or untap (.+)$/, (m, cx) => { const o = obj(m[1], cx, false); return o ? [{ op: 'tapToggle', who: o.ref }] : null; }],
   [/^draw (a|an|one|two|three|\d+) cards? for each (.+)$/, (m, cx) => { const n0 = num(m[1]); const fe = forEach(m[2].replace(/ of that type$/, ' of the chosen type'), cx); return n0 !== null && fe ? [{ op: 'draw', n: n0 === 1 ? fe : { mul: n0, of: fe }, pl: 'you' }] : null; }],
   [/^until end of turn, whenever a player taps an island for mana, that player adds an additional \{u\}$/, () => [{ op: 'highTide' }]],
@@ -1023,7 +1057,34 @@ export function effects(text: string, cx: Cx): Effect[] | null {
     // flicker: "exile X. return it/that card to the battlefield under its owner's control [at the beginning of the next end step]"
     const ret = /^return (?:it|that card|that creature|them|those cards|the exiled card|the exiled cards) to the battlefield under (?:its owner's|their owners'|your) control( at the beginning of the next end step| at the beginning of (?:that player's|its owner's|their owner's) next end step)?$/.exec(s.replace(/\.$/, ''));
     if (ret && out.length && out[out.length - 1].op === 'exile') { const ex = out.pop()!; out.push({ op: 'flicker', who: ex.who, ret: !ret[1] ? 'now' : /next end step$/.test(ret[1]) && !/the next/.test(ret[1]) ? 'ownerEnd' : 'eot' }); continue; }
-    if (/^(?:it|they) can't be regenerated$/.test(s)) continue;
+    // Phase 1c: "Create a 0/1 … Eldrazi Spawn creature token. It has \"Sacrifice this token: Add {C}.\"" — the following sentence gives the created token(s) an ability.
+    const tokHas = /^(?:it|they|that token|those tokens) (?:has|have) (?:(.+?),? and )?"([^"]+)"$/.exec(s.replace(/\.$/, ''));
+    if (tokHas && out.length && out[out.length - 1].op === 'token' && out[out.length - 1].tok) {
+      const tk = out[out.length - 1].tok!;
+      if (tk.ext || tk.preset) return null;
+      const kws = tokHas[1] ? kwList(tokHas[1]) : []; if (!kws) return null;
+      // A quoted ability that names a card ("… for each card named Sound the Call …") would be re-read as the token's own name.
+      if (/\bnamed\b/.test(tokHas[2])) return null;
+      const ext = tokenAbil(tokHas[2], tk.name); if (!ext) return null;
+      tk.ext = ext; if (kws.length) tk.kws = [...new Set([...(tk.kws ?? []), ...kws])];
+      // A token that can regenerate makes a later "They can't be regenerated." meaningful; that rider isn't modelled yet.
+      if (/regenerat/i.test(tokHas[2])) return null;
+      continue;
+    }
+    // Phase 1c: "Add {R}{R}{R}. Spend this mana only to cast creature spells." — tag the mana just added with its spend restriction.
+    const mOnly = /^spend this mana only to (.+)$/.exec(s.replace(/\.$/, ''));
+    if (mOnly) {
+      const tag = manaOnlyPhrase(mOnly[1]); const prev = out[out.length - 1];
+      if (!tag || !prev || prev.op !== 'addMana' || prev.kind) return null;
+      prev.kind = tag; continue;
+    }
+    // Phase 1c: "Add {G}. Until end of turn, you don't lose this mana as steps and phases end." — the mana just added stays until end of turn.
+    if (/^until end of turn, you don't lose this mana as steps and phases end$/.test(s.replace(/\.$/, ''))) {
+      const prev = out[out.length - 1];
+      if (!prev || !['addMana', 'addManaOne'].includes(prev.op) || prev.kind) return null;
+      prev.kind = 'keep'; continue;
+    }
+    if (/^(?:it|they) can't be regenerated\.?$/.test(s)) { const prev = out[out.length - 1]; if (prev && prev.op === 'destroy' && !prev.kind) { prev.kind = 'noRegen'; if (/^they/.test(s)) { let i = out.length - 2; while (i >= 0 && out[i].op === 'destroy' && !out[i].kind) { out[i].kind = 'noRegen'; i--; } } continue; } continue; }
     if (/^a creature destroyed this way can't be regenerated$/.test(s.replace(/\.$/, ''))) { if (out.length && out[out.length - 1].op === 'destroy') out[out.length - 1].kind = 'noRegen'; continue; }
     if (/^if that spell is countered this way, exile it instead of putting it into its owner's graveyard$/.test(s.replace(/\.$/, ''))) { if (out.length && out[out.length - 1].op === 'counter') out[out.length - 1].dest = 'exile'; continue; }
     if (/^it's an enchantment$/.test(s.replace(/\.$/, ''))) { const prev = out[out.length - 1]; if (prev && (prev.op === 'ret' || prev.op === 'retAsEnch')) { out[out.length - 1] = { op: 'retAsEnch', who: prev.who ?? 'self' }; continue; } out.push({ op: 'retAsEnch', who: 'self' }); continue; }
@@ -1038,6 +1099,20 @@ export function effects(text: string, cx: Cx): Effect[] | null {
     if (/^if (?:that creature|that creature or planeswalker|a creature dealt damage this way) would die this turn, exile (?:it|that creature|that creature or planeswalker) instead$/.test(s.replace(/\.$/, '')) && out.length) { out.push({ op: 'script', kind: 'exileIfDies', who: 't0' }); continue; }
     if (/^if a creature would die this turn, exile it instead$/.test(s.replace(/\.$/, '')) && out.length) { out.push({ op: 'tempRepl', repl: { ev: 'die', f: { types: ['Creature'] }, thisTurn: true, until: 'eot', zoneChange: true, instead: { k: 'exile' }, text: s } }); continue; }
     if (/^if a card would be put into your graveyard from anywhere this turn, exile that card instead$/.test(s.replace(/\.$/, '')) && out.length) { out.push({ op: 'tempRepl', repl: { ev: 'toGy', fromAnywhere: true, pl: 'you', cardsOnly: true, until: 'eot', zoneChange: true, instead: { k: 'exile' }, text: s } }); continue; }
+    // Phase 1c: kicked "instead" tails that repeat the previous effect with a new amount, keeping its target.
+    // "… deals 2 damage to any target. If ~ was kicked, it deals 4 damage instead." / "… gets -2/-2 until end of turn. If ~ was kicked, it gets -5/-5 instead." / "Create two … tokens. If ~ was kicked, create four of those tokens instead."
+    const kIns = /^if (?:~|this spell|it) was kicked, (?:it|~) deals (\d+) damage instead$/.exec(s.replace(/\.$/, ''));
+    if (kIns && out.length && out[out.length - 1].op === 'damage' && typeof out[out.length - 1].who === 'string' && /^t\d+$/.test(out[out.length - 1].who as string)) {
+      const prev = out.pop()!; out.push({ op: 'if', cond: { k: 'kicked' }, sub: [{ ...prev, n: +kIns[1] }], else: [prev] }); continue;
+    }
+    const kPump = /^if (?:~|this spell|it) was kicked, (?:it|that creature) gets ([+-]\d+)\/([+-]\d+)(?: until end of turn)? instead$/.exec(s.replace(/\.$/, ''));
+    if (kPump && out.length && out[out.length - 1].op === 'pump' && !kPump[0].includes('until') === !(s.includes('until'))) {
+      const prev = out.pop()!; out.push({ op: 'if', cond: { k: 'kicked' }, sub: [{ ...prev, n: +kPump[1], m: +kPump[2] }], else: [prev] }); continue;
+    }
+    const kTok = /^if (?:~|this spell|it) was kicked, create (\w+) of those tokens instead$/.exec(s.replace(/\.$/, ''));
+    if (kTok && out.length && out[out.length - 1].op === 'token' && num(kTok[1]) !== null) {
+      const prev = out.pop()!; out.push({ op: 'if', cond: { k: 'kicked' }, sub: [{ ...prev, n: num(kTok[1])! }], else: [prev] }); continue;
+    }
     const ins = /^if (.+?), (.+) instead$/.exec(s.replace(/\.$/, ''));
     if (ins && out.length) { const c = cond(ins[1], cx); const sub = c && clause(ins[2], cx); if (!c || !sub) return null; const prev = out.pop()!; out.push({ op: 'if', cond: c, sub, else: [prev] }); continue; }
     const oth = /^otherwise, (.+)$/.exec(s.replace(/\.$/, ''));
@@ -1049,6 +1124,9 @@ export function effects(text: string, cx: Cx): Effect[] | null {
     out.push(...e);
     const st = e.find(x => x.op === 'steal' && typeof x.who === 'object'); if (st) { cx.it = st.who as never; cx.that = st.who as never; }
     const firstT = e.find(x => typeof x.who === 'string' && /^t\d+$/.test(x.who as string)); if (firstT) { cx.it = firstT.who as string; cx.that = firstT.who as string; }
+    // Phase 1c: after "Tap up to two target creatures." / "Tap all nonblue creatures.", a following "those creatures"/"they" is that group.
+    const grpT = e.find(x => (typeof x.who === 'string' && /^tr:\d+-\d+$/.test(x.who)) || (x.who && typeof x.who === 'object' && 'all' in (x.who as object) && ['tap', 'untap'].includes(x.op)));
+    if (grpT && !firstT) { cx.it = grpT.who as never; cx.that = grpT.who as never; }
     if (e.some(x => x.op === 'search')) { cx.it = 'chosen'; cx.that = 'chosen'; }
     // Phase 1a: after "Create a … token.", a following "it"/"that token" is that token, not the source (Fractal cards, Body of Research).
     if (e.length && e[e.length - 1].op === 'token' && !e.some(x => typeof x.who === 'string' && /^t\d+$/.test(x.who as string))) { cx.it = 'created'; }
@@ -1138,7 +1216,7 @@ export function trigger(head: string): { defs: Partial<TriggerDef>[]; cx: Partia
   if (/^~ becomes the target of a spell you control$/.test(h)) return { defs: [{ ev: 'targeted', subj: 'self', ifc: { k: 'evSpellYou' } }], cx: { it: 'self', that: 'ev' } };
   if (/^~ becomes the target of a spell or ability you control$/.test(h)) return { defs: [{ ev: 'targeted', subj: 'self', ifc: { k: 'evByYou' } }], cx: { it: 'self', that: 'ev' } };
   if (/^~ becomes the target of a spell or ability$/.test(h)) return { defs: [{ ev: 'targeted', subj: 'self' }], cx: { it: 'self', that: 'ev' } };
-  if (/^~ deals combat damage to a player or planeswalker$/.test(h) || /^~ deals combat damage to any target$/.test(h)) return { ...self('combatDamagePlayer'), cx: { it: 'self', thatPl: 'evp' } };
+  if (/^~ deals combat damage to a player or planeswalker$/.test(h) || /^~ deals combat damage to any target$/.test(h)) return { ...self(/^~ deals combat damage to a player or planeswalker$/.test(h) ? 'combatDamagePlayerOrPw' : 'combatDamagePlayer'), cx: { it: 'self', thatPl: 'evp' } };
   if ((m = /^(equipped|enchanted) creature (dies|attacks|deals combat damage to a player|deals damage)$/.exec(h))) return { defs: [{ ev: m[2] === 'dies' ? 'dies' : m[2] === 'attacks' ? 'attacks' : m[2] === 'deals damage' ? 'damagePlayer' : 'combatDamagePlayer', subj: 'attached' }], cx: { it: 'attached', that: 'ev', thatPl: 'evp' } };
   if (/^a creature dealt damage by ~ this turn dies$/.test(h))
     return { defs: [{ ev: 'dies', subj: 'any', f: { types: ['Creature'] }, ifc: { k: 'srcDamagedEv' } }], cx: { it: 'ev', that: 'ev' } };
@@ -1444,10 +1522,10 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
       body = body.replace(/, and that spell can't be countered$/, () => { manaUnc = true; return ''; });
       body = body.replace(/\. if that mana is spent on a dragon creature spell, it gains haste until end of turn$/, () => { only = 'dragonHaste'; return ''; });
       body = body.replace(/\. if any of that mana is spent on a creature spell, it gains haste until end of turn$/, () => { only = 'creatureHaste'; return ''; });
-      body = body.replace(/\. (?:spend this mana only to (.+)|this mana can't be spent to (?:cast (?:a )?nonartifact spells?|pay generic mana costs))$/, (_, w?: string) => { only = !w ? (/generic mana costs/.test(body) ? 'nongeneric' : 'artifact') : ({ 'cast a creature spell of the chosen type': 'ctypeSpell', 'cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type': 'ctypeAny', 'cast a hero spell or to activate an ability of a hero source': 'hero', 'cast a villain spell or to activate an ability of a villain source': 'villain', 'cast a legendary spell': 'legendary', 'cast an instant or sorcery spell': 'is', 'cast artifact spells or activate abilities of artifacts': undefined, 'cast a creature spell': 'creature', 'cast elemental spells or activate abilities of elemental sources': 'elemental', 'cast an elemental spell or activate an ability of an elemental': 'elemental', 'cast elemental spells or activate abilities of elementals': 'elemental', 'cast an angel spell': 'angel', 'cast a dragon creature spell': 'dragonCreature', 'cast dragon spells or activate abilities of dragons': 'dragon' } as Record<string, string | undefined>)[w] ?? '§'; return ''; });
+      body = body.replace(/\. (?:spend this mana only to (.+)|this mana can't be spent to (?:cast (?:a )?nonartifact spells?|pay generic mana costs))$/, (_, w?: string) => { only = !w ? (/generic mana costs/.test(body) ? 'nongeneric' : 'artifact') : (manaOnlyPhrase(w)) ?? '§'; return ''; });
       body = body.replace(/^(add one mana of any color in your commander's color identity)\. when that mana is spent to cast a creature spell that shares a creature type with your commander, scry 1$/, (_, x) => { only = 'path'; return x; });
       if (only === '§') { fail(raw); continue; }
-      if (only) { const r = /^add (.+)$/.exec(body) && manaAdd(body.slice(4), newCx()); if (!r || !ab.tap) { fail(raw); continue; } manaLines.push({ add: r.mana, n: r.n, only, cost: ab.mana, skipNextUntap: ab.exert || undefined, uncounter: manaUnc || undefined }); continue; }
+      if (only) { const r = /^add (.+)$/.exec(body) && manaAdd(body.slice(4), newCx()); if (!r || !ab.tap) { fail(raw); continue; } if (ab.life || !ab.tap || Object.keys(pc.ab).some(k => k !== 'tap') || ab.cond || ab.sorcery || ab.once) { ab.manaAb = true; ab.effects = [{ op: 'addMana', mana: r.mana as string[], n: r.n ?? 1, kind: only } as Effect]; abilities.push(ab); continue; } manaLines.push({ add: r.mana, n: r.n, only, cost: ab.mana, skipNextUntap: ab.exert || undefined, uncounter: manaUnc || undefined }); continue; }
       if (/^add \{c\}\. if ~ has a luck counter on it, instead add one mana of any color$/.test(body) && ab.tap && Object.keys(pc.ab).length === 1) { manaLines.push({ add: ['C'], luckAny: true }); continue; }
       const pm = /^add (.+?)\. ~ deals (\d) damage to you$/.exec(body);
       if (pm && ab.tap && Object.keys(pc.ab).length === 1) { const r = manaAdd(pm[1], newCx()); if (r) { manaLines.push({ add: r.mana, n: r.n, pain: +pm[2] }); continue; } }
@@ -2032,6 +2110,7 @@ function parseEnterAsCopy(l: string, d: CardDef): boolean {
 }
 
 export function staticLine(l: string, d: CardDef, statics: Static[], kws: Set<string>): boolean {
+  let gm: RegExpExecArray | null;
   let m: RegExpExecArray | null; let c: Cond | undefined; let s = l;
   if (parseEnterAsCopy(s, d)) return true;
   if (/^if it's neither day nor night, it becomes day as ~ enters$/.test(s)) { d.dayAsEnters = true; return true; }
@@ -2328,7 +2407,12 @@ if ((m = /^(?:you may pay|pay) (\d+) life rather than pay (?:this spell's|~'s) m
     if (pm[4]) {
       const kws2 = pm[4].replace(/, and is goaded$/, '').replace(/ and is goaded$/, '');
       const qm = /^"(.+)"$/.exec(kws2.trim());
-      if (qm) {
+      // Phase 1c: "… gets +1/+1 and has lifelink and \"…\"" — keywords plus a quoted granted ability.
+      const kqm = /^(.+?),? and "(.+)"$/.exec(kws2.trim());
+      if (kqm && kwList(kqm[1].replace(/,$/, '').trim())) {
+        const ext = tokenAbil(kqm[2], CUR_NAME); if (!ext) return false;
+        out.push({ k: 'kw', who, f, kws: kwList(kqm[1].replace(/,$/, '').trim())!, cond: c }, { k: 'grantAbil', who, f, grant: ext, cond: c });
+      } else if (qm) {
         const ext = tokenAbil(qm[1], CUR_NAME);
         if (!ext) return false;
         out.push({ k: 'grantAbil', who, f, grant: ext, cond: c });
@@ -2342,7 +2426,19 @@ if ((m = /^(?:you may pay|pay) (\d+) life rather than pay (?:this spell's|~'s) m
       }
     }
     if (/and is goaded$/.test(rest)) out.push({ k: 'goad', who, f, cond: c });
+  }
+  // Phase 1c: granted mana abilities with a spend restriction: "… have \"{T}: Add {U}. Spend this mana only to cast an instant or sorcery spell.\""
+  else if (/^has$|^have$/.test(pred) && (gm = /^"\{t\}: add (.+?)\. (?:spend this mana only to (.+?)|this mana can't be spent to cast (?:a )?nonartifact spells?)\.?"$/.exec(rest))) {
+    const ma = manaAdd(gm[1], newCx()); const tag = gm[2] ? manaOnlyPhrase(gm[2]) : 'artifact';
+    if (!ma || !tag) return false;
+    out.push({ k: 'grantMana', who, f, mana: [{ add: ma.mana, n: ma.n, tap: true, only: tag }], cond: c });
   } else if (/^has$|^have$/.test(pred) && /^"\{t\}: add .+"$/.test(rest)) { const mm = /^"\{t\}: add (.+?)\.?"$/.exec(rest)!; const ma = manaAdd(mm[1], newCx()); if (!ma || ma.n) return false; out.push({ k: 'grantMana', who, f, mana: [{ add: ma.mana }], cond: c }); }
+  // Phase 1c: "Enchanted creature has vigilance and \"…\"" / "… has flying, haste, and \"…\"".
+  else if (/^has$|^have$/.test(pred) && /^(.+?),? and "(.+)"$/.test(rest) && kwList(/^(.+?),? and "/.exec(rest)![1].replace(/,$/, '').trim())) {
+    const kqm = /^(.+?),? and "(.+)"$/.exec(rest)!; const k = kwList(kqm[1].replace(/,$/, '').trim())!;
+    const ext = tokenAbil(kqm[2], CUR_NAME); if (!ext) return false;
+    out.push({ k: 'kw', who, f, kws: k, cond: c }, { k: 'grantAbil', who, f, grant: ext, cond: c });
+  }
   else if (/^has$|^have$/.test(pred) && /^"(.+)"$/.test(rest)) { const body = /^"(.+)"$/.exec(rest)![1]; const ext = tokenAbil(body, CUR_NAME); if (!ext) return false; out.push({ k: 'grantAbil', who, f, grant: ext, cond: c }); }
   else if (/^has$|^have$/.test(pred)) { const goaded = / and is goaded$/.test(rest); const rest0 = rest.replace(/ and is goaded$/, ''); const wm = /^(.*?)(?: and )?ward \{(\d+)\}$/.exec(rest0); if (wm && (!wm[1] || kwList(wm[1].replace(/ and $/, '').trim()))) { if (wm[1].replace(/ and $/, '').trim()) { const k0 = kwList(wm[1].replace(/ and $/, '').trim())!; if (who === 'self' && !c && !goaded) k0.forEach(x => kws.add(x)); else out.push({ k: 'kw', who, f, kws: k0, cond: c }); } out.push({ k: 'wardN', who, f, n: +wm[2], cond: c }); if (goaded) out.push({ k: 'goad', who, f, cond: c }); } else { const k = kwList(rest0); if (!k) return false; if (who === 'self' && !c && !goaded) { k.forEach(x => kws.add(x)); return true; } out.push({ k: 'kw', who, f, kws: k, cond: c }); if (goaded) out.push({ k: 'goad', who, f, cond: c }); } }
   else if (pred === "can't block") { if (rest) return false; out.push({ k: 'cantBlock', who, f, cond: c }); }

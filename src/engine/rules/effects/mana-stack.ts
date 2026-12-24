@@ -32,9 +32,10 @@ export function exec_mana_stack(g: Game, ctx: ResCtx, e: Effect, key: string, en
       const mi2 = (e as Effect & { manaIdx?: number }).manaIdx; const msrc = locate(g, ctx.item.sourceUid)?.c;
       if (msrc && ctx.item.kind === 'ability' && (mi2 === undefined || def(msrc).mana?.[mi2]?.tap !== false) && (mi2 !== undefined || ctx.item.manaTap)) k *= manaMult(msrc);
       const b4t = (e as Effect & { b4eTag?: string }).b4eTag;
+      if (e.kind === 'keep') P.keepT = g.turn; // Phase 1c: "… you don't lose this mana as steps and phases end."
       if ((e as Effect & { b4ePain?: number }).b4ePain) { const pc = findCard(g, ctx.item.sourceUid); dealDamage(g, ctx.item.sourceId, pc, { player: me }, (e as Effect & { b4ePain?: number }).b4ePain!); }
       const mi = (e as Effect & { manaIdx?: number }).manaIdx; const mtg = mi !== undefined && ctx.item.sourceUid !== undefined ? manaTag(locate(g, ctx.item.sourceUid)?.c ?? ({ id: ctx.item.sourceId } as Card), mi) : undefined;
-      for (let i = 0; i < k; i++) for (const s of syms) { const sym = s === 'IDENTITY' ? (P.identity.length ? P.identity.join('|') : 'C') : s; P.pool.push(b4t ? sym + '@' + b4t : mtg ? sym + '@' + mtg : e.kind === 'opal' ? sym + '@opal' : e.kind === 'commander' ? sym + '@commander:' : e.kind === 'keep' ? sym + '@keep' : sym); }
+      for (let i = 0; i < k; i++) for (const s of syms) { const sym = s === 'IDENTITY' ? (P.identity.length ? P.identity.join('|') : 'C') : s; P.pool.push(b4t ? sym + '@' + b4t : mtg ? sym + '@' + mtg : e.kind === 'opal' ? sym + '@opal' : e.kind === 'commander' ? sym + '@commander:' : e.kind === 'keep' ? sym + '@keep' : e.kind === 'opal' || e.kind === 'commander' || !e.kind ? sym : sym + '@' + e.kind); }
       g.lastMana = Array.from({ length: k }, () => syms).flat();
       log(g, `${P.name} adds ${Array.from({ length: k }, () => syms.map(s => `{${s === 'ANY' ? '★' : s}}`).join('')).join('')} (floating).`);
       return true;
@@ -53,7 +54,7 @@ export function exec_mana_stack(g: Game, ctx: ResCtx, e: Effect, key: string, en
       return true;
     }
 
-    case 'addManaOne': { const k = n(); const col = ask<string>(g, ctx, key, { pid: me, kind: 'color', options: COLORS, text: `Choose a color: add ${k} mana of that color.` }); for (let i = 0; i < k; i++) P.pool.push(col); log(g, `${P.name} adds ${k} {${col}}.`); return true; }
+    case 'addManaOne': { const k = n(); const col = ask<string>(g, ctx, key, { pid: me, kind: 'color', options: COLORS, text: `Choose a color: add ${k} mana of that color.` }); if (e.kind === 'keep') P.keepT = g.turn; for (let i = 0; i < k; i++) P.pool.push(e.kind === 'keep' ? col + '@keep' : col); log(g, `${P.name} adds ${k} {${col}}.`); return true; }
 
     case 'retarget': {
       const it = g.stack.find(s => s.id === ctx.item.targets?.[0]?.stack); if (!it) return true;

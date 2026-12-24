@@ -205,6 +205,17 @@ export function restrOk(tag: string, sp?: Spend): boolean {
     case 'xCost': return !!(sd && sd.cost.x) || !!(ad && /\{x\}/i.test(ad.text ?? ''));
     case 'mv5orX': return !!sd && (!!sd.cost.x || ((sd.cost.generic ?? 0) + (sd.cost.W ?? 0) + (sd.cost.U ?? 0) + (sd.cost.B ?? 0) + (sd.cost.R ?? 0) + (sd.cost.G ?? 0) + (sd.cost.C ?? 0) + (sd.cost.phy?.length ?? 0) + (sd.cost.hyb?.length ?? 0)) >= 5);
   }
+  // Phase 1c: generic "spend this mana only to …" tags.
+  if (code === 'artifactSpellOrAb') return (!!sd && sd.types.includes('Artifact')) || !!ad;
+  if (code === 'artifactSpell') return !!sd && sd.types.includes('Artifact');
+  if (code === 'actOnly') return !!ad;
+  if (code === 'spellOnly') return !!sd;
+  if (code === 'pwSpell') return !!sd && sd.types.includes('Planeswalker');
+  if (code === 'noncreatureSpell') return !!sd && !sd.types.includes('Creature');
+  if (code === 'multicolorSpell') return !!sd && sd.colors.length >= 2;
+  if (code === 'artifactOrCreatureSpell') return !!sd && (sd.types.includes('Artifact') || sd.types.includes('Creature'));
+  if (code === 'typeSpell') return !!sd && !!ty && ty.split('+').some(t => isTypeOrSub(sd, t));
+  if (code === 'subAb') return !!ad && !!ty && isTypeOrSub(ad, ty);
   return false;
 }
 /** Sources to tap for a cost (null if unaffordable). */
