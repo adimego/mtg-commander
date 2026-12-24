@@ -7,6 +7,11 @@ export * from './types';
 import { STEPS } from './state-types';
 import type { Card, Player, Target, GameEvent, StackItem, Pending, Decision, ResCtx, Watch, Game, CE, Delayed, Step } from './state-types';
 export * from './state-types';
+import { G_ } from './core/globals';
+import { checkState, cmdAnswer, cmdHLToCommand, cmdHandLibResolve, cmdHandLibScan, cmdZoneOf, lose, winGame } from './rules/sba';
+export { checkState, winGame } from './rules/sba';
+import { dealCombat, maybeFinishBlocks, proliferateChoose } from './rules/combat';
+export { proliferateChoose } from './rules/combat';
 
 export const CARDS: Record<string, CardDef> = Object.fromEntries((cardData as unknown as CardDef[]).map(c => [c.id, c]));
 export const DECKS = deckData as DeckDef[];
@@ -45,7 +50,7 @@ export const def = (c: { id: string; eff?: CardDef } & Partial<Card>) => {
   if (!base) return base;
   if (base.reconfigure && c.attachedTo !== undefined) base = { ...base, types: base.types.filter(ty => ty !== 'Creature'), power: undefined, toughness: undefined };
   if (c.asEnch) base = { ...base, types: [...new Set([...base.types.filter(ty => ty !== 'Creature'), 'Enchantment'])], power: undefined, toughness: undefined };
-  if (_G && base.types.includes('Creature') && !base.keywords?.includes('changeling') && maskwoodApplies(_G, c as Card))
+  if (G_.G && base.types.includes('Creature') && !base.keywords?.includes('changeling') && maskwoodApplies(G_.G, c as Card))
     base = { ...base, keywords: [...(base.keywords ?? []), 'changeling'] };
   return base;
 };
@@ -467,7 +472,6 @@ function leaveCleanup(g: Game) {
 /** Controller of a permanent (control-changing effects are not modelled: always the owner). */
 export const ctl = (c: Card) => c.owner;
 /** Source whose chosen creature type 'of the chosen type' filters use when no source uid is passed. */
-let CT_SRC: Card | undefined;
 const findAny = (g: Game, uid: number) => findCard(g, uid) ?? g.stack.find(x => x.card?.uid === uid)?.card ?? (g.res?.item.card?.uid === uid ? g.res.item.card : undefined);
 export function matches(g: Game, c: Card, f: Filter | undefined, pid: number, srcUid?: number): boolean {
   if (!f) return true; const d = def(c); if (!d) return false;
@@ -481,7 +485,7 @@ export function matches(g: Game, c: Card, f: Filter | undefined, pid: number, sr
   if (f.ctr && !((c.counters ?? c.lastCtrs)?.[f.ctr] ?? 0)) return false;
   if (f.anyCtr && !Object.values(c.counters ?? c.lastCtrs ?? {}).some(n => n > 0)) return false;
   if (f.fromBfT && c.fromBfT !== g.turn) return false;
-  if (f.chosenType || f.notChosenType) { const s = (srcUid !== undefined && srcUid >= 0 ? findAny(g, srcUid) : undefined) ?? CT_SRC; const ty = s?.chosenType; if (f.chosenType && (!ty || !ist(ty))) return false; if (f.notChosenType && ty && ist(ty)) return false; }
+  if (f.chosenType || f.notChosenType) { const s = (srcUid !== undefined && srcUid >= 0 ? findAny(g, srcUid) : undefined) ?? G_.CT_SRC; const ty = s?.chosenType; if (f.chosenType && (!ty || !ist(ty))) return false; if (f.notChosenType && ty && ist(ty)) return false; }
   if (f.ctrl === 'you' && ctl(c) !== pid) return false;
   if (f.ctrl === 'opp' && ctl(c) === pid) return false;
   if (f.colors && !f.colors.some(k => dcol.includes(k))) return false;
@@ -700,9 +704,9 @@ function trackFdExile(g: Game) {
   for (const k of [...t.keys()]) if (!live.has(k)) t.delete(k);
 }
 export function layer(g: Game) {
-  g0 = g;
+  G_.g0 = g;
   trackFdExile(g);
-  _G = g;
+  G_.G = g;
   syncPrep(g);
   for (const p of g.players) if (!p.enduring && p.battlefield.some(c => def(c).storied) && p.battlefield.filter(c => isType(c, 'Artifact') || def(c).legendary || subtypes(def(c)).includes('Saga')).length >= 3) { p.enduring = true; log(g, `${p.name} has an enduring story.`); }
   for (const p of g.players) if (!p.speed && p.battlefield.some(c => CARDS[c.id]?.engines)) { p.speed = 1; log(g, `${p.name} starts their engines (speed 1).`); }
@@ -854,8 +858,8 @@ export const toughness = (g: Game, c: Card) => (c.snwPt ? new Set(g.players[ctl(
 // ---------------- mana ----------------
 export const symColors = (p: Player, s0: string): string[] => { const s = s0.split('@')[0]; return symColors0(p, s); };
 const symColors0 = (p: Player, s: string): string[] => s.includes('|') ? s.split('|') : s === 'ANY' ? COLORS : s === 'IDENTITY' ? (p.identity.length ? p.identity : ['C']) : s === 'OPP' ? p.oppCols ?? [] : s === 'MINE' ? p.mineCols ?? [] : s === 'LEGEND' ? p.legCols ?? [] : [s];
-const canTapNow = (c: Card) => !c.tapped && (!isType(c, 'Creature') || !c.sick || hasKw(c, 'haste') || (_G !== null && isType(c, 'Creature') && g_hasAbilityHaste(c)));
-const g_hasAbilityHaste = (c: Card) => !!_G && _G.players[ctl(c)].battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'creatureAbilityHaste'));
+const canTapNow = (c: Card) => !c.tapped && (!isType(c, 'Creature') || !c.sick || hasKw(c, 'haste') || (G_.G !== null && isType(c, 'Creature') && g_hasAbilityHaste(c)));
+const g_hasAbilityHaste = (c: Card) => !!G_.G && G_.G.players[ctl(c)].battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'creatureAbilityHaste'));
 // A mana ability with an activation cost is activated by hand (abilitiesOf lists it), so its cost is actually paid.
 const autoMana = (m: ManaAbility | undefined) => !!m && m.tap !== false && !m.cost;
 export const manaSources = (p: Player) => p.battlefield.filter(c => autoMana(def(c).mana?.[0]) && canTapNow(c));
@@ -874,8 +878,8 @@ function expandManaSym(g: Game | null, c: Card, s: ManaSym): string[] {
   return [s];
 }
 /** Nyxbloom Ancient / Mana Reflection: "if you tap a permanent for mana, it produces N times as much of that mana instead" (replacement effects, so they multiply each other). */
-const manaMult = (c: Card) => { if (!_G) return 1; let m = 1; for (const s of _G.players[ctl(c)].battlefield) for (const st of def(s).statics ?? []) if (st.k === 'manaTimes') m *= st.n ?? 2; return m; };
-const unitsOf = (c: Card, i = 0) => { const m = def(c).mana![i]; if (m.luckAny && (c.counters?.luck ?? 0) > 0) return ['ANY']; const n = m.n !== undefined ? (c.manaN ?? 0) : 1; const raw = [...Array.from({ length: n }, () => m.add).flat(), ...(c.manaX ?? [])]; const u = raw.flatMap(s => expandManaSym(_G, c, s)); if (m.tap === false) return u; const k = manaMult(c); return k === 1 ? u : Array.from({ length: k }, () => u).flat(); };
+const manaMult = (c: Card) => { if (!G_.G) return 1; let m = 1; for (const s of G_.G.players[ctl(c)].battlefield) for (const st of def(s).statics ?? []) if (st.k === 'manaTimes') m *= st.n ?? 2; return m; };
+const unitsOf = (c: Card, i = 0) => { const m = def(c).mana![i]; if (m.luckAny && (c.counters?.luck ?? 0) > 0) return ['ANY']; const n = m.n !== undefined ? (c.manaN ?? 0) : 1; const raw = [...Array.from({ length: n }, () => m.add).flat(), ...(c.manaX ?? [])]; const u = raw.flatMap(s => expandManaSym(G_.G, c, s)); if (m.tap === false) return u; const k = manaMult(c); return k === 1 ? u : Array.from({ length: k }, () => u).flat(); };
 /** Mana symbols of `col` in a card's printed mana cost. Hybrid and Phyrexian symbols that include the color each count as one. */
 export function colorPips(d: CardDef, col: Color): number { return (d.cost[col] ?? 0) + (d.cost.phy?.filter(x => x === col).length ?? 0) + (d.cost.hyb?.filter(h => h.split('|').includes(col)).length ?? 0); }
 export const manaAvailable = (p: Player) => p.pool.length + manaSources(p).filter(c => !def(c).mana![0].sac).reduce((s, c) => s + unitsOf(c).length, 0);
@@ -972,12 +976,12 @@ export function planPayment(p: Player, cost: Cost, o: PayOpts = {}): Payment | n
   const tagU = (u: string[], tg?: string) => { if (tg) (u as Tagged).tag = tg; return u; };
   const srcs: Src[] = [
     ...p.pool.map((s, pi) => ({ pi, units: [tagU(symColors(p, s), s.split('@')[1])], rank: 0 })).filter(x => { const tg = (x.units[0] as Tagged).tag; return !tg || restrOk(tg, o.spend); }).map(x => o.spend?.onlyColor ? { ...x, units: x.units.map(u => u.includes(o.spend!.onlyColor!) ? [o.spend!.onlyColor!] : []) } : x).filter(x => x.units.some(u => u.length)),
-    ...manaSources(p).filter(c => c.uid !== o.exclude && !hasKw(c, '_cantactivate') && !oppCreatureActBlocked(_G ?? ({ players: [] } as unknown as Game), p.id, c) && !(_G && _G.active !== p.id && hasPStatic(_G, [_G.active], 'oppsCantAct') && (isType(c, 'Artifact') || isType(c, 'Creature') || isType(c, 'Enchantment')))).flatMap(c => manaIdx(c).filter(i => !manaTag(c, i) || restrOk(manaTag(c, i)!, o.spend)).map(i => ({ c, i, units: unitsOf(c, i).map(s => tagU(symColors(p, s), manaTag(c, i))).filter(u => u.length).map(u => o.spend?.onlyColor ? (u.includes(o.spend.onlyColor) ? [o.spend.onlyColor] : []) : u).filter(u => u.length), rank: def(c).mana![i].sac ? 3 : isType(c, 'Creature') ? 2 : 1 })).filter(x => x.units.length)),
+    ...manaSources(p).filter(c => c.uid !== o.exclude && !hasKw(c, '_cantactivate') && !oppCreatureActBlocked(G_.G ?? ({ players: [] } as unknown as Game), p.id, c) && !(G_.G && G_.G.active !== p.id && hasPStatic(G_.G, [G_.G.active], 'oppsCantAct') && (isType(c, 'Artifact') || isType(c, 'Creature') || isType(c, 'Enchantment')))).flatMap(c => manaIdx(c).filter(i => !manaTag(c, i) || restrOk(manaTag(c, i)!, o.spend)).map(i => ({ c, i, units: unitsOf(c, i).map(s => tagU(symColors(p, s), manaTag(c, i))).filter(u => u.length).map(u => o.spend?.onlyColor ? (u.includes(o.spend.onlyColor) ? [o.spend.onlyColor] : []) : u).filter(u => u.length), rank: def(c).mana![i].sac ? 3 : isType(c, 'Creature') ? 2 : 1 })).filter(x => x.units.length)),
   ];
   if (o.convoke) for (const c of creatures(p)) if (!c.tapped && c.uid !== o.exclude && !srcs.some(s => s.c === c)) srcs.push({ c, units: [[...def(c).colors, 'C']], rank: 4 });
   if (o.improvise) for (const c of p.battlefield) if (isType(c, 'Artifact') && !c.tapped && c.uid !== o.exclude && !srcs.some(s => s.c === c)) srcs.push({ c, units: [['C']], rank: 7 });
   if (o.delve || o.spend?.spell?.delve) for (const c of p.graveyard) if (c.uid !== o.exclude && !srcs.some(s => s.c === c)) srcs.push({ c, units: [['C']], rank: 5 });
-  if (!p.teferi && ((o.channel || p.channel !== undefined) && _G && p.channel === _G.turn)) for (let i = 0; i < Math.max(0, p.life - 1); i++) srcs.push({ units: [['C']], rank: 6 });
+  if (!p.teferi && ((o.channel || p.channel !== undefined) && G_.G && p.channel === G_.G.turn)) for (let i = 0; i < Math.max(0, p.life - 1); i++) srcs.push({ units: [['C']], rank: 6 });
   if (o.wb) { let k = 0; for (const c of p.battlefield) if (k < o.wb && !c.tapped && c.uid !== o.exclude && (isType(c, 'Creature') || isType(c, 'Artifact')) && !srcs.some(s => s.c === c)) { srcs.push({ c, units: [['WB']], rank: 4 }); k++; } }
   const preferOf = (s: Src) => s.pi !== undefined ? -1 : (s.c && o.prefer?.includes(s.c.uid) ? 0 : 1);
   const flex = (s: Src) => new Set(s.units.flat()).size;
@@ -1119,10 +1123,9 @@ export const needsTarget = (d: CardDef) => !!d.spell?.target || !!d.spell?.tslot
 const protFrom = (c: Card, colors: Color[]) => colors.some(k => hasKw(c, `protection from ${COLOR_WORD[k]}`)) || (!colors.length && hasKw(c, 'protection from colorless'));
 const CW4F: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 /** Chosen-color protection of c (granted until end of turn, or by an attached Aura that grants it). */
-let g0: Game;
 function chosenProtOf(c: Card): string | undefined {
   if (hasKw(c, 'protection from chosen') && c.chosenColor) return c.chosenColor;
-  for (const q of g0?.players ?? []) for (const a of q.battlefield) if (a.attachedTo === c.uid && a.chosenColor && (def(a).statics ?? []).some(st => st.k === 'kw' && st.who === 'attached' && st.kws?.includes('protection from chosen'))) return a.chosenColor;
+  for (const q of G_.g0?.players ?? []) for (const a of q.battlefield) if (a.attachedTo === c.uid && a.chosenColor && (def(a).statics ?? []).some(st => st.k === 'kw' && st.who === 'attached' && st.kws?.includes('protection from chosen'))) return a.chosenColor;
   return undefined;
 }
 /** Protection from a source: colors, colorless, chosen color. */
@@ -2044,7 +2047,7 @@ function onceTrigUsed(src: Card, t: TriggerDef, turn: number) { const m = onceTr
 function markOnceTrig(src: Card, t: TriggerDef, turn: number) { let m = onceTrigMap.get(src); if (!m || m.turn !== turn) { m = { turn, keys: new Set() }; onceTrigMap.set(src, m); } m.keys.add(onceKey(t)); }
 // ---------------- triggers ----------------
 function trigMatches(g: Game, src: Card, t: TriggerDef, type: string, ev: GameEvent, subj?: Card, evCard?: Card): boolean {
-  const me = ctl(src); CT_SRC = src;
+  const me = ctl(src); G_.CT_SRC = src;
   if (t.on === 'x') {
     const evOk = t.ev === type || (t.ev === 'damagePlayer' && type === 'combatDamagePlayer') || (t.ev === 'combatDamagePlayerOrPw' && (type === 'combatDamagePlayer' || type === 'combatDamagePw')) || (t.ev === 'ltb' && type === 'dies');
     if (!evOk) return false;
@@ -3532,7 +3535,7 @@ function execBody(g: Game, ctx: ResCtx, e: Effect, key: string): void {
   const who = () => refCards(g, ctx, e.who);
   const once = (k: string, f: () => void) => { const dk = `once:${key}:${k}`; if (ctx.ans[dk]) return; f(); ctx.ans[dk] = true; };
   const src = findCard(g, ctx.item.sourceUid) ?? srcOf(g, ctx) ?? ctx.item.card ?? ({ id: ctx.item.sourceId, uid: ctx.item.sourceUid, owner: me } as Card);
-  const srcName = CARDS[ctx.item.sourceId].name; CT_SRC = src;
+  const srcName = CARDS[ctx.item.sourceId].name; G_.CT_SRC = src;
   const legacyT = ctx.item.target; const tc = legacyT?.card !== undefined ? findCard(g, legacyT.card) : undefined;
   switch (e.op) {
     // ---- legacy hand-written ops ----
@@ -5135,182 +5138,9 @@ function searchBasicAuto(g: Game, pid: number, toHand = false) {
   shuffle(g, p.library); log(g, `${p.name} puts ${nm(l)} ${toHand ? 'into their hand' : 'onto the battlefield tapped'}.`);
 }
 
-// ---------------- state-based actions ----------------
-/** "You win the game": every opponent loses. */
-const noGameEnd = (g: Game, pid: number) => g.players[pid].b4gGraceT === g.turn || g.players[pid].battlefield.some(c => CARDS[c.id]?.statics?.some(s => s.k === 'noGameEnd'));
-export function winGame(g: Game, pid: number) { if (g.players.some(q => q.id !== pid && !q.lost && (noGameEnd(g, q.id) || q.b4gGraceT === g.turn))) { log(g, `${g.players[pid].name} can't win the game.`); return; } log(g, `${g.players[pid].name} wins the game!`); for (const q of g.players) if (q.id !== pid && !q.lost) lose(g, q, `${g.players[pid].name} won`); }
-function lose(g: Game, p: Player, why: string) {
-  if (noGameEnd(g, p.id)) { p.drewEmpty = false; if (p.angelWhy !== why) { p.angelWhy = why; log(g, `${p.name} can't lose the game (${why}).`); } return; }
-  delete p.angelWhy;
-  p.lost = true; log(g, `${p.name} loses (${why}).`);
-  if (g.monarch === p.id) { const nx = g.active === p.id ? nextAlive(g, p.id) : g.active; g.monarch = undefined; if (nx !== p.id && !g.players[nx].lost) becomeMonarch(g, nx); }
-  p.exile.push(...p.battlefield.filter(c => !c.token)); p.battlefield = [];
-  g.stack = g.stack.filter(s => s.controller !== p.id); g.pending = g.pending.filter(x => x.controller !== p.id);
-  if (g.choice?.controller === p.id) g.choice = null;
-  if (g.decision?.pid === p.id) { g.decision = null; g.res = null; }
-  for (const c of attackers(g)) if (c.attacking === p.id) delete c.attacking;
-  if (g.priority === p.id) g.priority = nextAlive(g, p.id);
-  g.blockersDone = g.blockersDone.filter(x => x !== p.id);
-  const a = alive(g); if (a.length === 1 && !g.players.some(q => q.id !== a[0].id && !q.lost && (noGameEnd(g, q.id) || q.b4gGraceT === g.turn))) { g.winner = a[0].id; g.priority = null; log(g, `${a[0].name} wins the game!`); }
-}
-
-/** CR 903.9a state-based action: a commander in a graveyard or exile since state-based actions were last checked may be
- *  put into the command zone by its owner. A commander exiled and returned during the resolution of one spell or ability
- *  (e.g. blinked) is back before this check, exactly as the rules allow. */
-function cmdZoneOf(g: Game, uid: number): 'graveyard' | 'exile' | null {
-  for (const p of g.players) { if (p.graveyard.some(c => c.uid === uid)) return 'graveyard'; if (p.exile.some(c => c.uid === uid)) return 'exile'; }
-  return null;
-}
-function cmdToCommand(g: Game, c: Card, zone: 'graveyard' | 'exile') {
-  const loc = locate(g, c.uid); if (!loc) return;
-  const arr = loc.p[zone] as Card[]; arr.splice(arr.indexOf(c), 1);
-  g.players[c.owner].command.push(c);
-  if (zone === 'graveyard') emit(g, 'leaveGy', { player: loc.p.id, from: 'graveyard' }, c);
-  log(g, `${g.players[c.owner].name} puts ${nm(c)} into the command zone.`);
-}
-function cmdAnswer(g: Game, c: Card, zone: 'graveyard' | 'exile', yes: boolean) {
-  (g.cmdSeen ??= {})[c.uid] = zone;
-  if (yes) cmdToCommand(g, c, zone); else log(g, `${g.players[c.owner].name} leaves ${nm(c)} in the ${zone}.`);
-}
-/** AI owner: leave the commander where a waiting effect will bring it back; otherwise take it to the command zone. */
-function aiCmdToCommand(g: Game, c: Card, zone: 'graveyard' | 'exile'): boolean {
-  const items: { effects?: Effect[]; evCard?: Card; sourceUid?: number }[] = [
-    ...g.pending.map(x => ({ effects: x.trig.effects, evCard: x.evCard, sourceUid: x.sourceUid })),
-    ...g.stack.map(x => ({ effects: x.effects, evCard: x.evCard, sourceUid: x.sourceUid })),
-    ...(g.delayed ?? []).map(x => ({ effects: x.effects, evCard: x.evCard, sourceUid: x.sourceUid })),
-  ];
-  for (const it of items) {
-    if (it.evCard?.uid !== c.uid && it.sourceUid !== c.uid) continue;
-    if (/return|Ret|persist|undying|flicker|reanim/i.test(JSON.stringify(it.effects ?? []))) return false;
-  }
-  if (zone === 'exile') {
-    if (c.flicker !== undefined) return false;
-    if ((g.oRing ?? []).some(r => r.uid === c.uid)) return false;
-    if ((g.jail ?? []).some(r => r.uid === c.uid)) return false;
-  }
-  return true;
-}
-function commanderSBA(g: Game): void {
-  if (!g.started || g.decision) return;
-  const seen = (g.cmdSeen ??= {});
-  for (let guard = 0; guard < 30; guard++) {
-    let next: { c: Card; zone: 'graveyard' | 'exile' } | undefined;
-    outer: for (const p of g.players) for (const zone of ['graveyard', 'exile'] as const) for (const c of p[zone]) {
-      if (!isCommander(g, c)) continue;
-      if (seen[c.uid] !== zone) { next = { c, zone }; break outer; }
-    }
-    if (!next) break;
-    const { c, zone } = next; const owner = g.players[c.owner];
-    if (owner.lost) { seen[c.uid] = zone; continue; }
-    if (owner.human) {
-      g.decision = { key: `cmdzone:${c.uid}`, kind: 'may', pid: owner.id, src: c.id, text: `${nm(c)} is in your ${zone}. Put it into the command zone?` };
-      return;
-    }
-    cmdAnswer(g, c, zone, aiCmdToCommand(g, c, zone));
-  }
-  // commanders that left the graveyard/exile reset, so a later arrival is offered again
-  for (const k of Object.keys(seen)) if (!cmdZoneOf(g, +k)) seen[+k] = null;
-}
-
-
-function zoneOfUid(g: Game, uid: number): string | null {
-  const l = locate(g, uid); if (l) return l.zone as Zone;
-  if (g.stack.some(s => s.card?.uid === uid)) return 'stack';
-  return null;
-}
-/** CR 903.9b: if a commander would be put into its owner's hand or library from anywhere, its owner may put it into the
- *  command zone instead. Detected from zone changes since the last scan (run between effects, after draws and in checkState). */
-function cmdHandLibScan(g: Game): void {
-  const seen = (g.cmdHLSeen ??= {});
-  const pend = (g.cmdHLPend ??= []);
-  for (const p of g.players) for (const c of [...p.command, ...p.battlefield, ...p.hand, ...p.graveyard, ...p.exile, ...p.library]) {
-    if (!isCommander(g, c)) continue;
-    const z = zoneOfUid(g, c.uid); if (!z || z === 'stack') continue;
-    const prev = seen[c.uid];
-    seen[c.uid] = z;
-    if (prev === undefined || prev === z) continue;
-    if ((z === 'hand' || z === 'library') && !pend.some(x => x.uid === c.uid)) pend.push({ uid: c.uid, zone: z });
-  }
-  for (const s of g.stack) if (s.card && isCommander(g, s.card)) seen[s.card.uid] = 'stack';
-  cmdHandLibResolve(g);
-}
-function cmdHLToCommand(g: Game, c: Card, zone: 'hand' | 'library') {
-  const loc = locate(g, c.uid); if (!loc || loc.zone !== zone) return;
-  (loc.p[zone] as Card[]).splice((loc.p[zone] as Card[]).indexOf(c), 1);
-  g.players[c.owner].command.push(c);
-  (g.cmdHLSeen ??= {})[c.uid] = 'command';
-  log(g, `${g.players[c.owner].name} puts ${nm(c)} into the command zone instead of their ${zone}.`);
-}
-/** AI owner: a commander in hand is castable, so keep it there; one put into the library goes to the command zone. */
-const aiCmdHL = (zone: 'hand' | 'library') => zone === 'library';
-function cmdHandLibResolve(g: Game): void {
-  const pend = (g.cmdHLPend ??= []);
-  while (pend.length) {
-    if (g.decision) return;
-    const x = pend[0]; const loc = locate(g, x.uid);
-    if (!loc || loc.zone !== x.zone) { pend.shift(); continue; }
-    const c = loc.c; const owner = g.players[c.owner];
-    if (owner.lost) { pend.shift(); continue; }
-    if (owner.human) {
-      g.decision = { key: `cmdhl:${c.uid}`, kind: 'may', pid: owner.id, src: c.id, text: `${nm(c)} would be put into your ${x.zone}. Put it into the command zone instead?` };
-      return;
-    }
-    pend.shift();
-    if (aiCmdHL(x.zone)) cmdHLToCommand(g, c, x.zone); else log(g, `${owner.name} leaves ${nm(c)} in their ${x.zone}.`);
-  }
-}
-
-export function checkState(g: Game) {
-  flushTokens(g);
-  for (let loop = 0; loop < 12; loop++) {
-    layer(g);
-    let changed = false;
-    for (const p of g.players) for (const c of [...p.battlefield]) {
-      if (!p.battlefield.includes(c)) continue;
-      const cs = c.counters;
-      { const sg = def(c).saga; if (sg && (cs?.lore ?? 0) >= sg && !g.stack.some(it => it.sourceUid === c.uid && it.chapter) && !g.pending.some(x => x.sourceUid === c.uid && x.trig.ev === 'chapter')) { log(g, `${nm(c)} is sacrificed (final chapter).`); destroy(g, c, 'sacrifice'); changed = true; continue; } }
-      if (cs && cs['+1/+1'] && cs['-1/-1']) { const m = Math.min(cs['+1/+1'], cs['-1/-1']); cs['+1/+1'] -= m; cs['-1/-1'] -= m; }
-      if (isType(c, 'Creature')) {
-        if (toughness(g, c) <= 0) { if (c.exileIfDiesT === g.turn) { log(g, `${nm(c)} is exiled instead of dying this turn.`); exileCard(g, c); changed = true; continue; }
-          const rd = applyToGyRepl(g, c, 'battlefield', true);
-          if (rd === 'exile') { exileCard(g, c); changed = true; continue; }
-          if (rd === 'library') { const own = g.players[c.owner]; leave(g, c); frontFace(c); own.library.push(c); shuffle(g, own.library); log(g, `${nm(c)} is shuffled into ${own.name}'s library instead of dying.`); changed = true; continue; }
-          noteDeath(g, c); if (c.unearthed) { moveCard(g, c, 'graveyard', { quiet: true, skipRepl: true }); changed = true; continue; } moveCard(g, c, 'graveyard', { quiet: true, skipRepl: true }); log(g, `${nm(c)} dies (0 toughness).`); emit(g, 'dies', { player: c.owner }, c); changed = true; continue; }
-        if ((c.damage >= toughness(g, c) || c.deathtouched) && !hasKw(c, 'indestructible')) { const before = p.battlefield.includes(c); destroy(g, c); if (before && !p.battlefield.includes(c)) changed = true; else { c.deathtouched = false; } continue; }
-      }
-      if (isType(c, 'Planeswalker') && !isType(c, 'Creature') && ctr(c, 'loyalty') <= 0) { moveCard(g, c, 'graveyard', { quiet: true }); log(g, `${nm(c)} has no loyalty left.`); emit(g, 'dies', { player: c.owner }, c); changed = true; continue; }
-      if (c.attachedTo !== undefined) {
-        const h = findCard(g, c.attachedTo);
-        if (subtypes(def(c)).includes('Aura') && (!h || (def(c).aura && !validSlot(g, ctl(c), { ...def(c).aura!, f: { ...def(c).aura!.f, ctrl: undefined } }, { card: h.uid })))) { moveCard(g, c, 'graveyard', { quiet: true }); log(g, `${nm(c)} falls off (nothing to enchant).`); changed = true; continue; }
-        if (h && !subtypes(def(c)).includes('Aura') && subtypes(def(c)).includes('Equipment') && protFromSrc(g, h, c.id)) { delete c.attachedTo; log(g, `${nm(c)} becomes unattached (protection).`); }
-        if (!h || (!subtypes(def(c)).includes('Aura') && !isType(h, 'Creature'))) delete c.attachedTo;
-      } else if (subtypes(def(c)).includes('Aura') && def(c).aura) { moveCard(g, c, 'graveyard', { quiet: true }); changed = true; continue; }
-      if (def(c).sacIfNo && !p.battlefield.some(x => x !== c && matches(g, x, def(c).sacIfNo!, p.id))) { log(g, `${nm(c)} is sacrificed (you control no matching permanents).`); sacrifice(g, c); changed = true; continue; }
-    }
-    // legend rule (keep the newest)
-    for (const p of g.players) {
-      const seen = new Map<string, Card>();
-      const noLR = p.battlefield.some(s => def(s).statics?.some(st => st.k === 'noLegendRule'));
-      const noLRAll = p.battlefield.some(s => def(s).statics?.some(st => st.k === 'noLegendRuleAll'));
-      for (const c of [...p.battlefield].reverse()) { if (!def(c).legendary || noLRAll || (noLR && isType(c, 'Creature'))) continue; if (seen.has(def(c).name)) { moveCard(g, c, 'graveyard', { quiet: true }); log(g, `${nm(c)}: legend rule.`); changed = true; } else seen.set(def(c).name, c); }
-    }
-    if (!changed) break;
-  }
-  layer(g);
-  cmdHandLibScan(g);
-  hooksReady().onSba(g);
-  commanderSBA(g);
-  for (const p of g.players) {
-    if (p.lost || g.winner !== null) continue;
-    const cd = Object.entries(p.cmdDamage).find(([, v]) => v >= 21);
-    if (p.life <= 0) lose(g, p, 'life 0'); else if ((p.poison ?? 0) >= 10) lose(g, p, '10 poison counters'); else if (cd) lose(g, p, `21 commander damage from ${g.players[parseInt(cd[0])].name}`); else if (p.drewEmpty) lose(g, p, 'drew from empty library');
-  }
-}
-
 // ---------------- combat ----------------
 export const canAttack = (g: Game, c: Card, ignoreStep = false) => !g.players.some(q => q.b4gNoAtkT === g.turn) && (ignoreStep || (g.step === 'attackers' && g.awaiting === 'attack')) && c.owner === g.active && isType(c, 'Creature') && !hasKw(c, 'defender') && !hasKw(c, '_cantattack') && !c.tapped && (!c.sick || hasKw(c, 'haste')) && c.attacking === undefined;
-const mustAttack = (c: Card) => c.kardurBy !== undefined || !!def(c).mustAttack || hasKw(c, '_mustattack') || isGoaded(_G!, c) || !!(c.mustAtk && c.mustAtk.t >= _G!.turn) || (!!def(c).statics?.some(s => s.k === 'atkMostLife') && !_G!.players[ctl(c)].battlefield.some(x => def(x).name === 'Silver Surfer, Galactus\'s Herald'));
-let _G: Game | null = null;
+const mustAttack = (c: Card) => c.kardurBy !== undefined || !!def(c).mustAttack || hasKw(c, '_mustattack') || isGoaded(G_.G!, c) || !!(c.mustAtk && c.mustAtk.t >= G_.G!.turn) || (!!def(c).statics?.some(s => s.k === 'atkMostLife') && !G_.G!.players[ctl(c)].battlefield.some(x => def(x).name === 'Silver Surfer, Galactus\'s Herald'));
 /** The player this creature is required to attack, if any (Silver Surfer, Galactus). */
 function mustVs(g: Game, c: Card): number | undefined {
   if (c.mustAtk && c.mustAtk.t >= g.turn && !g.players[c.mustAtk.pid].lost) return c.mustAtk.pid;
@@ -5361,7 +5191,7 @@ function askAtkTax(g: Game) {
 export function declareAttackers(g: Game, pid: number, list: AtkDecl[]) {
   if (g.active !== pid || g.awaiting !== 'attack') return false;
   // A human attacker chooses, for each creature, whether to pay the attack tax; unpaid creatures can't attack.
-  _G = g;
+  G_.G = g;
   if (g.players[pid].human && !atkTaxPend.has(g)) {
     const queue: AtkTaxPending['queue'] = []; const opp = opponents(g, pid);
     for (const { uid, defender } of list) {
@@ -5382,7 +5212,7 @@ export function declareAttackers(g: Game, pid: number, list: AtkDecl[]) {
 function declareAttackers0(g: Game, pid: number, list: AtkDecl[]) {
   if (list.some(l => { const x = g.players[pid].battlefield.find(c => c.uid === l.uid); return !!x && def(x).noAtkAlone; }) && list.length < 2) return false;
   const p = g.players[pid]; const opp = opponents(g, pid);
-  _G = g; for (const c of p.battlefield) if (mustAttack(c) && canAttack(g, c) && !list.some(l => l.uid === c.uid) && opp.length) {
+  G_.G = g; for (const c of p.battlefield) if (mustAttack(c) && canAttack(g, c) && !list.some(l => l.uid === c.uid) && opp.length) {
     const ok = opp.filter(o => (goadBy(g, c) === undefined || o.id !== goadBy(g, c)) && !atkBlocked(g, c, o.id)); const mv = mustVs(g, c); if (!ok.length && opp.every(o => atkBlocked(g, c, o.id))) continue; list = [...list, { uid: c.uid, defender: mv ?? (ok.length ? ok : opp).sort((a, b) => a.life - b.life)[0].id }];
   }
   let atkMaxAll = Infinity; for (const src of liveSources(g)) for (const st of def(src).statics ?? []) if (st.k === 'atkMaxAll') atkMaxAll = Math.min(atkMaxAll, st.n ?? 1);
@@ -5507,88 +5337,11 @@ export function declareBlockers(g: Game, defender: number, list: { blocker: numb
   }
   g.blockersDone.push(defender); maybeFinishBlocks(g); return true;
 }
-function maybeFinishBlocks(g: Game) { if (g.awaiting === 'block' && defenders(g).every(d => g.blockersDone.includes(d))) { g.awaiting = null; jewelCheck(g); givePriority(g); } }
-/** Coveted Jewel: unblocked attackers at its controller → the attacker draws three and gains control of it. */
-function jewelCheck(g: Game) { for (const q of g.players) if (q.id !== g.active) for (const j of q.battlefield) if (def(j).jewel && attackers(g).some(a => a.attacking === q.id && !a.blockedBy?.length)) g.pending.push({ controller: q.id, sourceId: j.id, sourceUid: j.uid, trig: { on: 'x', label: 'the attacking player draws three cards and gains control of it', effects: [{ op: 'script', kind: 'jewel' } as Effect] }, event: { player: g.active } }); }
-interface Dmg { src: Card; toCard?: Card; toPlayer?: number; amt: number; pw?: boolean }
-/** Unblocked/trample damage goes to the attacked planeswalker (if it's still there) or the defending player. */
-function hitDef(g: Game, a: Card, amt: number): Dmg {
-  if (a.atkPw !== undefined) { const w = findCard(g, a.atkPw); return w && w.owner === a.attacking && isType(w, 'Planeswalker') ? { src: a, toCard: w, amt, pw: true } : { src: a, amt: 0 }; }
-  return { src: a, toPlayer: a.attacking, amt };
-}
-function dealCombat(g: Game, first: boolean, hadFirst = false) {
-  for (const p of g.players) for (const c of p.battlefield) delete c.hitVs;
-  const strikes = (c: Card) => first ? strikesFirst(c) : (!hadFirst || !hasKw(c, 'first strike') || hasKw(c, 'double strike'));
-  const ev: Dmg[] = [];
-  for (const a of attackers(g)) {
-    if (!strikes(a)) continue; const pw = power(g, a); if (pw <= 0) continue;
-    if (!a.blockedBy?.length || def(a).asThoughUnblocked) { ev.push(hitDef(g, a, pw)); continue; }
-    const bl = a.blockedBy.map(u => findCard(g, u)).filter((x): x is Card => !!x && (x.blocking === a.uid || (x.alsoBlocking ?? []).includes(a.uid))); let rem = pw;
-    bl.forEach((b, i) => {
-      const lethal = hasKw(a, 'deathtouch') ? 1 : Math.max(0, toughness(g, b) - b.damage);
-      const amt = i === bl.length - 1 && !hasKw(a, 'trample') ? rem : Math.min(rem, lethal);
-      if (amt > 0) ev.push({ src: a, toCard: b, amt }); rem -= amt;
-    });
-    if (rem > 0 && hasKw(a, 'trample')) ev.push(hitDef(g, a, rem));
-  }
-  for (const p of g.players) for (const b of p.battlefield) {
-    if (b.blocking === undefined || !strikes(b)) continue;
-    const ats = [b.blocking, ...(b.alsoBlocking ?? [])].map(u => findCard(g, u)).filter((x): x is Card => !!x);
-    let remB = power(g, b);
-    ats.forEach((a, i) => {
-      const lethal = hasKw(b, 'deathtouch') ? 1 : Math.max(0, toughness(g, a) - a.damage);
-      const amt = i === ats.length - 1 ? remB : Math.min(remB, lethal);
-      if (amt > 0) ev.push({ src: b, toCard: a, amt }); remB -= amt;
-    });
-  }
-  const hits: { src: Card; player: number; amt: number }[] = []; const dealt = new Map<Card, number>();
-  (g as Game & { b4gHits?: unknown[] }).b4gHits = [];
-  for (const e of ev) {
-    if (e.toCard) { const n = dealDamage(g, e.src.id, e.src, { card: e.toCard }, e.amt, true); dealt.set(e.src, (dealt.get(e.src) ?? 0) + (n || 0)); if (n && e.pw) log(g, `${nm(e.src)} deals ${n} combat damage to ${nm(e.toCard)}.`); if (n) emit(g, 'combatDamageCreature', { player: ctl(e.src), amount: n }, e.src, e.toCard);
-      if (n && e.pw && e.toCard) emit(g, 'combatDamagePw', { player: ctl(e.src), amount: n }, e.src, e.toCard); }
-    else if (e.toPlayer !== undefined) {
-      const n = dealDamage(g, e.src.id, e.src, { player: e.toPlayer }, e.amt, true); dealt.set(e.src, (dealt.get(e.src) ?? 0) + (n || 0));
-      if (n) { log(g, `${nm(e.src)} deals ${e.amt} combat damage to ${g.players[e.toPlayer].name}.`); hits.push({ src: e.src, player: e.toPlayer, amt: e.amt }); }
-      if (n) ((g as Game & { b4gHits?: unknown[] }).b4gHits ??= []).push({ src: e.src.uid, ctl: ctl(e.src), player: e.toPlayer, amt: n, trample: hasKw(e.src, 'trample') });
-    }
-  }
-  for (const h of hits) {
-    emit(g, 'combatDamagePlayer', { player: h.player, amount: h.amt }, h.src);
-    for (const enc of h.src.encoded ?? []) {
-      const still = g.players.some(q => q.exile.some(x => x.uid === enc.uid));
-      if (!still) continue;
-      g.pending.push({ controller: enc.owner, sourceId: enc.id, sourceUid: enc.uid, trig: { on: 'x', label: `Cipher — you may cast a copy of ${CARDS[enc.id]?.name ?? 'the encoded card'} without paying its mana cost.`, effects: [{ op: 'script', kind: 'cipherCast', text: enc.id, n: enc.uid }] }, event: { player: h.player } });
-    }
-    if (h.src.grilkaT === g.turn && h.amt > 0) {
-      const pid = ctl(h.src);
-      for (let i = 0; i < h.amt; i++) { const t = createToken(g, pid, { name: 'Treasure', colors: [], types: ['Artifact'], sub: ['Treasure'], preset: 'Treasure' }, { tapped: true }); }
-      log(g, `${nm(h.src)} creates ${h.amt} tapped Treasure token${h.amt === 1 ? '' : 's'}.`);
-    }
-  }
-  for (const h of hits) if (g.monarch === h.player && ctl(h.src) !== h.player) monarchTrig(g, ctl(h.src), 'becomes the monarch (combat damage to the monarch)', [{ op: 'monarch', pl: 'you' }]);
-  // 'Whenever one or more creatures you control deal combat damage to a player': once per damaged player
-  for (const k of new Set(hits.map(h => `${ctl(h.src)}:${h.player}`))) emit(g, 'combatBatch', { player: +k.split(':')[0], b4gTo: +k.split(':')[1] } as GameEvent);
-  for (const [src, n] of dealt) if (n > 0) emit(g, 'combatDamage', { player: ctl(src), amount: n }, src);
-  checkState(g);
-}
 
-/** Proliferate (CR 701.27): choose any number of permanents and/or players that have a counter, then give each another
- * counter of each kind already there. The choice is stored in the resolution's answers so it survives WAIT. */
-export function proliferateChoose(g: Game, ctx: ResCtx, me: number, key: string): void {
-  const perms = g.players.flatMap(p => p.battlefield).filter(c => Object.values(c.counters ?? {}).some(v => v > 0));
-  const pls = g.players.filter(p => !p.lost && ((p.poison ?? 0) > 0 || (p.experience ?? 0) > 0 || (p.energy ?? 0) > 0)).map(p => p.id);
-  if (!perms.length && !pls.length) { log(g, `${g.players[me].name} proliferates (nothing has a counter).`); return; }
-  const chosen = ask<number[]>(g, ctx, key, { pid: me, kind: 'pick', cards: perms, players: pls, min: 0, max: perms.length + pls.length, zone: 'battlefield', text: `Proliferate: choose any number of permanents and/or players with counters.` });
-  for (const u of chosen ?? []) {
-    if (u < 0) {
-      const pid = -u - 1; const p = g.players[pid]; if (!p) continue;
-      for (const k of ['poison', 'experience', 'energy'] as const) if ((p[k] ?? 0) > 0) {
-        addPlayerCounters(g, pid, k, 1, me);
-      }
-      continue;
-    }
-    const c = perms.find(x => x.uid === u); if (!c || !findCard(g, c.uid)) continue;
-    for (const [k, v] of Object.entries({ ...(c.counters ?? {}) })) if (v > 0) addCounters(g, c, k, 1, me);
-  }
-  log(g, `${g.players[me].name} proliferates.`);
-}
+// Internal helpers used by the rule modules (rules/*.ts).
+export {
+  applyToGyRepl, ask, givePriority, hooksReady, leave, monarchTrig, noteDeath, protFromSrc, strikesFirst,
+};
+export type {
+  Card, Effect, Game, GameEvent, Player, ResCtx, Zone,
+};
