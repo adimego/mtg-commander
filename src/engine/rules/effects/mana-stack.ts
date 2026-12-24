@@ -1,5 +1,6 @@
 import { COLORS, addDelayed, ask, dealDamage, def, describeTarget, devotionTo, expandManaSym, findCard, isPermanentCard, isType, legalTargets, locate, log, lose, manaMult, manaTag, nm, pay, planPayment, slotOf, slotTargets } from '../resolve';
 import type { Card, Color, Cost, Effect, ExecEnv, Game, ManaSym, ResCtx, Target, Player } from '../resolve';
+import { copyStackEvent, applyCopyPlus } from '../copies';
 // Effect executor cases: mana-stack (moved out of execBody in rules/resolve.ts, unchanged).
 
 export function exec_mana_stack(g: Game, ctx: ResCtx, e: Effect, key: string, env: ExecEnv): boolean {
@@ -50,7 +51,17 @@ export function exec_mana_stack(g: Game, ctx: ResCtx, e: Effect, key: string, en
       const nts = ts0.map((t, j) => { if (!t || t.card === undefined || !slots[j]) return t; const cands = legalTargets(g, me, slots[j]).map(x => x.card !== undefined ? locate(g, x.card)?.c : undefined).filter((c): c is Card => !!c); if (cands.length <= 1) return t;
         cands.sort((a, b) => (a.uid === t.card ? 1 : 0) - (b.uid === t.card ? 1 : 0)); const cur = locate(g, t.card)?.c;
         const a = ask<number[]>(g, ctx, `${key}:${j}`, { pid: me, kind: 'pick', cards: cands, min: 1, max: 1, zone: 'any', text: `Choose a target for the copy of ${nm(orig.card!)}${cur ? ` (the original targets ${nm(cur)})` : ''}.` }); return { card: a[0] } as Target; });
-      once('c', () => { const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token }; g.stack.push({ ...orig, id: g.nextUid++, controller: me, card, targets: nts, target: nts.find(Boolean), label: `copy of ${orig.label}` }); log(g, `${P.name} copies ${nm(orig.card!)}.`); });
+      // Phase 2a (Increasing Vengeance): "If this spell was cast from a graveyard, copy that spell twice instead." Each copy may get new targets.
+      const self = ctx.item.card;
+      const twice = e.kind === 'twiceIfGy' && !!self && (self.castFrom === 'graveyard' || self.castFrom === 'flashback' || !!ctx.item.flashback);
+      const copies: (Target | undefined)[][] = [nts];
+      if (twice) {
+        copies.push(ts0.map((t, j) => { if (!t || t.card === undefined || !slots[j]) return t; const cands = legalTargets(g, me, slots[j]).map(x => x.card !== undefined ? locate(g, x.card)?.c : undefined).filter((c): c is Card => !!c); if (cands.length <= 1) return t;
+          cands.sort((a, b) => (a.uid === t.card ? 1 : 0) - (b.uid === t.card ? 1 : 0)); const cur = locate(g, t.card)?.c;
+          const a = ask<number[]>(g, ctx, `${key}:2:${j}`, { pid: me, kind: 'pick', cards: cands, min: 1, max: 1, zone: 'any', text: `Choose a target for the second copy of ${nm(orig.card!)}${cur ? ` (the original targets ${nm(cur)})` : ''}.` }); return { card: a[0] } as Target; }));
+      }
+      once('c', () => { copyStackEvent(g, orig, { controller: me, copies, ctx, key }); log(g, `${P.name} copies ${nm(orig.card!)}${twice ? ' twice' : ''}.`); });
+      applyCopyPlus(g, orig, { controller: me, ctx, key });
       return true;
     }
 

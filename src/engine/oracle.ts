@@ -288,6 +288,9 @@ export function cond(s: string, cx: Cx): Cond | null {
   if (/^it's not your turn$/.test(s)) return { k: 'notYourTurn' };
   if (/^it was a creature$/.test(s)) return { k: 'srcType', f: { types: ['Creature'] } };
   if (/^you've cast a noncreature spell this turn$/.test(s)) return { k: 'castNoncThisTurn' };
+  // Phase 2a: "Activate only if ~'s power is 3 or greater." (Kitsa) / "Activate only if you've cast three or more spells this turn." (Stella Lee)
+  if ((m = /^~'s power is (\d+) or greater$/.exec(s))) return { k: 'selfPowGE', n: +m[1] };
+  if ((m = /^you've cast (\w+) or more spells this turn$/.exec(s))) { const n0 = num(m[1]); return typeof n0 === 'number' ? { k: 'castSpellsGE', n: n0 } : null; }
   if (/^an opponent has cast a spell this turn$/.test(s)) return { k: 'oppCastThisTurn' };
   if (/^you're the monarch$|^you are the monarch$/.test(s)) return { k: 'monarch' };
   if (/^there is no monarch$/.test(s)) return { k: 'noMonarch' };
@@ -690,6 +693,8 @@ const PATS: Pat[] = [
   [/^add ((?:\{[^}]+\})+)\. threshold[-—] add ((?:\{[^}]+\})+) instead if there are seven or more cards in your graveyard$/, (m) => { const r1 = manaAdd(m[1], newCx()); const r2 = manaAdd(m[2], newCx()); return r1 && r2 ? [{ op: 'if', cond: { k: 'cardsInGyGE', n: 7 }, sub: [{ op: 'addMana', mana: r2.mana as string[], n: r2.n ?? 1 }], else: [{ op: 'addMana', mana: r1.mana as string[], n: r1.n ?? 1 }] }] : null; }],
   [/^permanents your opponents control lose (.+) until end of turn$/, (m) => { const k = kwList(m[1]); return k ? [{ op: 'loseKwUntil', kw: k, who: 'opps' }] : null; }],
   [/^copy (target instant or sorcery spell(?: you control)?)$/, (m, cx) => { const o = obj(m[1], cx, true); return o ? [{ op: 'copyStack', who: o.ref }] : null; }],
+  // Phase 2a: "Copy target instant or sorcery spell with mana value 4 or less." / "Copy target artifact spell you control." / "Copy target creature spell you control."
+  [/^copy (target (?:instant or sorcery spell with mana value \d+ or less|(?:artifact|creature|enchantment|planeswalker) spell(?: you control)?))$/, (m, cx) => { const o = obj(m[1], cx, true); return o ? [{ op: 'copyStack', who: o.ref }] : null; }],
   [/^when you next cast an instant or sorcery spell this turn, copy that spell$/, () => [{ op: 'nextCopyIS' }]],
 
   [/^it becomes day$/, () => [{ op: 'becomeDay' }]],
@@ -1089,7 +1094,19 @@ export function effects(text: string, cx: Cx): Effect[] | null {
     if (/^if that spell is countered this way, exile it instead of putting it into its owner's graveyard$/.test(s.replace(/\.$/, ''))) { if (out.length && out[out.length - 1].op === 'counter') out[out.length - 1].dest = 'exile'; continue; }
     if (/^it's an enchantment$/.test(s.replace(/\.$/, ''))) { const prev = out[out.length - 1]; if (prev && (prev.op === 'ret' || prev.op === 'retAsEnch')) { out[out.length - 1] = { op: 'retAsEnch', who: prev.who ?? 'self' }; continue; } out.push({ op: 'retAsEnch', who: 'self' }); continue; }
 
-    if (/^you may choose new targets for the cop(?:y|ies)$/.test(s.replace(/\.$/, ''))) continue;
+    if (/^you may choose new targets for the cop(?:y|ies)$/.test(s.replace(/\.$/, ''))) {
+      // Phase 2a: a triggered copy of the spell just cast offers new targets ("copy that spell. You may choose new targets for the copy").
+      const last = (xs: Effect[] | undefined): Effect | undefined => { const x = xs?.[xs.length - 1]; if (!x) return undefined; const sub = (x as { sub?: Effect[]; else?: Effect[] }).sub; return sub ? (last(sub) ?? x) : x; };
+      const prev = last(out) as { op?: string; kind?: string } | undefined;
+      if (prev && prev.op === 'script' && prev.kind === 'copySame') prev.kind = 'copySpell';
+      continue;
+    }
+    // Phase 2a (Increasing Vengeance): "Copy target …. If this spell was cast from a graveyard, copy that spell twice instead."
+    if (/^if (?:this spell|~) was cast from a graveyard, copy that spell twice instead$/.test(s.replace(/\.$/, ''))) {
+      const prev = out[out.length - 1];
+      if (!prev || prev.op !== 'copyStack' || prev.kind) return null;
+      prev.kind = 'twiceIfGy'; continue;
+    }
     const sacNext = /^sacrifice (?:it|that token) at the beginning of the next end step$/.exec(s.replace(/\.$/, ''));
     if (sacNext && out.length && out[out.length - 1].op === 'copyTok') { out.push({ op: 'delaySac', who: 'created' }); continue; }
     const twoInstead = /^if (?:the creature|it|that creature) had power (\d+) or greater, create two of those tokens instead$/.exec(s.replace(/\.$/, ''));
@@ -1233,6 +1250,10 @@ export function trigger(head: string): { defs: Partial<TriggerDef>[]; cx: Partia
   if ((m = /^you attack with (\w+) or more creatures$/.exec(h))) { const n = num(m[1]); if (typeof n !== 'number') return null; return { defs: [{ ev: 'youAttack', pl: 'you', ifc: { k: 'evAmtGE', n } }], cx: { it: 'self' } }; }
   if ((m = /^one or more (.+?) you control attack a player$/.exec(h))) { const fp = parseFilter(m[1]); if (!fp) return null; fp.f.ctrl = 'you'; return { defs: [{ ev: 'attackPlayer', f: fp.f }], cx: { it: 'self' } }; }
   if ((m = /^you cast an? (.+?) spell with mana value (\d+) or greater from your hand$/.exec(h))) { const fp = parseFilter(m[1] + ' spell'); if (!fp) return null; return { defs: [{ ev: 'cast', subj: 'any', f: { ...fp.f, mvGE: +m[2], fromHand: true }, pl: 'you' }], cx: { it: 'ev', that: 'ev' } }; }
+  // Phase 2a (Double Vision): "Whenever you cast your first instant or sorcery spell each turn, …"
+  if ((m = /^you cast your (first|second|third) (instant or sorcery|instant|sorcery) spell each turn$/.exec(h))) return { defs: [{ ev: 'cast', subj: 'any', f: m[2] === 'instant or sorcery' ? { anyType: ['Instant', 'Sorcery'] } : { types: [m[2] === 'instant' ? 'Instant' : 'Sorcery'] }, pl: 'you', nth: { k: 'ins:' + m[2].replace(/ /g, ''), n: ORD[m[1]] } }], cx: { it: 'ev', that: 'ev' } } as never;
+  // Phase 2a (Archmage of Echoes): "Whenever you cast a Faerie or Wizard permanent spell, …"
+  if ((m = /^you cast an? ([a-z]+) or ([a-z]+) permanent spell$/.exec(h))) { const a = m[1][0].toUpperCase() + m[1].slice(1), b = m[2][0].toUpperCase() + m[2].slice(1); if (!SUB.has(m[1]) || !SUB.has(m[2])) return null; return { defs: [{ ev: 'cast', subj: 'any', f: { types: ['Permanent'], anyType: [a, b] }, pl: 'you' }], cx: { it: 'ev', that: 'ev' } }; }
   if ((m = /^you cast your first spell with \{x\} in its mana cost each turn$/.exec(h))) return { defs: [{ ev: 'cast', subj: 'any', f: { hasX: true }, pl: 'you', nth: { k: 'x', n: 1 } }], cx: { it: 'ev', that: 'ev' } } as never;
   if ((m = /^you cast a spell with mana value (\d+) or greater$/.exec(h)))
     return { defs: [{ ev: 'cast', pl: 'you', subj: 'any', mvGE: +m[1] }], cx: { it: 'ev', that: 'ev' } };
@@ -1930,6 +1951,9 @@ function parseAltCost(s: string, d: CardDef): boolean {
 
 /** Parse a standalone “if … would …, … instead” line. Fail-closed on unknown events or tails. */
 function parseReplacement(s: string, cond?: Cond): Replacement | null {
+  // Phase 2a: Twinning Staff.
+  if (/^if you would copy a spell one or more times, instead copy it that many times plus an additional time(?:\. you may choose new targets for the additional copy)?$/.test(s)) return { ev: 'copySpell', pl: 'you', instead: { k: 'copyPlus' }, text: s };
+
   let m: RegExpExecArray | null;
   const withCond = (r: Replacement): Replacement => cond ? { ...r, cond } : r;
 

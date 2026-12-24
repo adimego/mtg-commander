@@ -1,7 +1,7 @@
 /** Runtime bodies for Popular Batch 3 scripts (kinds prefixed 'b3:'). Replay-safe via api.once / api.ask. */
 import type { Card, Game, Player } from './engine';
-import { millCount, putInGy,
-  addCounters, addDelayed, CARDS, castNowStep, changeControl, cmc, createToken, ctr, ctl, def, dealDamage, destroy,
+import { putStackCopy, applyCopyPlus, millCount, putInGy,
+  addCounters, addDelayed, copyStackEvent, CARDS, castNowStep, changeControl, cmc, createToken, ctr, ctl, def, dealDamage, destroy,
   discardCard, draw, emit, enter, exileCard, findCard, gainLife, isType, isTypeOrSub, locate, log, loseLife, moveCard,
   opponents, pay, phaseOut, validSlot, power, rand, sacrifice, shuffle, subtypes, toughness, winGame, becomeCopy,
 } from './engine';
@@ -130,10 +130,10 @@ export function runB3Impl(kind: string, api: FrcApi): boolean {
       const sid = ctx.item.targets?.[0]?.stack; const orig = g.stack.find(s => s.id === sid);
       if (!orig) break;
       once('x', () => {
-        const card = orig.card ? { ...orig.card, uid: g.nextUid++, isCopy: true } : undefined;
-        g.stack.push({ ...orig, id: g.nextUid++, controller: me, card, label: `copy of ${orig.label}` });
+        copyStackEvent(g, orig, { controller: me, copies: [undefined], token: 'none', ctx, key });
         log(g, `${P.name} copies ${orig.label}.`);
       });
+      if (orig.card) applyCopyPlus(g, orig, { controller: me, token: 'none', ctx, key });
       break; }
     case 'flashTurn': once('x', () => { P.flashAll = g.turn; log(g, `${P.name} may cast spells this turn as though they had flash.`); }); break;
     case 'feastFamine': {
@@ -214,7 +214,7 @@ export function runB3Impl(kind: string, api: FrcApi): boolean {
     case 'strionic': {
       const sid = ctx.item.targets?.[0]?.stack; const orig = g.stack.find(s => s.id === sid && s.kind === 'trigger' && s.controller === me);
       if (!orig) break;
-      once('x', () => { g.stack.push({ ...orig, id: g.nextUid++, label: `copy of ${orig.label}` }); log(g, `${P.name} copies "${orig.label}".`); });
+      once('x', () => { putStackCopy(g, orig); log(g, `${P.name} copies "${orig.label}".`); });
       break; }
     case 'copperDragon': {
       const rk = 'roll'; if (!(rk in ctx.ans)) ctx.ans[rk] = 1 + Math.floor(rand(g) * 20);

@@ -6,6 +6,7 @@ import { applyReplacements, addTempRepl, planTokenEvent, planTokenEventFull, cle
 import { scriptRunners, engineHooks } from './core/registry';
 export * from './types';
 import { STEPS } from './state-types';
+export { putStackCopy, copyStackEvent, applyCopyPlus, isCopyPlusSource } from './rules/copies';
 import type { Card, Player, Target, GameEvent, StackItem, Pending, Decision, ResCtx, Watch, Game, CE, Delayed, Step } from './state-types';
 export * from './state-types';
 import { G_ } from './core/globals';

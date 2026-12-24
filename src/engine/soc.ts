@@ -1,19 +1,24 @@
 /** Exact resolution for Secrets of Strixhaven Commander cards the generic compiler can't express. Replay-safe. */
 import type { Card, CardDef, Effect, Game, TokenSpec } from './engine';
 import { millCount, putInGy,
-  addCounters, becomeCopy, CARDS, createToken, def, draw, findCard, isPermanentCard, isType, locate, log, loseLife, moveCard,
+  addCounters, becomeCopy, putStackCopy, applyCopyPlus, CARDS, createToken, def, draw, findCard, isPermanentCard, isType, locate, log, loseLife, moveCard,
   pay, planPayment, power, sacrifice, canBeAttackedPw,
 } from './engine';
 import type { FrcApi } from './frc';
 import { runSocLeftovers } from './soc-leftovers-run';
 import { nm, srcOf as srcCard } from './scripts/kit';
 
+/** Phase 2a: Twinning Staff extras for one copying event of the spell whose card uid is `uid`. */
+const twinPlus = (g: Game, ctx: FrcApi['ctx'], k: string, uid: number, ctl: number) => {
+  const orig = g.stack.find(s => s.kind === 'spell' && s.card?.uid === uid);
+  if (orig?.card) applyCopyPlus(g, orig, { controller: ctl, ctx, key: `${k}:${ctl}:${uid}` });
+};
+
 const copyStackSpell = (g: Game, ctx: FrcApi['ctx'], api: FrcApi, uid: number, ctl: number) => {
   const orig = g.stack.find(s => s.kind === 'spell' && s.card?.uid === uid);
   if (!orig?.card) return;
   api.once(`copy:${ctl}:${uid}:${g.stack.length}`, () => {
-    const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token };
-    g.stack.push({ ...orig, id: g.nextUid++, controller: ctl, card, label: `copy of ${orig.label}` });
+    putStackCopy(g, orig, { controller: ctl });
     log(g, `${g.players[ctl].name} copies ${nm(orig.card!)}.`);
   });
 };
@@ -29,11 +34,11 @@ export function runSoc(kind: string | undefined, api: FrcApi): boolean {
       if (!spell) return true;
       const yes = ask<boolean>(key, { pid: me, kind: 'may', text: `${srcName}: copy this spell? (Demonstrate)` });
       if (yes) {
-        copyStackSpell(g, ctx, api, spell.uid, me);
+        copyStackSpell(g, ctx, api, spell.uid, me); twinPlus(g, ctx, 'dem', spell.uid, me);
         const opp = g.players.find(q => q.id !== me && !q.lost);
         if (opp) {
           const oy = ask<boolean>(key + ':opp', { pid: opp.id, kind: 'may', text: `${srcName}: copy that spell? (Demonstrate)` });
-          if (oy) copyStackSpell(g, ctx, api, spell.uid, opp.id);
+          if (oy) { copyStackSpell(g, ctx, api, spell.uid, opp.id); twinPlus(g, ctx, 'demOpp', spell.uid, opp.id); }
         }
       }
       return true;
@@ -83,6 +88,7 @@ export function runSoc(kind: string | undefined, api: FrcApi): boolean {
       const spell = ctx.item.evCard ?? ctx.item.card ?? src;
       if (!spell || n <= 0) return true;
       once('gs', () => { for (let i = 0; i < n; i++) copyStackSpell(g, ctx, api, spell.uid, me); });
+      twinPlus(g, ctx, 'gs', spell.uid, me);
       return true;
     }
     case 'echo': {
