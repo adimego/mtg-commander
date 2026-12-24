@@ -1,19 +1,12 @@
 import cardData from '../data/cards.json';
 import deckData from '../data/decks.json';
 import { CEFx, Color, ManaSym, COLORS, Cost, TargetSpec, Filter, TSlot, Amt, Ref, PRef, Cond, TokenSpec, Effect, ActAbility, TriggerDef, CardDef, DeckDef, Modes, ManaAbility, Static, Replacement } from './types';
-import { runFrc, ensureIncubator } from './frc';
-import { runTrek } from './trek';
-import { runSoc } from './soc';
-import { runFic } from './fic';
-import { runEcc } from './ecc';
-import { runEoc } from './eoc';
-import { runFdc } from './fdc';
-import { runB3 } from './b3';
-import { runB4 } from './b4';
-import { recordActivated } from './b4d-run';
 import { applyReplacements, addTempRepl, planTokenEvent, planTokenEventFull, clearEotRepls } from './replacements';
-import { b4gScan, applyB4gLayers } from './b4g-run';
+import { scriptRunners, engineHooks } from './core/registry';
 export * from './types';
+import { STEPS } from './state-types';
+import type { Card, Player, Target, GameEvent, StackItem, Pending, Decision, ResCtx, Watch, Game, CE, Delayed, Step } from './state-types';
+export * from './state-types';
 
 export const CARDS: Record<string, CardDef> = Object.fromEntries((cardData as unknown as CardDef[]).map(c => [c.id, c]));
 export const DECKS = deckData as DeckDef[];
@@ -45,119 +38,6 @@ const frontDef = (c: Card) => CARDS[c.face ?? c.id];
 export function registerDeck(d: DeckDef) { const i = DECKS.findIndex(x => x.id === d.id); if (i >= BUILTIN_DECKS) DECKS[i] = d; else if (i < 0) DECKS.push(d); }
 export function unregisterDeck(id: string) { const i = DECKS.findIndex(x => x.id === id); if (i >= BUILTIN_DECKS) DECKS.splice(i, 1); }
 
-export interface Card { /** Batch 4g: Summon: Fenrir II extra counter */ b4gFenrirC?: boolean; foretoldUsedT?: number; /** cast for its alternative mana cost (Baleful Mastery) */ altPaid?: boolean; /** Carpet of Flowers: turn its mana was added */ carpetT?: number; enterTapped?: boolean; giftPromised?: boolean; giftTo?: number; parapetUsed?: number[]; scourgeT?: number; 
-  /** player it was attacking, and who controlled it, when it last left the battlefield */ leftAtk?: number; leftCtl?: number; /** persist will return it */ willPersist?: boolean; /** Thriving land's chosen color */ chosenColor?: Color; /** turn Mirrormind Crown's replacement was used */ crownT?: number;
-  /** may be played from exile by this player (cross-owner) */ playBy?: number; /** play it without paying its mana cost */ playFree?: boolean; /** mana of any type can be spent to cast it */ anyMana?: boolean; /** exile it instead of putting it into a graveyard after it resolves */ exileAfter?: boolean; /** creatures that convoked it */ convokedBy?: number[]; /** can't be sacrificed through this turn */ noSacT?: number;
-  /** Archnemesis: the player this Aura enchants */ encP?: number; /** counters it had when it last left the battlefield */ lastCtrs?: Record<string, number>; /** until-EOT keyword loss */ loseKwT?: { kws: string[]; t: number }; /** Enduring: returned as a noncreature enchantment */ asEnch?: boolean; /** Captain America, Living Legend: turn it was untapped / was already tapped */ capT?: number; preTapT?: number; tapSeen?: boolean; /** Folk Hero: turn its granted ability triggered */ folkT?: number;
-  /** suspended in exile (time counters in counters.time) */ suspended?: boolean; /** cast via suspend: gains haste when it enters */ susHaste?: boolean; /** exiled with this source uid (Negative Zone Portal) */ exBy?: number;
-  /** a copy of a spell (ceases to exist when it leaves the stack) */ isCopy?: boolean; /** Cosmic Crucible: turn it last copied */ copyT?: number;
-  /** extra counters to put on as it enters (Spark Double) */ enterCtr?: { kind: string; n: number };
-  /** copy effects: original card id, and 'until end of turn' marker */ origId?: string; copyEot?: number;
-  /** Room: unlocked door indexes; door paid when this was cast */ unlocked?: number[]; doorCast?: number;
-  /** cast for its morph cost; consumed as it enters face down */ morphCast?: boolean; /** cast for impending; consumed as it enters with time counters */ impendCast?: boolean; /** impending permanent: not a creature while it has a time counter */ impend?: boolean;
-  /** Serra's Emissary: you and creatures you control have protection from this card type */ protType?: string; /** Windcrag Siege mode */ siege?: 'mardu' | 'jeskai'; /** Isshin-style extra attack trigger while chosen */ atkTwice?: boolean;
-  /** combat damage dealt to this player during the current damage step */ hitVs?: number; /** Nissa: resolutions of her landfall this turn */ nissaR?: number;
-  /** 'choose one that hasn't been chosen' (Kimoyo Beads) */ chosenModes?: number[];
-  /** vow counter: can't attack this player */ vowVs?: number; /** must attack this player each combat until turn t */ mustAtk?: { pid: number; t: number };
-  /** source uid -> turn it last dealt damage to this */ dmgBy?: Record<number, number>; /** turn this was last dealt damage */ dmgT?: number;
-  evoked?: boolean; discarded?: number; webSlung?: boolean; earthbent?: boolean;
-  /** entered from a resolving spell ("if you cast it") */ wasCast?: boolean; mockDone?: boolean; necroBy?: number; terraT?: number; monT?: number; monUsed?: string[]; addSubP?: string[]; /** Maze of Ith: prevent combat damage to and by this creature this turn */ mazeT?: number; /** Mox Diamond: land already discarded as it would enter */ enterPaid?: boolean; /** characteristics as it last left the battlefield (granted abilities included) */ lkiDef?: CardDef; /** front-face id while the back face is up */ face?: string; /** on an adventure (exile) */ onAdv?: boolean; /** exiled by rebound on this turn */ reboundT?: number; /** turn it was foretold */ foretold?: number;
-  /** 'As this enters, choose a creature type' */ chosenType?: string;
-  /** Soulbond: uid of the paired creature. */ pair?: number;
-  /** CR 406.3: players who have looked at this face-down exiled card (they may keep looking while it stays exiled). */ fdSeen?: number[];
-  /** Batch 4f: was tapped at the last untap scan (to notice untaps that no effect announced) */ untapSeen?: boolean;
-  /** Batch 4f: entered the battlefield tapped (Amulet of Vigor) */ etbWasTapped?: boolean;
-  /** Batch 4f: token copy remembers the permanent it copies (Ocelot Pride) */ copyOfUid?: number;
-  /** Batch 4f: put onto the battlefield by Kodama of the East Tree's ability */ kodamaBy?: number;
-  /** Batch 4f: until end of turn, can't be blocked by creatures of this color (Skrelv) */ noBlockColorT?: { color: string; t: number };
-  /** Batch 4f: 'protection from chosen' granted until end of turn (cleared at cleanup) */ chosenProtT?: number;
-  /** Batch 4f: chosen Jeskai / Temur mode (Frostcliff Siege) */ siegeMode?: 'jeskai' | 'temur';
-  /** Champion: uid of the exiled card. */ champ?: number;
-  /** Doesn't untap during this player's next untap step. */ freeze?: number;
-  /** A flood counter on this land makes it an Island (Aquitect's Will, Eluge). */ floodIsle?: boolean;
-  /** Loses all abilities while this permanent's uid is on the battlefield (Tishana's Tidebinder). */ loseSrc?: number;
-  uid: number; id: string; owner: number; tapped: boolean; sick: boolean; damage: number; pp: number; pt: number; deathtouched?: boolean; attacking?: number; blockedBy?: number[]; blocking?: number; atkT?: number;
-  token?: boolean; counters?: Record<string, number>; kw?: string[]; attachedTo?: number; regen?: number; goad?: { by: number; turn: number; untilSrc?: number }; snwPt?: boolean; exertedTurn?: number; grilkaT?: number; fightT?: number; squadN?: number; manifest?: boolean;
-  /** static-ability layer results (recomputed by layer()) */ sp?: number; st?: number; skw?: string[]; monstrous?: boolean; /** unearthed: exiled instead if it would leave the battlefield */ unearthed?: boolean; /** turn this card was put into its current zone from the battlefield */ fromBfT?: number; /** source uid that assimilated this permanent */ assimBy?: number; /** keywords granted with no duration */ pkw?: string[]; manaN?: number; /** extra mana when tapped for mana (Nissa) */ manaX?: ManaSym[];
-  /** Sting-style: attacked players this turn */ atkHist?: { turn: number; pids: number[] }; /** Black Gate: can't be blocked by creatures this player controls this turn */ noBlockByP?: { pid: number; t: number }; usedLoyalty?: number; /** owner when controlled by someone else */ realOwner?: number; /** attacking this planeswalker uid */ atkPw?: number;
-  /** times this has attacked this turn (Moraug) */ atkTimes?: number;
-  /** unique colors of mana spent to cast this (sunburst / converge) */ spentCols?: number; /** actual colors spent to cast this */ spentColors?: string[]; /** a granted sunburst replacement this spell */ gainedSunburst?: boolean; /** state trigger already announced at winAtCharge */ winAtSeen?: boolean;
-  /** which simultaneous event batch it left the battlefield in (look-back for Teysa-style doublers) */ leftK?: string;
-  /** has flashback (cost = its mana cost) until end of this turn (Snapcaster Mage, Past in Flames) */ fbT?: number;
-  /** Case: solved (CR 702.169) */ solved?: boolean;
-  /** 'becomes a creature' until end of turn */ anim?: { p: number; t: number; kw?: string[]; prevent?: boolean; ts?: number; perm?: boolean }; /** layered characteristics (layer()); def() returns this */ eff?: CardDef; /** timestamp (entered the battlefield / emblem created) */ ts?: number; faceDown?: boolean; /** prepare mechanic: this creature is prepared */ prepared?: boolean; /** a castable copy of the prepare spell of this permanent (lives in the command zone) */ prepFor?: number; /** warped: castable from exile after this turn */ warpAfter?: number; /** Class level (starts at 1) */ classLvl?: number; /** cast using teamwork */ teamwork?: boolean; /** sneak: attack to inherit on entering; set once the sneak cost was paid */ sneakAtk?: { attacking: number; atkPw?: number }; sneakPaid?: boolean; /** turn this mount became saddled */ saddled?: number; /** this spell was cast for its warp cost */ warpCast?: boolean; /** Ugin: exiled card returned when this token leaves */ linkRet?: number; /** effects lasting until a player's next turn */ nx?: { by: number; p: number; t: number; kw: string[] }; kicked?: boolean; dashed?: boolean; offspringPaid?: boolean; renowned?: boolean; exploited?: boolean; bargained?: boolean; blitzed?: boolean; tributePaid?: boolean; tributePending?: boolean; plotted?: number; protoCast?: boolean; encoded?: { id: string; owner: number; uid: number }[]; skipUntap?: number; alsoBlocking?: number[]; exileIfDiesT?: number; /** loyalty lost to compleated (phyrexian life) */ compleat?: number; /** subtypes / colors added by effects */ addSub?: string[]; addColors?: Color[]; /** turn it entered the battlefield */ enteredTurn?: number; /** turn a counter was last put on it */ gotCtrT?: number; /** keywords this loses (Colossus Hammer) */ lkw?: string[]; x?: number; mayPlay?: number; castFrom?: 'hand' | 'command' | 'flashback' | 'exile' | 'graveyard' | 'mayhem' | 'library'; escaped?: boolean; /** turn this card was drawn */ drawnT?: number; /** may cast it from exile without paying its mana cost this turn */ mayFree?: number; flicker?: number; /** Batch 3: mana spent to cast this */ spentCast?: number; /** Soul Stone harnessed */ harnessed?: boolean; /** Kardur: must attack a player other than this one until their next turn */ kardurBy?: number; /** Whip of Erebos: exile instead of leaving the battlefield */ whipExile?: boolean; lki?: { p: number; t: number };
-}
-export interface Player { b4gHandMinus?: number; /** Batch 4g */ b4gCantCastT?: number; b4gNoAtkT?: number; b4gGraceT?: number; b4gPersistRT?: number; b4gNcLockT?: number; b4gFenrirT?: number; equipActT?: number; equipActN?: number; /** Savage Ventmaw mana kept until end of turn */ ventEot?: number;
-  /** Progenitor's Icon: next spell of this type this turn has flash */ flashT?: { type: string; turn: number }; /** Conduit of Worlds: can't cast more spells on this turn */ noCastT?: number; /** Lady Loki: first I/S/Villain spell handled */ ladyT?: number;
-  /** cards discarded on turn discT */ discN?: number;
-  /** permanents phased out until this player's next turn */ phased?: Card[];
-  /** Photon: mana tagged @keep stays until end of this turn */ keepT?: number; /** Willie Lumpkin: can't attack this player during turn <= t */ noAtkVs?: { pid: number; t: number }[];
-  /** players attacked during this player's most recent turn */ atkDefs?: { turn: number; defs: number[] }; /** colors of spells cast this turn */ spellCols?: { turn: number; cols: string[] }; /** turn of last discard */ discT?: number;
-  id: number; /** colors opponents' lands could produce / lands you control could produce / among your legendary permanents (kept by layer()) */ oppCols?: string[]; mineCols?: string[]; legCols?: string[]; /** Jace, Multiverse Architect: can't attack Jaces controlled by `by` this turn */ noAtkJace?: { by: number; turn: number }[]; name: string; human: boolean; life: number; deckName: string; commanderId: string; commanderCasts: number; commanderIds: string[]; casts: Record<string, number>; identity: Color[];
-  library: Card[]; hand: Card[]; battlefield: Card[]; graveyard: Card[]; exile: Card[]; command: Card[]; cmdDamage: Record<string, number>; lost: boolean; landPlayed: boolean; mulligans: number; drewEmpty?: boolean;
-  /** spells cast this turn (all / noncreature / instant-sorcery-or-villain / instant-or-sorcery / with {X}) */ spells?: { turn: number; n: number; nonc: number; isv: number; ins: number; x?: number };
-  /** creatures that died under this player's control this turn */ diedN?: number; diedT?: number; /** turn a modified creature died under this player's control */ modDied?: number; /** Channel: may pay 1 life to add {C} this turn */ channel?: number; /** city's blessing (ascend) */ blessing?: boolean; isMaxMv?: number; leftGyT?: number; flashAll?: number; /** turns this player has begun (Starting Town) */ turnsTaken?: number; /** Batch 3 player flags */ noMaxHandP?: boolean; uncSpellsT?: number; hexUB?: number; lifeLockT?: number; ncLockT?: number; nextImproviseT?: number; creatureAbHaste?: boolean; approachCasts?: number; inkPrev?: number; inkN?: number; /** you put a counter on a permanent this turn */ ctrPutT?: number;
-  /** Chainer, Nightmare Adept: creature spells you may still cast from your graveyard this turn */ chainer?: { turn: number; n: number };
-  /** experience counters (Meren) */ experience?: number;
-  /** Forgotten Cellar: may cast spells from the graveyard this turn */ gyCastT?: number;
-  /** noncombat damage dealt by red sources this player controlled this turn (Temple of Power) */ redNc?: { turn: number; n: number };
-  /** poison counters */ poison?: number; /** energy counters ({E}) */ energy?: number; /** turn a permanent you controlled last left the battlefield */ leftTurn?: number; /** Storied: enduring story */ enduring?: boolean; /** Start your engines! speed (1-4) */ speed?: number; speedTurn?: number; /** firebending {R} that lasts until end of combat */ fireMana?: number; /** floating mana; each unit is a symbol like 'G', 'C', 'W|U' or 'ANY' */ pool: string[]; gained: number; lostLife: number; emblems?: Card[]; extraTurns?: number; extraLands?: number; landsPlayed?: number; /** Muldrotha types already used this turn */ muldrothaTypes?: { turn: number; types: string[] }; /** Exploration Broodship uses this turn */ broodUsed?: { turn: number; uids: number[] }; /** Solar Array: next artifact spell this turn gains sunburst */ solarGrantT?: number; /** a nontoken permanent was sacrificed this turn */ sacNontokenT?: number;
-  /** cards drawn this turn ({turn, n}) */ drawn?: { turn: number; n: number }; /** may cast sorceries at instant speed until their next turn */ flashSorc?: boolean; /** turn on which their creature spells can't be countered */ uncCreatures?: number; /** token creation doubled until end of this turn */ tokDouble?: number;
-  /** last "can't lose" reason already announced (Platinum Angel / Darksteel Angel) */ angelWhy?: string; /** Teferi's Protection: life total can't change and protection from everything, until this player's next turn */ teferi?: boolean; /** The One Ring: protection from everything until this player's next turn (does not lock life totals or phase permanents out) */ protAll?: boolean; /** prevent all damage that would be dealt to this player, until their next turn */ dmgShield?: boolean; /** creatures that entered under this player's control this turn */ etbN?: number; etbT?: number; /** nonland permanents that entered under this player this turn (celebration) */ nlEtbN?: number; nlEtbT?: number; /** first life-gain turn for Vanguard Seraph */ vanguardGainT?: number; /** combat+noncombat damage received this turn */ dmgThisTurn?: number; /** you dealt combat damage to a player with an Assassin or a commander this turn */ freerunT?: number; /** Circle of Protection: prevent the next damage to you from a color this turn */ preventColor?: { color: string; turn: number }[];  /** creatures that attacked this turn */ atkN?: number; /** total power of creatures that attacked this turn */ atkPow?: number; atkPowT?: number; /** opponent ids you attacked this turn */ atkOpps?: number[]; /** tokens you created this turn */ tokN?: number; tokT?: number; /** All-Out Assault: untap everything the next time you attack */ untapAtk?: number;
-  /** Võx: this turn, next artifact creature and next spacecraft have undaunted */ voxUndaunted?: number; voxArt?: boolean; voxShip?: boolean;
-  /** Silence: opponents can't cast spells this turn */ silenceT?: number; /** Mistrise: next spell this turn is uncounterable */ nextUncT?: number; /** you have hexproof this turn */ hexproofT?: number;
-}
-export interface Target { player?: number; card?: number; stack?: number }
-export interface GameEvent { /** Batch 4g combatBatch: the damaged player */ b4gTo?: number;  /** 'activate' events: stack id of the activated ability (amount); kind 'manaAb' for mana abilities */ firstDrawStep?: boolean; /** controller of the resolving effect that caused it */ by?: number; /** nth spell this turn by kind (cast events) */ nth?: { n: number; nonc: number; isv: number; x?: number }; /** mana spent to cast the spell */ spent?: number; player?: number; mv?: number; amount?: number; kind?: string; from?: string; /** defending player for "attack a player" batches */ vs?: number; /** mana symbols just produced */ mana?: string[] }
-export interface StackItem { /** mana ability that tapped its source */ manaTap?: boolean; /** unique colors of mana spent to cast (converge) */ spentCols?: number; spentColors?: string[];
-  /** permanent spell with asEnters: resolving through its replacement steps */ aeDone?: boolean;
-  /** cards discarded to pay this ability's cost */ costDiscards?: Card[]; /** Batch 4g: permanents sacrificed as an additional cost to cast this spell (Nasty End) */ costSacs?: Card[]; b4gCards?: Card[]; id: number; kind: 'spell' | 'ability' | 'trigger'; controller: number; sourceId: string; sourceUid: number; card?: Card; effects: Effect[]; targetSpec?: TargetSpec; target?: Target; label: string; event?: GameEvent; uncounterable?: boolean; trig?: TriggerDef;
-  /** where a resolved spell goes instead of the graveyard */ awayTo?: 'bottom' | 'exile' | 'shuffleIn' | 'seventh';
-  targets?: (Target | undefined)[]; tslots?: TSlot[]; modes?: number[]; modeDef?: Modes; x?: number; kicked?: boolean; blightPaid?: boolean; buyback?: boolean; teamwork?: boolean; flashback?: boolean; rebound?: boolean; evCard?: Card; ifc?: Cond; srcLki?: { p: number; t: number }; chapter?: boolean; /** links a trigger to the ability Aboleth Spawn may copy */ inst?: number; /** morph: a 2/2 face-down spell. Opponents use the public face; the controller can look at the printed card. */ faceDown?: boolean;
-}
-export interface Pending { /** 'one or more' batch key */ bk?: string; controller: number; sourceId: string; sourceUid: number; trig: TriggerDef; event?: GameEvent; evCard?: Card; srcLki?: { p: number; t: number }; inst?: number }
-export type Decision = { key: string; pid: number; text: string; src?: string } & (
-  | { kind: 'may' }
-  | { kind: 'pick'; cards: Card[]; min: number; max: number; zone: string; /** players offered alongside the cards (proliferate); chosen players come back as -(pid + 1) */ players?: number[] }
-  | { kind: 'scry'; cards: Card[]; mode: 'scry' | 'surveil' }
-  | { kind: 'order'; items: Pending[] }
-  | { kind: 'orderTop'; cards: Card[]; shuffle?: boolean }
-  | { kind: 'color'; options: string[] }
-  | { kind: 'ctype'; options: string[]; mode?: 'mine' | 'keep' }
-  | { kind: 'player'; players: number[] }
-  | { kind: 'cast'; uid: number; free?: boolean });
-export interface ResCtx { item: StackItem; i: number; ans: Record<string, unknown>; chosen: Card[]; created: Card[]; done?: boolean; mana?: boolean; excess?: number }
-export const STEPS = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat', 'main2', 'end', 'cleanup'] as const;
-export type Step = typeof STEPS[number];
-export interface Watch { uid?: number; ev: string; controller: number; sourceId: string; sourceUid: number; label: string; effects: Effect[]; until: 'eot' | 'yourNext' | 'combat'; by: number; vsYou?: boolean; fightT?: number }
-export interface Game { /** 'this turn' delayed triggers (Great Train Heist): fire when a creature `subjCtl` controls deals combat damage to `toPlayer` */ turnWatch?: { turn: number; ev: 'combatDamagePlayer'; toPlayer: number; subjCtl: number; controller: number; sourceId: string; sourceUid: number; label: string; effects: Effect[] }[]; /** Galvanic Iteration: copy the next instant/sorcery this player casts this turn */ nextIS?: { pid: number; turn: number; sourceId: string; sourceUid: number }[];
-  /** Palace Jailer: exiled until an opponent of 'by' becomes the monarch */ jail?: { uid: number; by: number }[]; /** exile until the source leaves the battlefield (Oblivion Ring, Static Snare, Mardu Siegebreaker) */ oRing?: { uid: number; src: number }[]; /** event batch id (one per effect) */ batch?: number;
-  /** Heroic Sacrifice: damage to pid and their creatures goes to uid this turn */ redirect?: { pid: number; uid: number; turn: number };
-  /** creature-linked delayed triggers ('whenever any of those creatures deals combat damage …') */ watch?: Watch[];
-  /** additional combat phases pending after this main phase (Seize the Day) */ extraCombats?: number; combatAfter?: boolean;
-  /** Full Throttle: turn on which 'at the beginning of each combat this turn, untap all creatures that attacked this turn' applies */ ftTurn?: number;
-  /** additional combats after the current combat phase (Tifa); combats started this turn */ extraAfterCombat?: number; combatsThisTurn?: number;
-  /** symbols produced by the most recent mana ability */ lastMana?: string[]; /** Merciful Mandate: end the current combat after this spell resolves */ endCombatNow?: boolean;
-  /** After a human Chekov replacement prompt, finish the draw step. */ chekovAfter?: 'drawStep'; chekovAns?: Record<string, unknown>; chekovSeq?: number; drawOpen?: { pid: number; n: number; done: number };
-  players: Player[]; active: number; step: Step; turn: number; log: string[]; seed: number; nextUid: number; winner: number | null; started: boolean;
-  stack: StackItem[]; priority: number | null; passes: number; awaiting: 'attack' | 'block' | null; blockersDone: number[];
-  pending: Pending[]; choice: (Pending & { needModes?: boolean }) | null; res: ResCtx | null; decision: Decision | null; died: number; gyPerm?: number; gyPermT?: number; ordered?: boolean; steals?: { uid: number; back: number; t?: number; src?: number }[];
-  /** continuous effects from resolved spells/abilities */ ces?: CE[]; tsN?: number; /** a card being cast mid-resolution ('you may cast that card') */ castNow?: { pid: number; uid: number; free?: boolean };
-  /** player id of the monarch */ monarch?: number;
-  /** CR 732: the game's day/night designation (undefined = neither) */ dayNight?: 'day' | 'night';
-  /** Spells the previous turn's active player cast; max any player cast last turn; total last turn. */ prevActiveCasts?: number; prevTurnCastMax?: number; prevTurnCastTotal?: number;
-  /** delayed triggers */ delayed?: Delayed[]; /** turn a nonland permanent last left the battlefield / a spell was last warped (void) */ leftNL?: number; warpTurn?: number;
-  /** High Tide: Islands add an extra {U} during this turn. */ highTide?: number; /** trigger-instance ids for copying abilities */ instN?: number;
-  /** Damage-prevention effects lasting this turn (Fog and similar). */ preventions?: { turn: number; kind: string; n?: number; uid?: number; pid?: number; any?: boolean; toUid?: number }[];
-  /** Opening-hand Leylines still waiting to be offered. */ leyQ?: { pid: number; uid: number }[];
-  /** Mox Diamond waiting on a land discard as it would enter. */ holdEnter?: { c: Card; pid: number; kind: 'diamond' | 'mock' };
-  /** Temporary “this turn” replacement effects. */ tempRepls?: { id: string; r: import('./types').Replacement; by: number; srcUid?: number; turn: number; until?: 'eot' }[];
-  /** CR 903.9a: for each commander, the graveyard/exile zone it sat in when state-based actions were last checked (null = elsewhere). */
-  cmdSeen?: Record<number, 'graveyard' | 'exile' | null>;
-  /** CR 903.9b: last zone seen for each commander, and arrivals in hand/library waiting for the owner's choice */ /** Batch 4g: zone/battlefield snapshots and per-turn counters */ b4g?: import('./b4g-run').B4gState;
-  cmdHLSeen?: Record<number, string>; cmdHLPend?: { uid: number; zone: 'hand' | 'library' }[];
-  /** Test hook: choose among 616-bucket replacements (index into the label list). */ pickRepl?: (labels: string[], ev: import('./replacements').ReplEvt) => number;
-}
 
 // ---------------- helpers ----------------
 export const def = (c: { id: string; eff?: CardDef } & Partial<Card>) => {
@@ -183,8 +63,6 @@ function maskwoodApplies(g: Game, c: Card): boolean {
   return false;
 }
 
-export interface CE extends CEFx { ts: number; uid: number; until: 'eot' | 'yourNext' | 'perm'; by: number; chosen?: boolean }
-export interface Delayed { at: 'endStep' | 'upkeep' | 'beginCombat' | 'endCombat' | 'main'; pid?: number; turnAfter: number; controller: number; sourceId: string; sourceUid: number; label: string; effects: Effect[]; evCard?: Card }
 export const nextTs = (g: Game) => (g.tsN = (g.tsN ?? 0) + 1);
 const SUBS = new Map<string, string[]>();
 const TYPE_WORDS = ['Creature', 'Artifact', 'Enchantment', 'Land', 'Planeswalker', 'Instant', 'Sorcery', 'Battle', 'Permanent', 'Legendary', 'Basic', 'Historic', 'Outlaw', 'Equipment', 'Aura', 'Vehicle', 'Treasure', 'Food', 'Clue', 'Saga'];
@@ -923,7 +801,7 @@ export function layer(g: Game) {
   for (const src of all) if (def(src).name === 'Frostcliff Siege' && src.siegeMode === 'temur') for (const c of g.players[ctl(src)].battlefield) if (isType(c, 'Creature')) { c.sp = (c.sp ?? 0) + 1; c.skw = [...(c.skw ?? []), 'trample', 'haste']; }
   applyEocLayers(g);
   applyFdcLayers(g);
-  applyB4gLayers(g);
+  hooksReady().onLayer(g);
 }
 function totalCtrsOf(c: Card): number { return Object.values(c.counters ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0); }
 function applyEocLayers(g: Game) {
@@ -2154,7 +2032,7 @@ export function activate(g: Game, pid: number, uid: number, i: number, opt?: Tar
   if (a.exert) { c.skipUntap = pid; log(g, `${nm(c)} is exerted.`); }
   if (a.manaAb) { item.manaTap = !!a.tap; g.res = { item, i: 0, ans: {}, chosen: [], created: [], mana: true }; continueRes(g); emit(g, 'tappedForMana', { player: pid, mana: g.lastMana }, c); emit(g, 'activate', { player: pid, kind: 'manaAb' }, c); if (g.winner === null && !g.decision) { /* mana abilities don't pass priority */ } return true; }
   g.stack.push(item); emitTargeted(g, item);
-  recordActivated(g, item);
+  hooksReady().onActivated(g, item);
   emit(g, 'activate', { player: pid, amount: item.id }, c);
   acted(g); return true;
 }
@@ -3273,7 +3151,7 @@ function spellAway(g: Game, it: StackItem, resolved = false) { if (!it.card) ret
   else if (it.flashback) { g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled (flashback).`); } else toGraveyardOrCommand(g, it.card, it.controller); }
 function continueRes(g: Game): boolean {
   const ctx = g.res!;
-  try { while (ctx.i < ctx.item.effects.length) { exec(g, ctx, ctx.item.effects[ctx.i], String(ctx.i)); ctx.i++; layer(g); cmdHandLibScan(g); b4gScan(g); if (g.decision?.key.startsWith('cmdhl:')) throw WAIT; } }
+  try { while (ctx.i < ctx.item.effects.length) { exec(g, ctx, ctx.item.effects[ctx.i], String(ctx.i)); ctx.i++; layer(g); cmdHandLibScan(g); hooksReady().afterEffect(g); if (g.decision?.key.startsWith('cmdhl:')) throw WAIT; } }
   catch (e) { if (e === WAIT) return false; throw e; }
   g.res = null;
   if (ctx.item.kind === 'spell') spellAway(g, ctx.item, true);
@@ -3819,7 +3697,7 @@ function execBody(g: Game, ctx: ResCtx, e: Effect, key: string): void {
     case 'addC': { const k = n(); for (const c of onBf(g, who())) addCounters(g, c, e.kind ?? '+1/+1', k); break; }
     case 'incubate': {
       const k = n();
-      { const m = 1; for (let i = 0; i < m; i++) { const tok = createToken(g, me, ensureIncubator()); if (k > 0) addCounters(g, tok, '+1/+1', k); ctx.created.push(tok); } }
+      { const m = 1; for (let i = 0; i < m; i++) { const tok = createToken(g, me, incubatorId()); if (k > 0) addCounters(g, tok, '+1/+1', k); ctx.created.push(tok); } }
       log(g, `${P.name} incubates ${k}.`); break;
     }
     case 'bolster': {
@@ -4452,18 +4330,14 @@ function execBody(g: Game, ctx: ResCtx, e: Effect, key: string): void {
   }
 }
 /** Card-specific resolution steps (src/engine/scripts.ts maps exact Oracle lines to these). Each must be replay-safe: state changes happen once, guarded by ctx.ans keys, before or after any ask(). */
+/** Incubator token id, from the registered hook (was a direct call to frc's ensureIncubator). */
+function hooksReady() { const h = engineHooks(); if (!h.onLayer) throw new Error('engine hooks not registered: import ./scripts/register'); return h as Required<typeof h>; }
+function incubatorId(): string { return hooksReady().incubatorId(); }
 function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
   const me = ctx.item.controller; const P = g.players[me]; const srcName = CARDS[ctx.item.sourceId]?.name ?? '';
   const once = (k: string, f: () => void) => { const dk = `once:${key}:${k}`; if (ctx.ans[dk]) return; f(); ctx.ans[dk] = true; };
-  if (runFrc(e.kind, { g, ctx, e, key, me, P, srcName, once, ask: (k, d) => ask(g, ctx, k, d as never) })) return;
-  if (runTrek(e.kind, { g, ctx, e, key, me, P, srcName, once, ask: (k, d) => ask(g, ctx, k, d as never) })) return;
-  if (runSoc(e.kind, { g, ctx, e, key, me, P, srcName, once, ask: (k, d) => ask(g, ctx, k, d as never) })) return;
-  if (runFic(e.kind, { g, ctx, e, key, me, P, srcName, once, ask: (k, d) => ask(g, ctx, k, d as never) })) return;
-  if (runEcc(e.kind, { g, ctx, e, key, me, P, srcName, once, ask: (k, d) => ask(g, ctx, k, d as never) })) return;
-  if (runEoc(e.kind, { g, ctx, e, key, me, P, srcName, once, ask: (k, d) => ask(g, ctx, k, d as never) })) return;
-  if (runFdc(e.kind, { g, ctx, e, key, me, P, srcName, once, ask: (k, d) => ask(g, ctx, k, d as never) })) return;
-  if (runB3(e.kind, { g, ctx, e, key, me, P, srcName, once, ask: (k, d) => ask(g, ctx, k, d as never) })) return;
-  if (runB4(e.kind, { g, ctx, e, key, me, P, srcName, once, ask: (k, d) => ask(g, ctx, k, d as never) })) return;
+  { const api = { g, ctx, e, key, me, P, srcName, once, ask: <T,>(k: string, d: { pid: number; kind: string; text: string } & Record<string, unknown>) => ask<T>(g, ctx, k, d as never) };
+    for (const r of scriptRunners()) if (r.run(e.kind, api)) return; }
   switch (e.kind) {
     case 'retarget': exec(g, ctx, { ...e, op: 'retarget' }, key); break;
     case 'commandeer': exec(g, ctx, { ...e, op: 'commandeer' }, key); break;
@@ -5424,7 +5298,7 @@ export function checkState(g: Game) {
   }
   layer(g);
   cmdHandLibScan(g);
-  b4gScan(g);
+  hooksReady().onSba(g);
   commanderSBA(g);
   for (const p of g.players) {
     if (p.lost || g.winner !== null) continue;

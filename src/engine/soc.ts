@@ -6,9 +6,8 @@ import { millCount, putInGy,
 } from './engine';
 import type { FrcApi } from './frc';
 import { runSocLeftovers } from './soc-leftovers-run';
+import { nm, srcOf as srcCard } from './scripts/kit';
 
-const nm = (c: { id: string }) => def(c).name;
-const srcCard = (g: Game, ctx: FrcApi['ctx']) => findCard(g, ctx.item.sourceUid);
 const copyStackSpell = (g: Game, ctx: FrcApi['ctx'], api: FrcApi, uid: number, ctl: number) => {
   const orig = g.stack.find(s => s.kind === 'spell' && s.card?.uid === uid);
   if (!orig?.card) return;

@@ -6,11 +6,9 @@ import { canBeAttackedPw, CARDS, becomeCopy, chooseTargetsForCopy, opponents, po
 import type { FrcApi } from './frc';
 import type { CardDef, Effect, TriggerDef } from './types';
 import { milled, pickCards, tgt } from './b3-run';
+import { nm, allBf, yes } from './scripts/kit';
 
-const nm = (c: { id: string }) => def(c).name;
-const allBf = (g: Game): Card[] => g.players.flatMap(p => p.battlefield);
 const TREASURE = { preset: 'Treasure', name: 'Treasure', colors: [], types: ['Artifact'] } as never;
-const yes = (api: FrcApi, k: string, pid: number, text: string) => api.ask<boolean>(api.key + k, { pid, kind: 'may', text });
 
 /** Snapshot of every activated ability put on the stack, so "copy that ability" works even after it resolved. */
 export const activatedAbilities = new WeakMap<Game, Map<number, StackItem>>();

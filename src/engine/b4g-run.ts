@@ -8,57 +8,27 @@ import {
 import { addTempRepl } from './replacements';
 import type { Card, Game, Target, Pending } from './engine';
 import type { CardDef, TokenSpec, Effect } from './types';
+import { nm, yes, ownerOf, pname, creaturesOf, mill, pick, choose, isHistoric, nextEnd } from './scripts/kit';
+import { retFromExile, putFromHand, tokenCopy as copyToken } from './scripts/primitives';
 
-const nm = (c: { id: string }) => def(c).name;
 const all = (g: Game) => g.players.flatMap(p => p.battlefield);
 const tgt = (api: FrcApi, i = 0): Target | undefined => api.ctx.item.targets?.[i] ?? (i === 0 ? api.ctx.item.target : undefined);
 const tgtCard = (api: FrcApi, i = 0): Card | undefined => { const t = tgt(api, i); return t?.card !== undefined ? (findCard(api.g, t.card) ?? locate(api.g, t.card)?.c) : undefined; };
 const tgtPlayer = (api: FrcApi, i = 0): number | undefined => { const t = tgt(api, i); if (!t) return undefined; if (t.player !== undefined) return t.player; const c = t.card !== undefined ? findCard(api.g, t.card) : undefined; return c ? ctl(c) : undefined; };
-const yes = (api: FrcApi, k: string, pid: number, text: string) => api.ask<boolean>(api.key + k, { pid, kind: 'may', text });
-const pick = (api: FrcApi, k: string, pid: number, cards: Card[], min: number, max: number, zone: string, text: string): Card[] => {
-  if (!cards.length || max <= 0) return [];
-  const a = api.ask<number[]>(api.key + k, { pid, kind: 'pick', cards, min, max, zone, text });
-  return a.map(u => cards.find(c => c.uid === u)).filter((c): c is Card => !!c).slice(0, max);
-};
-const choose = (api: FrcApi, k: string, pid: number, options: string[], text: string) => options.length === 1 ? options[0] : api.ask<string>(api.key + k, { pid, kind: 'color', options, text });
-const ownerOf = (c: Card) => c.realOwner ?? c.owner;
 const bf = (g: Game, pid: number) => g.players[pid].battlefield;
-const creaturesOf = (g: Game, pid: number) => bf(g, pid).filter(c => isType(c, 'Creature'));
 const allCreatures = (g: Game) => all(g).filter(c => isType(c, 'Creature'));
 const src = (api: FrcApi) => findCard(api.g, api.ctx.item.sourceUid) ?? locate(api.g, api.ctx.item.sourceUid)?.c;
 const ev = (api: FrcApi) => api.ctx.item.evCard;
-const pname = (g: Game, pid: number) => g.players[pid].name;
 const drawnThis = (g: Game, pid: number) => { const d = g.players[pid].drawn; return d && d.turn === g.turn ? d.n : 0; };
 const landsOf = (g: Game, pid: number) => bf(g, pid).filter(c => isType(c, 'Land'));
-const isHistoric = (c: Card) => { const d = def(c); return d.types.includes('Artifact') || !!d.legendary || subtypes(d).includes('Saga'); };
 const TREASURE: TokenSpec = { name: 'Treasure', colors: [], types: ['Artifact'], preset: 'Treasure' };
 const S = (kind: string, extra: Record<string, unknown> = {}) => ({ op: 'script', kind: 'b4g:' + kind, ...extra }) as Effect;
 
-function mill(g: Game, pid: number, n: number) {
-  const p = g.players[pid]; const cs = p.library.splice(Math.max(0, p.library.length - n), n).reverse();
-  for (const c of cs) p.graveyard.push(c);
-  if (cs.length) log(g, `${p.name} mills ${cs.length}: ${cs.map(nm).join(', ')}.`);
-  return cs;
-}
 /** delayed "at the beginning of the next end step" */
-function nextEnd(g: Game, api: FrcApi, label: string, effects: Effect[], evCard?: Card) { addDelayed(g, api.ctx, { at: 'endStep', label, effects, evCard }); }
 /** return an exiled card to the battlefield (under ctl if given) */
-function retFromExile(g: Game, uid: number, o: { ctl?: number; counter?: boolean } = {}) {
-  const l = locate(g, uid); if (!l || l.zone !== 'exile') return undefined;
-  moveCard(g, l.c, 'battlefield', { ctl: o.ctl ?? l.c.owner });
-  const c = findCard(g, uid); if (c && o.counter) addCounters(g, c, '+1/+1', 1);
-  return c;
-}
 /** put a card from hand onto the battlefield (optionally tapped) */
-function putFromHand(g: Game, pid: number, c: Card, tapped = false) { const p = g.players[pid]; if (!p.hand.includes(c)) return; p.hand = p.hand.filter(x => x !== c); moveCard(g, c, 'battlefield', { ctl: pid, tapped }); log(g, `${p.name} puts ${nm(c)} onto the battlefield${tapped ? ' tapped' : ''}.`); }
 
 /** token copy of t under pid's control */
-function copyToken(g: Game, pid: number, t: Card, o: { tapped?: boolean } = {}): Card {
-  const base = CARDS[t.origId ?? t.id] ?? def(t);
-  const d: CardDef = { ...base, id: `${base.id}#b4g${g.nextUid++}` };
-  CARDS[d.id] = d;
-  return createToken(g, pid, d.id, { tapped: o.tapped });
-}
 
 // ---------------- scans ----------------
 export interface B4gState {

@@ -7,20 +7,8 @@ import { putInGy,
 } from './engine';
 import type { FrcApi } from './frc';
 import type { TokenSpec } from './types';
+import { nm, allBf, popTop, tgtPl, srcOf, tgtCard as tgt } from './scripts/kit';
 
-const nm = (c: { id: string }) => def(c).name;
-function tgt(g: Game, ctx: FrcApi['ctx'], i = 0): Card | undefined {
-  const t = ctx.item.targets?.[i];
-  if (t?.card !== undefined) return findCard(g, t.card) ?? locate(g, t.card)?.c;
-  return undefined;
-}
-function tgtPl(ctx: FrcApi['ctx'], i = 0): number | undefined { return ctx.item.targets?.[i]?.player; }
-function srcOf(g: Game, ctx: FrcApi['ctx']) { return findCard(g, ctx.item.sourceUid); }
-function allBf(g: Game): Card[] { return g.players.flatMap(p => p.battlefield); }
-function popTop(p: { library: Card[] }, n: number): Card[] {
-  const k = Math.min(n, p.library.length);
-  return p.library.splice(p.library.length - k, k).reverse();
-}
 const ZOMBIE: TokenSpec = { name: 'Zombie', p: 2, t: 2, colors: ['B'], types: ['Creature'], sub: ['Zombie'] };
 const SPIDER: TokenSpec = { name: 'Spider', p: 1, t: 2, colors: ['G'], types: ['Creature'], sub: ['Spider'], kws: ['reach'] };
 const BEAST: TokenSpec = { name: 'Phyrexian Beast', p: 4, t: 4, colors: ['G'], types: ['Creature'], sub: ['Phyrexian', 'Beast'] };

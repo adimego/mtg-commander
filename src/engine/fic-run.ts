@@ -6,9 +6,8 @@ import { emit, proliferateChoose, millCount, putInGy,
   alive, changeControl, pay,
 } from './engine';
 import type { FrcApi } from './frc';
+import { nm, popTop, tgtPl, srcOf as srcCard, evC } from './scripts/kit';
 
-const nm = (c: { id: string }) => def(c).name;
-const srcCard = (g: Game, ctx: FrcApi['ctx']) => findCard(g, ctx.item.sourceUid);
 const TREASURE: TokenSpec = { name: 'Treasure', colors: [], types: ['Artifact'], preset: 'Treasure' };
 const SOLDIER: TokenSpec = { name: 'Soldier', p: 1, t: 1, colors: ['W'], types: ['Creature'], sub: ['Soldier'] };
 const SPIRIT: TokenSpec = { name: 'Spirit', p: 1, t: 1, colors: ['W'], types: ['Creature'], sub: ['Spirit'], kws: ['flying'] };
@@ -21,14 +20,8 @@ function tgt(g: Game, ctx: FrcApi['ctx'], i = 0): Card | undefined {
   if (t?.player !== undefined) return undefined;
   return undefined;
 }
-function tgtPl(ctx: FrcApi['ctx'], i = 0): number | undefined { return ctx.item.targets?.[i]?.player; }
-function evC(ctx: FrcApi['ctx']): Card | undefined { return ctx.item.evCard; }
 function evX(ctx: FrcApi['ctx']): number { return ctx.item.x ?? evC(ctx)?.x ?? ctx.item.event?.amount ?? 0; }
 function evPl(ctx: FrcApi['ctx']): number | undefined { return ctx.item.event?.player ?? ctx.item.evCard?.owner; }
-function popTop(p: { library: Card[] }, n: number): Card[] {
-  const k = Math.min(n, p.library.length);
-  return p.library.splice(p.library.length - k, k).reverse();
-}
 function bf(g: Game) { return g.players.flatMap(p => p.battlefield); }
 function equipped(g: Game, c: Card): boolean {
   return bf(g).some(x => x.attachedTo === c.uid && (def(x).sub ?? []).includes('Equipment'));

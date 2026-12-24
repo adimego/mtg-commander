@@ -3,9 +3,9 @@ import type { FrcApi } from './frc';
 import { becomeCopy as _bc, nextTs, layer, power, ctl, def, findCard, locate, log, moveCard, exileCard, destroy, isType, hasKw, addCounters, enter } from './engine';
 import type { CE } from './engine';
 import { CARDS } from './engine';
+import { nm } from './scripts/kit';
 void _bc; void enter; void CARDS;
 
-const nm = (c: { id: string }) => def(c).name;
 
 export function runB4eImpl(kind: string, api: FrcApi): boolean {
   const { g, ctx, me, P, once } = api;

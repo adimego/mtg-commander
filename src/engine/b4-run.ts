@@ -8,10 +8,9 @@ import type { FrcApi } from './frc';
 import type { TokenSpec } from './types';
 import { milled, pickCards, tgt, yes } from './b3-run';
 import { addTempRepl } from './replacements';
+import { nm, allBf } from './scripts/kit';
 
-const nm = (c: { id: string }) => def(c).name;
 const frontFaceSafe = (c: Card) => { if (c.face) { c.id = c.face; delete c.face; } };
-const allBf = (g: Game): Card[] => g.players.flatMap(p => p.battlefield);
 const MARIT_LAGE: TokenSpec = { name: 'Marit Lage', legendary: true, p: 20, t: 20, colors: ['B'], types: ['Creature'], sub: ['Avatar'], kws: ['flying', 'indestructible'] };
 const SOLDIER: TokenSpec = { name: 'Human Soldier', p: 1, t: 1, colors: ['W'], types: ['Creature'], sub: ['Human', 'Soldier'] };
 const OGRE: TokenSpec = { name: 'Ogre', p: 3, t: 3, colors: ['R'], types: ['Creature'], sub: ['Ogre'] };
