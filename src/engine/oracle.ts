@@ -173,7 +173,34 @@ function obj(s: string, cx: Cx, harm: boolean): ObjR | null {
 }
 
 // ---------- amounts ----------
+/** Phase 1a: "N plus <amount>" → { plus }, "twice <amount>" → { mul: 2 }, "<amount> minus N" → { minus } (floored at 0). */
+function amountArith(s: string, cx: Cx): Amt | null | undefined {
+  let m: RegExpExecArray | null;
+  if ((m = /^(?:equal to )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten) plus (.+)$/.exec(s))) {
+    const k = num(m[1]); const a = typeof k === 'number' ? amount(m[2], cx) : null;
+    return a === null ? null : k === 0 ? a : { plus: k as number, of: a };
+  }
+  if ((m = /^(?:equal to )?twice (.+)$/.exec(s))) { const a = amount(m[1], cx); return a === null ? null : { mul: 2, of: a }; }
+  if ((m = /^(?:equal to )?(.+?) minus (\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/.exec(s))) {
+    const k = num(m[2]); const a = typeof k === 'number' ? amount(m[1], cx) : null;
+    return a === null ? null : k === 0 ? a : { minus: k as number, of: a };
+  }
+  return undefined;
+}
+/** Phase 1a: counts of "cards [named ~]" in graveyards / library that the older patterns miss. */
+function amountZoneCards(s: string, cx: Cx): Amt | null | undefined {
+  const eq = s.replace(/^(?:equal to )?/, '');
+  const nm = (): Filter | null => { const n = oracleName(); return n ? { name: n } : null; };
+  if (/^the number of cards in your graveyard$/.test(eq)) return { cards: 'graveyard', pl: 'you', f: {} };
+  if (/^the number of cards named ~ in your graveyard$/.test(eq)) { const f = nm(); return f ? { cards: 'graveyard', pl: 'you', f } : null; }
+  if (/^the number of cards named ~ in all graveyards$/.test(eq)) { const f = nm(); return f ? { count: f, zone: 'graveyard' } : null; }
+  if (/^the number of cards in all graveyards$/.test(eq)) return { count: {}, zone: 'graveyard' };
+  if (/^the number of cards in your library$/.test(eq)) return { cards: 'library', pl: 'you' };
+  return undefined;
+}
 function amount(s: string, cx: Cx): Amt | null {
+  { const ar = amountArith(s.trim(), cx); if (ar !== undefined) return ar; }
+  { const zc = amountZoneCards(s.trim(), cx); if (zc !== undefined && zc !== null) return zc; }
   { const dv = /^(?:x is )?your devotion to (white|blue|black|red|green)(?: and (white|blue|black|red|green))?$/.exec(s.trim()); if (dv) { const C: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }; return { devotion: [C[dv[1]], ...(dv[2] ? [C[dv[2]]] : [])] as Color[] }; } }
   s = s.trim();
   const n = num(s); if (n !== null) return n;
@@ -221,6 +248,10 @@ function amount(s: string, cx: Cx): Amt | null {
 /** "for each X" → amount */
 function forEach(s: string, cx: Cx): Amt | null {
   let m: RegExpExecArray | null;
+  {
+    if (/^card named ~ in your graveyard$/.test(s)) { const n = oracleName(); if (n) return { cards: 'graveyard', pl: 'you', f: { name: n } }; }
+    if (/^card named ~ in each graveyard$|^card named ~ in all graveyards$/.test(s)) { const n = oracleName(); if (n) return { count: { name: n }, zone: 'graveyard' }; }
+  }
   if (/^opponent you have$|^opponent$/.test(s)) return { opps: true };
   if (/^opponent you attacked this turn$/.test(s)) return { atkOpps: true };
   if (/^differently named land you control$/.test(s)) return { uniqLands: true };
@@ -682,6 +713,9 @@ const PATS: Pat[] = [
   [/^exile (target player's|each opponent's|each player's|all|all opponents') graveyards?$/, (m, cx) => { const p = m[1] === 'all' ? 'all' : playerRef(m[1].replace(/'s?$/, ''), cx, true); return p ? [{ op: 'exileGrave', pl: p }] : null; }],
   [/^(?:then )?put (two|three|a|one) cards? from your hand on top of your library(?: in any order)?$/, m => [{ op: 'putBack', n: num(m[1])! }]],
   [/^untap (?:up to )?(one|two|three|four|five) lands$/, m => [{ op: 'untapLands', n: num(m[1])! }]],
+  // Phase 1a: dynamic amounts on discard and counter-unless costs
+  [new RegExp(`^(?:${P_RE} )?discards? (${N}|a|an|x) cards?( at random)? for each (.+)$`), (m, cx) => { const p = pl(m[1], cx); const k = m[2] === 'x' ? null : m[2] === 'a' || m[2] === 'an' ? 1 : num(m[2]); const fe = forEach(m[4], cx); if (!p || k === null || typeof k !== 'number' || !fe) return null; return [{ op: 'discard', n: k === 1 ? fe : { mul: k, of: fe }, pl: p, random: !!m[3] }]; }],
+  [/^counter (target .+?) unless its controller pays \{(\d+)\} for each (.+)$/, (m, cx) => { const o = obj(m[1], cx, true); const fe = forEach(m[3], cx); if (!o || !fe) return null; const k = +m[2]; return [{ op: 'unless', pl: 'ctl:t0', n: k === 1 ? fe : { mul: k, of: fe }, text: 'the spell is countered', sub: [{ op: 'counter', who: o.ref }] }]; }],
   [/^counter (target .+?) unless its controller pays \{(\d+|x)\}$/, (m, cx) => { const o = obj(m[1], cx, true); if (!o) return null; const g = m[2] === 'x' ? 0 : +m[2]; return [{ op: 'unless', pl: 'ctl:t0', ifPaid: { generic: g, x: m[2] === 'x' ? 1 : 0 }, text: 'the spell is countered', sub: [{ op: 'counter', who: o.ref }] }]; }],
   [/^put (.+?) on (top|the bottom) of (?:its owner's|their owners'|your) librar(?:y|ies)$/, (m, cx) => { const o = obj(m[1], cx, m[2] !== 'top'); if (!o) return null; return o.card ? [{ op: 'ret', who: o.ref, dest: m[2] === 'top' ? 'top' : 'bottom', zone: 'graveyard' }] : [{ op: 'tuck', who: o.ref, dest: m[2] === 'top' ? 'top' : 'bottom' }]; }],
   [/^(tap|untap) (.+)$/, (m, cx) => { const o = obj(m[2], cx, m[1] === 'tap'); return o && !o.card ? [{ op: m[1], who: o.ref }] : null; }],
@@ -846,6 +880,8 @@ function canDetectIfDid(fx: Effect[]): boolean {
   return fx.length > 0 && fx.every(e => IFDID_OPS.has(e.op) || (e.op === 'may' && canDetectIfDid(e.sub ?? [])));
 }
 
+/** Phase 1a: an unresolved X left in a ", where X is …" clause means the amount was not substituted; the line must not be accepted. */
+function hasXRef(v: unknown): boolean { if (v === 'X') return true; if (Array.isArray(v)) return v.some(hasXRef); if (v && typeof v === 'object') return Object.entries(v).some(([k, x]) => k !== 'tok' && k !== 'f' && hasXRef(x)); return false; }
 function clause(s: string, cx: Cx): Effect[] | null {
   s = s.trim().replace(/^then /, '').replace(/\.$/, '').replace(/\beach of (up to \w+|\w+) target\b/, '$1 target')
     .replace(/ (tokens?) named ([a-z'-]+(?: [a-z'-]+){0,3}?)(?= with |$| that )/, (_, t, nm) => ` named:${nm.replace(/ /g, '_')} ${t}`);
@@ -859,7 +895,9 @@ function clause(s: string, cx: Cx): Effect[] | null {
   if ((m = /^(.+?) §ifdid (.+)$/.exec(s))) { const a = clause(m[1], cx); const b = a && clause(m[2], cx); return a && b && canDetectIfDid(a) ? [{ op: 'ifDid', sub: a, else: b }] : null; }
   if ((m = /^you may pay (\{[^}]+\}(?:\{[^}]+\})*) §ifdo (.+)$/.exec(s))) { const c = parseCost(m[1].toUpperCase()); const sub = c && clause(m[2], cx); return c && sub ? [{ op: 'may', text: `pay ${m[1].toUpperCase()} to ${m[2]}`, ifPaid: c, sub }] : null; }
   if ((m = /^you may (.+?) §ifdo (.+)$/.exec(s))) { const a = clause(m[1], cx); const b = a && clause(m[2], cx); return a && b ? [{ op: 'may', text: m[1], sub: [...a, ...b] }] : null; }
-  if ((m = /^(.+), where x is (.+)$/.exec(s))) { const a = amount(m[2], cx); if (a !== null) cx.xAmt = a; const sub = a !== null && clause(m[1], cx); if (sub) { const fix = (e: Effect) => { for (const k of ['n', 'm'] as const) if (e[k] === 'X') e[k] = a!; e.sub?.forEach(fix); }; sub.forEach(fix); return sub; } }
+  if ((m = /^(.+), where x is (.+)$/.exec(s))) { const a = amount(m[2], cx); if (a !== null) cx.xAmt = a; const sub = a !== null && clause(m[1], cx); if (sub) { let leftover = false; const rx = (v: unknown): unknown => { if (v === 'X') return a!; if (Array.isArray(v)) return v.map(rx); if (v && typeof v === 'object') { const o: Record<string, unknown> = {}; for (const [k, val] of Object.entries(v)) o[k] = k === 'tok' || k === 'f' ? val : rx(val); return o; } return v; };
+      const fix = (e: Effect) => { for (const k of Object.keys(e) as (keyof Effect)[]) { if (k === 'sub' || k === 'else') continue; (e as unknown as Record<string, unknown>)[k] = rx(e[k]); } if (hasXRef(e)) leftover = true; e.sub?.forEach(fix); (e as { else?: Effect[] }).else?.forEach(fix); };
+      sub.forEach(fix); if (leftover) return null; return sub; } }
   if ((m = /^you may (.+)$/.exec(s)) && !/^you may play an additional land/.test(s)) { const sub = clause(m[1], cx); if (sub) return [{ op: 'may', text: m[1], sub }]; return null; }
   if ((m = new RegExp(`^${P_RE} may (.+)$`).exec(s))) { const p = playerRef(m[1], cx); const sub = clause(m[2].replace(/their library/g, 'your library'), { ...cx, lastPl: p ?? undefined }); if (p && sub) { for (const e of sub) if (e.pl === 'you' || (e.op === 'search' && !e.pl)) e.pl = p; return [{ op: 'may', pl: p, text: m[2], sub }]; } }
   if ((m = /^(sacrifice (?:it|~)) unless you pay (\{[^}]+\}(?:\{[^}]+\})*)$/.exec(s))) { const c = parseCost(m[2].toUpperCase()); const sub = c && clause(m[1], cx); return c && sub ? [{ op: 'unless', pl: 'you', ifPaid: c, text: m[1], sub }] : null; }
@@ -872,8 +910,10 @@ function clause(s: string, cx: Cx): Effect[] | null {
   if ((m = /^(that player|they|each opponent) may pay \{(\d+)\}\. if (?:the player|they|that player) (?:doesn't|don't|do not|does not), (.+)$/.exec(s))) { const sub = clause(m[3], cx); const p = playerRef(m[1] === 'they' ? 'that player' : m[1], cx, true); if (sub && p) return [{ op: 'unless', pl: p, ifPaid: { generic: +m[2] }, text: m[3], sub }]; }
   for (const [re, fn] of PATS) { const mm = re.exec(s); if (mm) { const save = cx.slots.length; const r = fn(mm, cx); if (r) return r; cx.slots.length = save; } }
   // split compound clauses: "X and Y", "X, then Y", "X, Y, and Z"
+  // Phase 1a: ", where X is …" defines X for the whole compound clause ("Target player draws X cards and loses X life, where X is …").
   const seps = [/, then /g, /\. then /g, / and then /g, /, and /g, / and /g, /, /g];
   for (const sep of seps) {
+    if (/, where x is /.test(s) && sep.source !== ', then ' && sep.source !== '\\. then ') continue;
     const idx = [...s.matchAll(sep)].map(x => [x.index!, x[0].length] as const);
     for (const [i, len] of idx) {
       const save = cx.slots.length; const a = clause(s.slice(0, i), cx); if (!a) { cx.slots.length = save; continue; }
@@ -984,6 +1024,8 @@ export function effects(text: string, cx: Cx): Effect[] | null {
     const st = e.find(x => x.op === 'steal' && typeof x.who === 'object'); if (st) { cx.it = st.who as never; cx.that = st.who as never; }
     const firstT = e.find(x => typeof x.who === 'string' && /^t\d+$/.test(x.who as string)); if (firstT) { cx.it = firstT.who as string; cx.that = firstT.who as string; }
     if (e.some(x => x.op === 'search')) { cx.it = 'chosen'; cx.that = 'chosen'; }
+    // Phase 1a: after "Create a … token.", a following "it"/"that token" is that token, not the source (Fractal cards, Body of Research).
+    if (e.length && e[e.length - 1].op === 'token' && !e.some(x => typeof x.who === 'string' && /^t\d+$/.test(x.who as string))) { cx.it = 'created'; }
   }
   return out;
 }
@@ -2076,6 +2118,7 @@ export function staticLine(l: string, d: CardDef, statics: Static[], kws: Set<st
   if ((m = /^~ can't be blocked by (.+)$/.exec(s))) { const fp = parseFilter(m[1].replace(/^creatures/, 'creature')); if (!fp) return false; statics.push({ k: 'cantBeBlockedBy', who: 'self', spellF: fp.f, cond: c }); return true; }
   if (/^~ enters with a charge counter on it for each time it was kicked$/.test(s)) { d.etbCounters = { kind: 'charge', n: 'kicked' }; return true; }
   if ((m = /^~ enters with (a|an|one|two|three|four|five|six|x|\d+) ([+-]\d\/[+-]\d|[a-z]+) counters? on it(?: if (.+))?$/.exec(s))) { const cc = m[3] ? cond(m[3], newCx()) : undefined; if (m[3] && !cc) return false; d.etbCounters = { kind: m[2], n: num(m[1])! }; if (cc) d.etbCountersIf = cc; return true; }
+  if ((m = /^~ enters with x (\+1\/\+1|\+1\/\+0|-1\/-1|[a-z]+) counters on it, where x is (.+)$/.exec(s)) && !c) { const a = amount(m[2], newCx()); if (a === null) return false; d.etbCounters = { kind: m[1], n: a }; return true; }
   if ((m = /^~ enters with a number of \+1\/\+1 counters on it equal to (.+)$/.exec(s))) { const a = amount(m[1], newCx()); if (a === null) return false; d.etbCounters = { kind: '+1/+1', n: a }; return true; }
   if (/^(?:converge — )?~ enters with a \+1\/\+1 counter on it for each color of mana spent to (?:cast it|pay its (?:mana )?cost)$/.test(s)) { d.sunburst = true; return true; }
   if ((m = /^(?:this spell|~) costs \{(\d+)\} less to cast for each (.+)$/.exec(s))) { const a = forEach(m[2], newCx()); if (!a) return false; d.selfCostLess = { n: +m[1], per: a }; return true; }

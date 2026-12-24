@@ -318,6 +318,7 @@ export function refPlayers(g: Game, ctx: ResCtx, r: PRef | undefined): number[] 
   const m = /^(ctl:|owner:)?(t\d+|ev|self)$/.exec(r);
   if (m) {
     if (!m[1] && m[2].startsWith('t')) { const t = (ctx.item.targets ?? [])[+m[2].slice(1)]; if (t?.player !== undefined) return [t.player]; }
+    if (m[1] && m[2].startsWith('t')) { const t = (ctx.item.targets ?? [])[+m[2].slice(1)]; if (t?.stack !== undefined) { const it = g.stack.find(s => s.id === t.stack); return it ? [it.controller] : []; } }
     const cs = refCards(g, ctx, m[2]); return cs.length ? [ctl(cs[0])] : [];
   }
   return [];
@@ -349,6 +350,7 @@ export function amt(g: Game, ctx: ResCtx, a: Amt | undefined): number {
   if ('cards' in a) return refPlayers(g, ctx, a.pl).reduce((s, pid) => s + g.players[pid][a.cards].filter(c => matches(g, c, a.f, me)).length, 0);
   if ('life' in a) return refPlayers(g, ctx, a.life).reduce((s, pid) => s + g.players[pid].life, 0);
   if ('mul' in a) return a.mul * amt(g, ctx, a.of);
+  if ('minus' in a && typeof (a as { minus?: unknown }).minus === 'number') return Math.max(0, amt(g, ctx, (a as { minus: number; of: Amt }).of) - (a as { minus: number }).minus);
   if ('plus' in a && typeof (a as { plus?: unknown }).plus === 'number') return (a as { plus: number; of: Amt }).plus + amt(g, ctx, (a as { of: Amt }).of);
   if ('sum' in a && Array.isArray((a as { sum?: unknown }).sum)) return (a as { sum: Amt[] }).sum.reduce((s: number, x: Amt) => s + amt(g, ctx, x), 0);
   if ('half' in a) return Math.ceil(amt(g, ctx, a.half) / 2);
