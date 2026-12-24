@@ -393,3 +393,8 @@ Exactness work inside 4f: library searches that were done by hand-written script
 - Comet Storm: multikicker shares the X value with the printed X, so the number of targets and the damage can't both be exact.
 - Rain of Riches: needs tracking whether mana from a Treasure was spent to cast a spell; mana sources aren't tracked.
 - Ulamog, the Defiler: annihilator X (X = +1/+1 counters), enters with counters based on cards in exile, and its cast trigger makes a target opponent exile half their library; these aren't modelled exactly.
+
+### Exactness fix: commander hand/library choice (CR 903.9b)
+
+- When a commander would be put into its owner's hand or library from anywhere (bounced, tucked, drawn, returned from a graveyard, and so on), its owner may now put it into the command zone instead. The engine notices the zone change between effects, after draws and when state-based actions are checked. A human owner is asked ("… would be put into your hand/library. Put it into the command zone instead?"); during a resolving spell or ability the resolution pauses for the answer. Moving a commander within the library (top to bottom, shuffling) doesn't offer the choice. The AI owner keeps a commander that went to its hand (it can be cast from there without commander tax) and sends a commander that went to its library to the command zone. Tests: tests/commander-hand-library.test.ts (7).
+- Known limit: the choice is applied right after the effect that moved the commander finishes, not in the middle of that one effect. If a single effect both puts a commander into a hand or library and then moves it somewhere else, the choice isn't offered for that moment.
