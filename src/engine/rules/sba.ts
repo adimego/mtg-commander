@@ -1,5 +1,6 @@
 // State-based actions (moved out of engine.ts, unchanged).
-import { CARDS, Effect, alive, applyToGyRepl, attackers, becomeMonarch, ctl, ctr, def, destroy, emit, exileCard, findCard, flushTokens, frontFace, hasKw, hooksReady, isCommander, isType, layer, leave, locate, log, matches, moveCard, nextAlive, nm, noteDeath, protFromSrc, sacrifice, shuffle, subtypes, toughness, validSlot } from '../engine';
+import { CARDS, alive, applyToGyRepl, attackers, becomeMonarch, ctl, ctr, def, destroy, emit, exileCard, findCard, flushTokens, frontFace, hasKw, hooksReady, isCommander, isType, layer, leave, locate, log, matches, moveCard, nextAlive, nm, noteDeath, protFromSrc, sacrifice, shuffle, subtypes, toughness, validSlot } from '../engine';
+import type { Effect } from '../engine';
 import type { Card, Game, Player, Zone } from '../engine';
 
 // ---------------- state-based actions ----------------

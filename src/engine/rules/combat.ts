@@ -1,4 +1,5 @@
-import { CARDS, Effect, addCounters, addPlayerCounters, amt, ask, attackers, checkState, createToken, ctl, dealDamage, def, defenders, emit, findCard, givePriority, hasKw, isType, log, monarchTrig, nm, power, strikesFirst, toughness } from '../engine';
+import { CARDS, addCounters, addPlayerCounters, amt, ask, attackers, checkState, createToken, ctl, dealDamage, def, defenders, emit, findCard, givePriority, hasKw, isType, log, monarchTrig, nm, power, strikesFirst, toughness } from '../engine';
+import type { Effect } from '../engine';
 import type { Card, Game, GameEvent, ResCtx } from '../engine';
 
 function maybeFinishBlocks(g: Game) { if (g.awaiting === 'block' && defenders(g).every(d => g.blockersDone.includes(d))) { g.awaiting = null; jewelCheck(g); givePriority(g); } }
