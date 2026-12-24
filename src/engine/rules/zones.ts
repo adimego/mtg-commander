@@ -72,6 +72,7 @@ export function moveCard(g: Game, c: Card, dest: 'hand' | 'graveyard' | 'exile' 
     }
   }
   if (wasBf && c.whipExile) { delete c.whipExile; if (dest !== 'exile') { dest = 'exile'; log(g, `${nm(c)} is exiled instead (Whip of Erebos).`); } }
+  if (wasBf) delete c.powerUpUsed;
   if (wasBf && c.unearthed) { delete c.unearthed; if (dest !== 'exile') { dest = 'exile'; log(g, `${nm(c)} is exiled instead (unearth).`); } }
   if (wasBf && !isType(c, 'Land')) g.leftNL = g.turn; if (wasBf) g.players[ctl(c)].leftTurn = g.turn;
   const eb = wasBf && !!c.earthbent;

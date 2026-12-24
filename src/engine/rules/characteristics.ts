@@ -8,6 +8,7 @@ export const ctl = (c: Card) => c.owner;
 const findAny = (g: Game, uid: number) => findCard(g, uid) ?? g.stack.find(x => x.card?.uid === uid)?.card ?? (g.res?.item.card?.uid === uid ? g.res.item.card : undefined);
 export function matches(g: Game, c: Card, f: Filter | undefined, pid: number, srcUid?: number): boolean {
   if (!f) return true; const d = def(c); if (!d) return false;
+  if (f.orBasicLand) { const { orBasicLand: _o, anyType, types, ...rest } = f; void _o; if (d.basic && d.types.includes('Land')) return matches(g, c, rest, pid, srcUid); return matches(g, c, { ...rest, anyType, types }, pid, srcUid); }
   const ist = (t: string) => isTypeOrSub(d, t); const dcol = d.colors;
   if (f.artOrColorless && !(d.types.includes('Artifact') || dcol.length === 0)) return false;
   if (f.types && !f.types.every(ist)) return false;

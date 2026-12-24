@@ -121,6 +121,14 @@ export function exec_zones(g: Game, ctx: ResCtx, e: Effect, key: string, env: Ex
 
     case 'sacUid': for (const c of onBf(g, who())) if (ctl(c) === me) { log(g, `${P.name} sacrifices ${nm(c)}.`); sacrifice(g, c); } return true;
 
+    // Phase 1b: "exile a card from your graveyard" (an alternative cost): choose a matching card in your graveyard and exile it.
+    case 'exileGyPick': {
+      const gy = P.graveyard.filter(c => matches(g, c, e.f, me)); const m = Math.min(n() || 1, gy.length); if (!m) return true;
+      const a = m === gy.length ? gy.map(c => c.uid) : ask<number[]>(g, ctx, key, { pid: me, kind: 'pick', cards: [...gy], min: m, max: m, zone: 'graveyard', text: `${srcName}: exile ${m} ${e.text ?? 'card'}${m > 1 ? 's' : ''} from your graveyard.` });
+      for (const c of a.map(u => gy.find(c => c.uid === u)).filter((c): c is Card => !!c).slice(0, m)) { moveCard(g, c, 'exile', { quiet: true }); ctx.chosen.push(c); log(g, `${P.name} exiles ${nm(c)} from their graveyard.`); }
+      return true;
+    }
+
     case 'search': {
       const sp = e.pl ? refPlayers(g, ctx, e.pl)[0] : me; if (sp === undefined || g.players[sp].lost) return true;
       if (sp !== me) { exec(g, { ...ctx, item: { ...ctx.item, controller: sp } }, { ...e, pl: undefined }, key); return true; }
@@ -152,13 +160,20 @@ export function exec_zones(g: Game, ctx: ResCtx, e: Effect, key: string, env: Ex
     case 'sac': {
       const k = n(); const pls = refPlayers(g, ctx, e.pl);
       const picks = pls.map(pid => { const cands = g.players[pid].battlefield.filter(c => matches(g, c, e.f, pid, e.f?.other ? ctx.item.sourceUid : -1)); const m = Math.min(k, cands.length); if (!m) return [] as Card[]; if (m === cands.length) return cands; const a = ask<number[]>(g, ctx, `${key}:${pid}`, { pid, kind: 'pick', cards: cands, min: m, max: m, zone: 'battlefield', text: `${srcName}: sacrifice ${m} ${e.text ?? 'permanent'}${m > 1 ? 's' : ''}.` }); return a.map(u => cands.find(c => c.uid === u)).filter((c): c is Card => !!c).slice(0, m); });
-      if (e.dest === 'hand') { for (const cs of picks) for (const c of cs) { moveCard(g, c, 'hand'); log(g, `${g.players[c.owner].name} returns ${nm(c)} to their hand.`); } return true; }
+      if (e.dest === 'hand') { for (const cs of picks) for (const c of cs) { ctx.chosen.push(c); moveCard(g, c, 'hand'); log(g, `${g.players[c.owner].name} returns ${nm(c)} to their hand.`); } return true; }
       for (const cs of picks) for (const c of cs) { log(g, `${g.players[ctl(c)].name} sacrifices ${nm(c)}.`); ctx.chosen.push(c); c.lki = isType(c, 'Creature') ? { p: power(g, c), t: toughness(g, c) } : undefined; sacrifice(g, c); }
       return true;
     }
 
     case 'discard': {
       const k = n(); const pls = refPlayers(g, ctx, e.pl);
+      // Phase 1b: "discard a land card" and similar filtered discards choose only among matching cards in hand.
+      if (e.f && Object.keys(e.f).length) {
+        for (const pid of pls) { const h = g.players[pid].hand.filter(c => matches(g, c, e.f, pid)); const m = Math.min(k, h.length); if (!m) continue;
+          const a = m === h.length && !e.upTo ? h.map(c => c.uid) : ask<number[]>(g, ctx, `${key}:${pid}`, { pid, kind: 'pick', cards: [...h], min: e.upTo ? 0 : m, max: m, zone: 'hand', text: `${srcName}: discard ${e.upTo ? 'up to ' : ''}${m} ${e.text ?? 'card'}${m > 1 ? 's' : ''}.` });
+          for (const c of a.map(u => h.find(c => c.uid === u)).filter((c): c is Card => !!c).slice(0, m)) { ctx.chosen.push(c); discardCard(g, c); } }
+        return true;
+      }
       const picks = pls.map(pid => { const h = g.players[pid].hand; const m = Math.min(k, h.length); if (!m) return [] as Card[]; if (e.upTo) { const a = ask<number[]>(g, ctx, `${key}:${pid}`, { pid, kind: 'pick', cards: [...h], min: 0, max: m, zone: 'hand', text: `${srcName}: discard up to ${m} card${m > 1 ? 's' : ''}.` }); return a.map(u => h.find(c => c.uid === u)).filter((c): c is Card => !!c).slice(0, m); } if (e.random) { const cs = [...h]; shuffle(g, cs); return cs.slice(0, m); } if (m === h.length) return [...h]; const a = ask<number[]>(g, ctx, `${key}:${pid}`, { pid, kind: 'pick', cards: [...h], min: m, max: m, zone: 'hand', text: `${srcName}: discard ${m} card${m > 1 ? 's' : ''}.` }); return a.map(u => h.find(c => c.uid === u)).filter((c): c is Card => !!c).slice(0, m); });
       for (const cs of picks) for (const c of cs) { ctx.chosen.push(c); discardCard(g, c); }
       return true;
@@ -359,7 +374,7 @@ export function exec_zones(g: Game, ctx: ResCtx, e: Effect, key: string, env: Ex
       return true;
     }
 
-    case 'sacThis': { const s = findCard(g, ctx.item.sourceUid); if (s) { log(g, `${P.name} sacrifices ${nm(s)}.`); sacrifice(g, s); } return true; }
+    case 'sacThis': { const s = findCard(g, ctx.item.sourceUid); if (s) { log(g, `${P.name} sacrifices ${nm(s)}.`); sacrifice(g, s); ctx.chosen.push(s); } return true; }
   }
   return false;
 }

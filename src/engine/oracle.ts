@@ -106,7 +106,9 @@ export function parseFilter(s0: string): FP | null {
         }
         return ws.map(typeWord);
       });
-      if (ts.some(row => !row.length || row.some(x => !x))) return null; if (ts.every(row => row.length === 1)) f.anyType = ts.map(row => row[0]!); else return null; if (parts.some(p => /s$/.test(p.split(' ').pop()!) && typeWord(p.split(' ').pop()!) !== p.split(' ').pop())) plural = true;
+      if (ts.some(row => !row.length || row.some(x => !x))) return null; if (ts.every(row => row.length === 1)) f.anyType = ts.map(row => row[0]!); else return null;
+      // Phase 1b: "a Bird or basic land card": "basic" qualifies only the land alternative, not the other alternative.
+      if (parts.length === 2 && /^basic lands?$/.test(parts[1]) && !/^basic /.test(parts[0]) && f.basic) { delete f.basic; f.orBasicLand = true; f.anyType = [ts[0][0]!]; } if (parts.some(p => /s$/.test(p.split(' ').pop()!) && typeWord(p.split(' ').pop()!) !== p.split(' ').pop())) plural = true;
     }
     else { const ws = core.split(' '); const ts = ws.map(typeWord); if (ts.some(t => !t)) return null; f.types = [...(f.types ?? []), ...(ts as string[])]; if (/s$/.test(ws[ws.length - 1]) && !SUB.has(ws[ws.length - 1]) && !TYPES[ws[ws.length - 1]]) plural = true; }
   } else if (!card && !spell && !f.types && !f.token) return null;
@@ -510,6 +512,7 @@ const PATS: Pat[] = [
   [/^(?:you )?get (one|two|three|four|five|six|seven|eight|nine|ten|\d+) \{e\}$/, (m) => { const n = ({ one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10 } as Record<string, number>)[m[1]] ?? +m[1]; return n ? [{ op: 'energy', n, pl: 'you' }] : null; }],
   [/^flip (?:~|this creature|it)$/, () => [{ op: 'flip', who: 'self' }]],
 
+  [/^double the number of ([+-]\d\/[+-]\d|[a-z]+) counters on (.+)$/, (m, cx) => { const o = obj(m[2], cx, true); return o && !o.card ? [{ op: 'doubleCtr', who: o.ref, kind: m[1] }] : null; }],
   [/^double the number of each kind of counter on (.+)$/, (m, cx) => { const o = obj(m[1], cx, true); return o && !o.card ? [{ op: 'doubleCtr', who: o.ref }] : null; }],
   [/^untap all creatures that attacked this turn$/, () => [{ op: 'untap', who: { all: { types: ['Creature'], ctrl: 'you', attackedT: true } } }]],
   [/^choose a color$/, () => [{ op: 'chooseColor' }]],
@@ -707,12 +710,17 @@ const PATS: Pat[] = [
   [/^exile (.+?) until ~ leaves the battlefield$/, (m, cx) => { const o = obj(m[1], cx, true); return o ? [{ op: 'script', kind: 'ring', who: o.ref }] : null; }],
   [/^exile (.+?)$/, (m, cx) => { if (/until/.test(m[0])) return null; const o = obj(m[1], cx, true); return o ? [{ op: 'exile', who: o.ref }] : null; }],
   [/^return (a|an) (.+?) you control to its owner's hand$/, m => { const fp = parseFilter(m[2]); return fp ? [{ op: 'sac', f: { ...fp.f, ctrl: 'you' }, n: 1, pl: 'you', dest: 'hand' }] : null; }],
+  // Phase 1b: alternative costs used by "sacrifice it unless you …"
+  [/^return (another .+?) you control to its owner's hand$/, m => { const fp = parseFilter(m[1]); return fp && fp.f.other ? [{ op: 'sac', f: { ...fp.f, ctrl: 'you' }, n: 1, pl: 'you', dest: 'hand' }] : null; }],
+  [/^return (two|three) ([a-z]+(?: [a-z]+)?) you control to their owner's hand$/, m => { const fp = parseFilter(m[2]); const k = num(m[1]); return fp && !fp.card && k ? [{ op: 'sac', f: { ...fp.f, ctrl: 'you' }, n: k, pl: 'you', dest: 'hand' }] : null; }],
+  [/^discard (a|an) (.+? card)$/, m => { const fp = parseFilter(m[2]); return fp && fp.card ? [{ op: 'discard', n: 1, pl: 'you', f: fp.f, random: false }] : null; }],
+  [/^exile (a|an) (.+?) from your graveyard$/, m => { const fp = parseFilter(m[2] === 'card' ? 'card' : m[2]); return fp ? [{ op: 'exileGyPick', n: 1, f: fp.f, text: m[2] }] : null; }],
   [/^return (.+?) to (?:its owner's|their owners'|your|their owner's) hands?$/, (m, cx) => { const o = (/\btarget .*graveyard$/.test(m[1]) ? obj(m[1], cx, false) : null) ?? obj(m[1].replace(/ from your graveyard$| from a graveyard$/, ''), cx, !/graveyard/.test(m[1])); if (!o) { const o2 = gyObj(m[1], cx); return o2 ? [{ op: 'ret', who: o2, dest: 'hand' }] : null; } return [{ op: o.card || /graveyard/.test(m[1]) ? 'ret' : 'bounce', who: o.ref, dest: 'hand' }]; }],
   [/^return (.+?) to the battlefield( tapped)?(?: under (your|its owner's|their owners'|their owner's) control)?( tapped)?$/, (m, cx) => { const o = (/\btarget .*graveyard$/.test(m[1]) ? obj(m[1], cx, false) : null) ?? obj(m[1].replace(/ from your graveyard$| from a graveyard$/, ''), cx, false) ?? (gyObj(m[1], cx) ? { ref: gyObj(m[1], cx)! } : null); return o ? [{ op: 'ret', who: o.ref, dest: 'battlefield', tapped: !!(m[2] || m[4]), ctl: m[3] === 'your' ? 'you' : undefined }] : null; }],
   [/^put (target .+? card from (?:a|your|an opponent's) graveyard) onto the battlefield( tapped)? under your control$/, (m, cx) => { const o = obj(m[1], cx, false); return o ? [{ op: 'ret', who: o.ref, dest: 'battlefield', tapped: !!m[2], ctl: 'you' }] : null; }],
   [/^exile (target player's|each opponent's|each player's|all|all opponents') graveyards?$/, (m, cx) => { const p = m[1] === 'all' ? 'all' : playerRef(m[1].replace(/'s?$/, ''), cx, true); return p ? [{ op: 'exileGrave', pl: p }] : null; }],
   [/^(?:then )?put (two|three|a|one) cards? from your hand on top of your library(?: in any order)?$/, m => [{ op: 'putBack', n: num(m[1])! }]],
-  [/^untap (?:up to )?(one|two|three|four|five) lands$/, m => [{ op: 'untapLands', n: num(m[1])! }]],
+  [/^untap (?:up to )?(one|two|three|four|five|six|seven|eight|nine|ten) lands$/, m => [{ op: 'untapLands', n: num(m[1])! }]],
   // Phase 1a: dynamic amounts on discard and counter-unless costs
   [new RegExp(`^(?:${P_RE} )?discards? (${N}|a|an|x) cards?( at random)? for each (.+)$`), (m, cx) => { const p = pl(m[1], cx); const k = m[2] === 'x' ? null : m[2] === 'a' || m[2] === 'an' ? 1 : num(m[2]); const fe = forEach(m[4], cx); if (!p || k === null || typeof k !== 'number' || !fe) return null; return [{ op: 'discard', n: k === 1 ? fe : { mul: k, of: fe }, pl: p, random: !!m[3] }]; }],
   [/^counter (target .+?) unless its controller pays \{(\d+)\} for each (.+)$/, (m, cx) => { const o = obj(m[1], cx, true); const fe = forEach(m[3], cx); if (!o || !fe) return null; const k = +m[2]; return [{ op: 'unless', pl: 'ctl:t0', n: k === 1 ? fe : { mul: k, of: fe }, text: 'the spell is countered', sub: [{ op: 'counter', who: o.ref }] }]; }],
@@ -825,6 +833,8 @@ const PATS: Pat[] = [
   [/^you may exile a nonartifact nonland card from your hand$/, () => [{ op: 'may', text: 'exile a nonartifact, nonland card from your hand', sub: [{ op: 'exile', zone: 'hand', f: { notTypes: ['Artifact', 'Land'] }, n: 1 }] }]],
   [/^exile a nonartifact nonland card from your hand$/, () => [{ op: 'exile', zone: 'hand', f: { notTypes: ['Artifact', 'Land'] }, n: 1 }]],
   [/^mill (two|three|four|five|six|seven|eight|nine|ten|\d+) cards?, then return a (.+?) card from your graveyard to your hand$/, (m) => { const n = num(m[1]); const fp = parseFilter(m[2] + ' card'); return typeof n === 'number' && fp ? [{ op: 'mill', n, pl: 'you' }, { op: 'retPick', n: 1, f: fp.f, dest: 'hand', zone: 'graveyard' }] : null; }],
+  // Phase 1b: "search your library for [up to N | any number of] card(s) named ~"
+  [/^search your library for (a|one|up to (?:one|two|three|four|five)|any number of) cards? named ~(?:, (?:reveal (?:it|them|that card|those cards)))?, (?:and )?put (?:it|them|that card|those cards) (into your hand|onto the battlefield( tapped)?), then shuffle$/, (_m, cx) => { const n = oracleName(); if (!n) return null; const nw = _m[1]; const k = nw === 'any number of' ? 99 : /up to/.test(nw) ? num(nw.replace('up to ', '')) : 1; return k === null ? null : [{ op: 'search', n: k, f: { name: n }, dest: _m[2].startsWith('onto') ? 'battlefield' : 'hand', tapped: !!_m[3], text: `card named ${n}` }]; }],
   [/^search your library for an artifact card with mana cost \{0\} or \{1\}, put it onto the battlefield, then shuffle$/, () => [{ op: 'search', n: 1, f: { types: ['Artifact'], cost01: true }, dest: 'battlefield', text: 'artifact card with mana cost {0} or {1}' }]],
   [/^that player may search their library for a land card with a basic land type, put it onto the battlefield, then shuffle$/, () => [{ op: 'maySearch', pl: 'ctl:t0', f: { types: ['Land'], basicType: true }, dest: 'battlefield', text: 'land card with a basic land type' }]],
   [/^~ gains "([^"]+)"$/, (m) => { const ext = tokenAbil(m[1], CUR_NAME); return ext ? [{ op: 'gainAbil', who: 'self', ce: { grant: ext } }] : null; }],
@@ -875,7 +885,7 @@ function dmg(srcS: string, n: Amt, toS: string, cx: Cx, fe?: string): Effect[] |
   return out;
 }
 
-const IFDID_OPS = new Set(['sac', 'sacThis', 'sacUid', 'discard', 'mill', 'search', 'destroy', 'exile', 'draw', 'lose', 'blight', 'ret', 'putLand']);
+const IFDID_OPS = new Set(['sac', 'sacThis', 'sacUid', 'discard', 'mill', 'search', 'destroy', 'exile', 'draw', 'lose', 'blight', 'ret', 'putLand', 'exileGyPick']);
 function canDetectIfDid(fx: Effect[]): boolean {
   return fx.length > 0 && fx.every(e => IFDID_OPS.has(e.op) || (e.op === 'may' && canDetectIfDid(e.sub ?? [])));
 }
@@ -883,7 +893,10 @@ function canDetectIfDid(fx: Effect[]): boolean {
 /** Phase 1a: an unresolved X left in a ", where X is …" clause means the amount was not substituted; the line must not be accepted. */
 function hasXRef(v: unknown): boolean { if (v === 'X') return true; if (Array.isArray(v)) return v.some(hasXRef); if (v && typeof v === 'object') return Object.entries(v).some(([k, x]) => k !== 'tok' && k !== 'f' && hasXRef(x)); return false; }
 function clause(s: string, cx: Cx): Effect[] | null {
-  s = s.trim().replace(/^then /, '').replace(/\.$/, '').replace(/\beach of (up to \w+|\w+) target\b/, '$1 target')
+  // Phase 1b: causative "you may have <subject> <verb>" is the optional form of the same effect ("you may <subject> <verb>").
+  s = s.trim().replace(/^you may have (?=(?:~|it|that (?:player|opponent)|target (?:player|opponent|creature|planeswalker|permanent)|each (?:opponent|player)|another target)\b)/, 'you may ')
+    .replace(/^(then )?you scry\b/, '$1scry');
+  s = s.replace(/^then /, '').replace(/\.$/, '').replace(/\beach of (up to \w+|\w+) target\b/, '$1 target')
     .replace(/ (tokens?) named ([a-z'-]+(?: [a-z'-]+){0,3}?)(?= with |$| that )/, (_, t, nm) => ` named:${nm.replace(/ /g, '_')} ${t}`);
   { const ta = /^(create (?:a|an|one|two|three|four|five|six|x|\d+) )tapped and attacking (.+)$/.exec(s);
     if (ta) { s = / for each /.test(ta[2]) ? ta[1] + ta[2].replace(/ for each /, " that's tapped and attacking for each ") : ta[1] + ta[2] + " that's tapped and attacking"; } }
@@ -894,7 +907,15 @@ function clause(s: string, cx: Cx): Effect[] | null {
   if ((m = /^(.+?) §gainlost$/.exec(s))) { const a = clause(m[1], cx); return a ? [...a, { op: 'gain', n: { lostWay: true }, pl: 'you' }] : null; }
   if ((m = /^(.+?) §ifdid (.+)$/.exec(s))) { const a = clause(m[1], cx); const b = a && clause(m[2], cx); return a && b && canDetectIfDid(a) ? [{ op: 'ifDid', sub: a, else: b }] : null; }
   if ((m = /^you may pay (\{[^}]+\}(?:\{[^}]+\})*) §ifdo (.+)$/.exec(s))) { const c = parseCost(m[1].toUpperCase()); const sub = c && clause(m[2], cx); return c && sub ? [{ op: 'may', text: `pay ${m[1].toUpperCase()} to ${m[2]}`, ifPaid: c, sub }] : null; }
-  if ((m = /^you may (.+?) §ifdo (.+)$/.exec(s))) { const a = clause(m[1], cx); const b = a && clause(m[2], cx); return a && b ? [{ op: 'may', text: m[1], sub: [...a, ...b] }] : null; }
+  if ((m = /^you may (.+?) §ifdo (.+)$/.exec(s))) { const a = clause(m[1], cx); if (!a) return null;
+    // Phase 1b: "you may X. If you do, Y" — Y only happens if X actually happened (X can fail: nothing to discard/exile),
+    // and "it"/"that creature" in Y refers to X's target.
+    const sIt = cx.it, sThat = cx.that;
+    const firstT = a.find(x => typeof x.who === 'string' && /^t\d+$/.test(x.who as string)); if (firstT) { cx.it = firstT.who as string; cx.that = firstT.who as string; }
+    const b = clause(m[2], cx); cx.it = sIt; cx.that = sThat;
+    if (!b) return null;
+    if (canDetectIfDid(a)) return [{ op: 'may', text: m[1], sub: [{ op: 'ifDid', sub: a, else: b }] }];
+    return [{ op: 'may', text: m[1], sub: [...a, ...b] }]; }
   if ((m = /^(.+), where x is (.+)$/.exec(s))) { const a = amount(m[2], cx); if (a !== null) cx.xAmt = a; const sub = a !== null && clause(m[1], cx); if (sub) { let leftover = false; const rx = (v: unknown): unknown => { if (v === 'X') return a!; if (Array.isArray(v)) return v.map(rx); if (v && typeof v === 'object') { const o: Record<string, unknown> = {}; for (const [k, val] of Object.entries(v)) o[k] = k === 'tok' || k === 'f' ? val : rx(val); return o; } return v; };
       const fix = (e: Effect) => { for (const k of Object.keys(e) as (keyof Effect)[]) { if (k === 'sub' || k === 'else') continue; (e as unknown as Record<string, unknown>)[k] = rx(e[k]); } if (hasXRef(e)) leftover = true; e.sub?.forEach(fix); (e as { else?: Effect[] }).else?.forEach(fix); };
       sub.forEach(fix); if (leftover) return null; return sub; } }
@@ -919,7 +940,12 @@ function clause(s: string, cx: Cx): Effect[] | null {
       const save = cx.slots.length; const a = clause(s.slice(0, i), cx); if (!a) { cx.slots.length = save; continue; }
       let right = s.slice(i + len);
       if (/^(draws?|loses?|gains?|discards?|mills?|creates?|scry|surveil|sacrifices?)\b/.test(right) && a[0]?.pl && a[0].pl !== 'you' && /^(loses?|gains?|discards?|draws?)/.test(right)) { const who = a[0].pl === 'opps' ? 'each opponent' : a[0].pl === 'all' ? 'each player' : /^t\d+$/.test(String(a[0].pl)) ? 'that player' : 'you'; right = `${who} ${right}`; }
-      const b = clause(right, cx); if (b) return [...a, ...b]; cx.slots.length = save;
+      // Phase 1b: inside a compound ("X, then Y"), "it"/"that creature" in Y refers to the target (or token) of X, as it does across sentences.
+      const sIt = cx.it, sThat = cx.that;
+      const firstT = a.find(x => typeof x.who === 'string' && /^t\d+$/.test(x.who as string)); if (firstT) { cx.it = firstT.who as string; cx.that = firstT.who as string; }
+      if (a.length && a[a.length - 1].op === 'token' && !firstT) cx.it = 'created';
+      const b = clause(right, cx); cx.it = sIt; cx.that = sThat;
+      if (b) return [...a, ...b]; cx.slots.length = save;
     }
   }
   return null;
@@ -1026,6 +1052,10 @@ export function effects(text: string, cx: Cx): Effect[] | null {
     if (e.some(x => x.op === 'search')) { cx.it = 'chosen'; cx.that = 'chosen'; }
     // Phase 1a: after "Create a … token.", a following "it"/"that token" is that token, not the source (Fractal cards, Body of Research).
     if (e.length && e[e.length - 1].op === 'token' && !e.some(x => typeof x.who === 'string' && /^t\d+$/.test(x.who as string))) { cx.it = 'created'; }
+    // Phase 1b: after "Exile a … card from your graveyard.", a following "it"/"that card" is the exiled card.
+    if (e.length === 1 && e[0].op === 'exileGyPick') { cx.it = 'chosen'; cx.that = 'chosen'; }
+    // ...and after "Create a token that's a copy of it.", a following "it" is that token.
+    if (e.length === 1 && e[0].op === 'copyTok') { cx.it = 'created'; }
   }
   return out;
 }
@@ -1401,6 +1431,8 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
         const cop = /^the next time an? (white|blue|black|red|green) source would deal damage to you this turn, prevent that damage$/.exec(body);
         if (cop) { const C: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }; ab.effects = [{ op: 'script', kind: 'preventColor', text: C[cop[1]] }]; abilities.push(ab); continue; }
       }
+      // Phase 1b: "Power-up — {cost}: …" — activate only once; costs the card's mana cost less if it entered this turn.
+      if (/^power-up — /i.test(raw)) ab.powerUp = true;
       body = body.replace(/\. activate (?:this ability )?only as a sorcery$/, () => { ab.sorcery = true; return ''; })
         .replace(/\. this ability costs \{1\} less to activate for each legendary creature you control$/, () => { ab.lessLegend = true; return ''; })
         .replace(/\. activate (?:this ability )?only once each turn$/, () => { ab.once = true; return ''; })

@@ -55,8 +55,23 @@ export function images(c: ScryCard) { const f = faces(c); const iu = c.image_uri
 import { applyScripts } from '../engine/scripts';
 import { maybeApplyGrammar, parseCard, equivCardDef, grammarRequested, type GrammarOpts, type ParseFailure } from '../engine/grammar';
 export function classify(c: ScryCard, opts?: GrammarOpts): Classified {
-  const b = builtinByName(c.name); if (b) return maybeApplyGrammar({ def: b, support: 'builtin' }, opts);
-  return compileScry(c, opts);
+  const b = builtinByName(c.name); if (b) return magecraftCopies(maybeApplyGrammar({ def: b, support: 'builtin' }, opts));
+  return magecraftCopies(compileScry(c, opts));
+}
+/**
+ * Phase 1b: "Whenever you cast or copy an instant or sorcery spell" (Magecraft) is compiled as a cast trigger only.
+ * Add the matching copy trigger (the `b4gCopy` event is emitted for each instant/sorcery spell copy put on the stack).
+ */
+function magecraftCopies(cl: Classified): Classified {
+  const add = (d: CardDef | undefined, text: string | undefined) => {
+    if (!d?.triggers?.length || !text || !/whenever you cast or copy an instant or sorcery spell/i.test(text)) return;
+    if (d.triggers.some(t => t.ev === 'b4gCopy')) return;
+    const isMage = (t: NonNullable<CardDef['triggers']>[number]) => t.ev === 'cast' && t.pl === 'you' && !!t.f?.anyType && t.f.anyType.includes('Instant') && t.f.anyType.includes('Sorcery');
+    const extra = d.triggers.filter(isMage).map(t => ({ ...JSON.parse(JSON.stringify(t)), ev: 'b4gCopy' }));
+    if (extra.length) d.triggers.push(...extra);
+  };
+  if (cl.support === 'auto' || cl.support === 'builtin') { add(cl.def, cl.def.text); add(cl.def.back, cl.def.back?.text); }
+  return cl;
 }
 /** Compile a Scryfall card with the Oracle-text compiler (no built-in lookup). */
 export function compileScry(c: ScryCard, opts?: GrammarOpts): Classified {
