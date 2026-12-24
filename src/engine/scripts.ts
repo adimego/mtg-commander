@@ -1,3 +1,4 @@
+import './scripts/register';
 // Card scripts: hand-written rules for exact Oracle lines the generic compiler can't express.
 // Each entry is keyed by card name, then by the exact normalized line the compiler reported as unparsed
 // ("~" = the card's name, lowercase, no trailing period). If Oracle text changes, the key stops matching and

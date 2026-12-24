@@ -6,11 +6,8 @@ import { millCount, putInGy,
   moveCard, opponents, pay, phaseOut, planPayment, shuffle,
 } from './engine';
 
-export interface FrcApi {
-  g: Game; ctx: ResCtx; e: Effect; key: string; me: number; P: Player; srcName: string;
-  once: (k: string, f: () => void) => void;
-  ask: <T>(k: string, d: { pid: number; kind: string; text: string } & Record<string, unknown>) => T;
-}
+import type { FrcApi } from './core/registry';
+export type { FrcApi };
 /** Incubator // Phyrexian, the double-faced incubate token. Both faces stay linked so a copy of either face can still transform. */
 const INCUBATOR_ID = 'tok-incubator';
 const PHYREXIAN_ID = 'tok-incubator--back';
