@@ -2,6 +2,7 @@
  * Keys are the exact normalized unparsed lines ("~" = the card's name, lowercase, no trailing period). */
 import { B4E_SCRIPTS } from './b4e-scripts';
 import { B4F_SCRIPTS } from './b4f-scripts';
+import { B4G_SCRIPTS } from './b4g-scripts';
 import type { CardDef, Effect, TriggerDef, TSlot, TokenSpec, ActAbility, Static, Cost, Modes } from './types';
 
 type Patch = (d: CardDef) => void;
@@ -763,3 +764,5 @@ void st; void cost;
 for (const [k, v] of Object.entries(B4E_SCRIPTS)) B4_SCRIPTS[k] = { ...(B4_SCRIPTS[k] ?? {}), ...v };
 
 for (const [k, v] of Object.entries(B4F_SCRIPTS)) B4_SCRIPTS[k] = { ...(B4_SCRIPTS[k] ?? {}), ...v };
+
+for (const [k, v] of Object.entries(B4G_SCRIPTS)) B4_SCRIPTS[k] = { ...(B4_SCRIPTS[k] ?? {}), ...v };
