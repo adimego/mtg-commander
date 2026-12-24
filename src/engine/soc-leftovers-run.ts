@@ -6,9 +6,8 @@ import { emit, millCount, putInGy,
   subtypes, toughness, alive,
 } from './engine';
 import type { FrcApi } from './frc';
+import { nm, popTop, srcOf as srcCard, evC, tgtCard as tgt } from './scripts/kit';
 
-const nm = (c: { id: string }) => def(c).name;
-const srcCard = (g: Game, ctx: FrcApi['ctx']) => findCard(g, ctx.item.sourceUid);
 const INKLING: TokenSpec = { name: 'Inkling', p: 2, t: 1, colors: ['W', 'B'], types: ['Creature'], sub: ['Inkling'], kws: ['flying'] };
 const PEST: TokenSpec = { name: 'Pest', p: 1, t: 1, colors: ['B', 'G'], types: ['Creature'], sub: ['Pest'], ext: { text: 'When this creature dies, you gain 1 life.', triggers: [{ on: 'x', ev: 'dies', subj: 'self', label: 'gain 1 life', effects: [{ op: 'gain', n: 1, pl: 'you' }] }] } };
 const FRACTAL: TokenSpec = { name: 'Fractal', p: 0, t: 0, colors: ['G', 'U'], types: ['Creature'], sub: ['Fractal'] };
@@ -16,12 +15,6 @@ const FOOD: TokenSpec = { name: 'Food', colors: [], types: ['Artifact'], preset:
 const TREASURE: TokenSpec = { name: 'Treasure', colors: [], types: ['Artifact'], preset: 'Treasure' };
 const ELEM_UR = (p: number, t: number, kws?: string[]): TokenSpec => ({ name: 'Elemental', p, t, colors: ['U', 'R'], types: ['Creature'], sub: ['Elemental'], kws });
 
-function tgt(g: Game, ctx: FrcApi['ctx'], i = 0): Card | undefined {
-  const t = ctx.item.targets?.[i];
-  if (t?.card !== undefined) return findCard(g, t.card) ?? locate(g, t.card)?.c;
-  return undefined;
-}
-function evC(ctx: FrcApi['ctx']): Card | undefined { return ctx.item.evCard; }
 function evX(ctx: FrcApi['ctx']): number { return ctx.item.x ?? evC(ctx)?.x ?? 0; }
 function copySpell(g: Game, api: FrcApi, uid: number, ctl: number) {
   const orig = g.stack.find(s => s.kind === 'spell' && s.card?.uid === uid);
@@ -48,10 +41,6 @@ function delayExileCreated(g: Game, ctx: FrcApi['ctx'], me: number, cs: Card[]) 
 function doubleP1(g: Game, c: Card) {
   const n = ctr(c, '+1/+1');
   if (n > 0) { addCounters(g, c, '+1/+1', n); log(g, `${nm(c)} doubles its +1/+1 counters.`); }
-}
-function popTop(p: { library: Card[] }, n: number): Card[] {
-  const k = Math.min(n, p.library.length);
-  return p.library.splice(p.library.length - k, k).reverse();
 }
 
 export function runSocLeftovers(kind: string, api: FrcApi): boolean {

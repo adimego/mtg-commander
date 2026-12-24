@@ -801,7 +801,7 @@ export function layer(g: Game) {
   for (const src of all) if (def(src).name === 'Frostcliff Siege' && src.siegeMode === 'temur') for (const c of g.players[ctl(src)].battlefield) if (isType(c, 'Creature')) { c.sp = (c.sp ?? 0) + 1; c.skw = [...(c.skw ?? []), 'trample', 'haste']; }
   applyEocLayers(g);
   applyFdcLayers(g);
-  engineHooks().onLayer?.(g);
+  hooksReady().onLayer(g);
 }
 function totalCtrsOf(c: Card): number { return Object.values(c.counters ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0); }
 function applyEocLayers(g: Game) {
@@ -2032,7 +2032,7 @@ export function activate(g: Game, pid: number, uid: number, i: number, opt?: Tar
   if (a.exert) { c.skipUntap = pid; log(g, `${nm(c)} is exerted.`); }
   if (a.manaAb) { item.manaTap = !!a.tap; g.res = { item, i: 0, ans: {}, chosen: [], created: [], mana: true }; continueRes(g); emit(g, 'tappedForMana', { player: pid, mana: g.lastMana }, c); emit(g, 'activate', { player: pid, kind: 'manaAb' }, c); if (g.winner === null && !g.decision) { /* mana abilities don't pass priority */ } return true; }
   g.stack.push(item); emitTargeted(g, item);
-  engineHooks().onActivated?.(g, item);
+  hooksReady().onActivated(g, item);
   emit(g, 'activate', { player: pid, amount: item.id }, c);
   acted(g); return true;
 }
@@ -3151,7 +3151,7 @@ function spellAway(g: Game, it: StackItem, resolved = false) { if (!it.card) ret
   else if (it.flashback) { g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled (flashback).`); } else toGraveyardOrCommand(g, it.card, it.controller); }
 function continueRes(g: Game): boolean {
   const ctx = g.res!;
-  try { while (ctx.i < ctx.item.effects.length) { exec(g, ctx, ctx.item.effects[ctx.i], String(ctx.i)); ctx.i++; layer(g); cmdHandLibScan(g); engineHooks().afterEffect?.(g); if (g.decision?.key.startsWith('cmdhl:')) throw WAIT; } }
+  try { while (ctx.i < ctx.item.effects.length) { exec(g, ctx, ctx.item.effects[ctx.i], String(ctx.i)); ctx.i++; layer(g); cmdHandLibScan(g); hooksReady().afterEffect(g); if (g.decision?.key.startsWith('cmdhl:')) throw WAIT; } }
   catch (e) { if (e === WAIT) return false; throw e; }
   g.res = null;
   if (ctx.item.kind === 'spell') spellAway(g, ctx.item, true);
@@ -4331,7 +4331,8 @@ function execBody(g: Game, ctx: ResCtx, e: Effect, key: string): void {
 }
 /** Card-specific resolution steps (src/engine/scripts.ts maps exact Oracle lines to these). Each must be replay-safe: state changes happen once, guarded by ctx.ans keys, before or after any ask(). */
 /** Incubator token id, from the registered hook (was a direct call to frc's ensureIncubator). */
-function incubatorId(): string { const f = engineHooks().incubatorId; if (!f) throw new Error('engine hooks not registered: import ./scripts/register'); return f(); }
+function hooksReady() { const h = engineHooks(); if (!h.onLayer) throw new Error('engine hooks not registered: import ./scripts/register'); return h as Required<typeof h>; }
+function incubatorId(): string { return hooksReady().incubatorId(); }
 function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
   const me = ctx.item.controller; const P = g.players[me]; const srcName = CARDS[ctx.item.sourceId]?.name ?? '';
   const once = (k: string, f: () => void) => { const dk = `once:${key}:${k}`; if (ctx.ans[dk]) return; f(); ctx.ans[dk] = true; };
@@ -5297,7 +5298,7 @@ export function checkState(g: Game) {
   }
   layer(g);
   cmdHandLibScan(g);
-  engineHooks().onSba?.(g);
+  hooksReady().onSba(g);
   commanderSBA(g);
   for (const p of g.players) {
     if (p.lost || g.winner !== null) continue;

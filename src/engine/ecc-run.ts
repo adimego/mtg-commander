@@ -6,21 +6,8 @@ import {
   opponents, pay, power, sacrifice, shuffle, toughness,
 } from './engine';
 import type { FrcApi } from './frc';
+import { nm, allBf, popTop, tgtPl, srcOf, evC, tgtCard as tgt } from './scripts/kit';
 
-const nm = (c: { id: string }) => def(c).name;
-const evC = (ctx: FrcApi['ctx']): Card | undefined => ctx.item.evCard;
-function tgt(g: Game, ctx: FrcApi['ctx'], i = 0): Card | undefined {
-  const t = ctx.item.targets?.[i];
-  if (t?.card !== undefined) return findCard(g, t.card) ?? locate(g, t.card)?.c;
-  return undefined;
-}
-function tgtPl(ctx: FrcApi['ctx'], i = 0): number | undefined { return ctx.item.targets?.[i]?.player; }
-function srcOf(g: Game, ctx: FrcApi['ctx']) { return findCard(g, ctx.item.sourceUid); }
-function allBf(g: Game): Card[] { return g.players.flatMap(p => p.battlefield); }
-function popTop(p: { library: Card[] }, n: number): Card[] {
-  const k = Math.min(n, p.library.length);
-  return p.library.splice(p.library.length - k, k).reverse();
-}
 function totalCtrs(c: Card): number {
   return Object.values(c.counters ?? c.lastCtrs ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
 }

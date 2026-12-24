@@ -6,6 +6,7 @@ import { emit,
   opponents, phaseOut, power, shuffle, dealDamage,
 } from './engine';
 import type { FrcApi } from './frc';
+import { nm, srcOf as srcCard } from './scripts/kit';
 
 const COLORS: Color[] = ['W', 'U', 'B', 'R', 'G'];
 const asColor = (v: unknown): Color => COLORS.includes(v as Color) ? v as Color : 'U';
@@ -13,8 +14,6 @@ const BORG: TokenSpec = { name: 'Borg', p: 1, t: 1, colors: [], types: ['Artifac
 const KLINGON: TokenSpec = { name: 'Klingon Warrior', p: 2, t: 1, colors: ['R'], types: ['Creature'], sub: ['Klingon', 'Warrior'], kws: ['haste'] };
 const TRIBBLE: TokenSpec = { name: 'Tribble', p: 1, t: 1, colors: ['W'], types: ['Creature'], sub: ['Tribble'] };
 const uniqLands = (g: Game, pid: number) => new Set(g.players[pid].battlefield.filter(c => isType(c, 'Land')).map(c => def(c).name)).size;
-const nm = (c: { id: string }) => def(c).name;
-const srcCard = (g: Game, ctx: ResCtx) => findCard(g, ctx.item.sourceUid);
 const tCard = (g: Game, ctx: ResCtx, i = 0) => {
   const t = ctx.item.targets?.[i] ?? (i === 0 ? ctx.item.target : undefined);
   return t?.card !== undefined ? findCard(g, t.card) ?? locate(g, t.card)?.c : undefined;

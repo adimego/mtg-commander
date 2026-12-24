@@ -7,9 +7,8 @@ import { millCount, putInGy,
 } from './engine';
 import type { FrcApi } from './frc';
 import type { TokenSpec } from './types';
+import { nm, allBf } from './scripts/kit';
 
-const nm = (c: { id: string }) => def(c).name;
-const allBf = (g: Game): Card[] => g.players.flatMap(p => p.battlefield);
 export function tgt(g: Game, ctx: FrcApi['ctx'], i = 0): Card | undefined {
   const t = ctx.item.targets?.[i] ?? (i === 0 ? ctx.item.target : undefined);
   if (t?.card !== undefined) return findCard(g, t.card) ?? locate(g, t.card)?.c;

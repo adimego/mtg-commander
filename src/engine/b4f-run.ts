@@ -8,37 +8,21 @@ import {
 import type { CE } from './engine';
 import type { Card, Game, Target } from './engine';
 import type { CardDef, TokenSpec } from './types';
+import { nm, yes, ownerOf, pname, creaturesOf, mill, pick, choose } from './scripts/kit';
 
-const nm = (c: { id: string }) => def(c).name;
 const CW: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 const all = (g: Game) => g.players.flatMap(p => p.battlefield);
 const tgt = (api: FrcApi, i = 0): Target | undefined => api.ctx.item.targets?.[i] ?? (i === 0 ? api.ctx.item.target : undefined);
 const tgtCard = (api: FrcApi, i = 0): Card | undefined => { const t = tgt(api, i); return t?.card !== undefined ? findCard(g0(api), t.card) : undefined; };
 const g0 = (api: FrcApi) => api.g;
-const yes = (api: FrcApi, k: string, pid: number, text: string) => api.ask<boolean>(api.key + k, { pid, kind: 'may', text });
-const pick = (api: FrcApi, k: string, pid: number, cards: Card[], min: number, max: number, zone: string, text: string): Card[] => {
-  if (!cards.length || max <= 0) return [];
-  const a = api.ask<number[]>(api.key + k, { pid, kind: 'pick', cards, min, max, zone, text });
-  return a.map(u => cards.find(c => c.uid === u)).filter((c): c is Card => !!c).slice(0, max);
-};
-const choose = (api: FrcApi, k: string, pid: number, options: string[], text: string) => options.length === 1 ? options[0] : api.ask<string>(api.key + k, { pid, kind: 'color', options, text });
-const ownerOf = (c: Card) => c.realOwner ?? c.owner;
 const isPerm = (c: Card) => ['Creature', 'Artifact', 'Enchantment', 'Land', 'Planeswalker', 'Battle'].some(t => isType(c, t));
 const bf = (g: Game, pid: number) => g.players[pid].battlefield;
-const creaturesOf = (g: Game, pid: number) => bf(g, pid).filter(c => isType(c, 'Creature'));
 const src = (api: FrcApi) => findCard(api.g, api.ctx.item.sourceUid) ?? locate(api.g, api.ctx.item.sourceUid)?.c;
 const ev = (api: FrcApi) => api.ctx.item.evCard;
 const evs = (api: FrcApi): Card[] => (api.ctx.item as { evCards?: Card[] }).evCards ?? (api.ctx.item.evCard ? [api.ctx.item.evCard] : []);
-const pname = (g: Game, pid: number) => g.players[pid].name;
 const you = (g: Game, pid: number) => pid === 0 && g.players[0].human ? 'You' : pname(g, pid);
 
 /** mill N cards of pid (library top is the end of the array) */
-function mill(g: Game, pid: number, n: number) {
-  const p = g.players[pid]; const cs = p.library.splice(Math.max(0, p.library.length - n), n).reverse();
-  for (const c of cs) p.graveyard.push(c);
-  if (cs.length) log(g, `${p.name} mills ${cs.length}: ${cs.map(nm).join(', ')}.`);
-  return cs;
-}
 const G = (globalThis as unknown as { __b4fGame?: Game });
 function b4fCurrentGame(): Game { return G.__b4fGame!; }
 void b4fCurrentGame;
