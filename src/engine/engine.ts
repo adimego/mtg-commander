@@ -153,6 +153,7 @@ export interface Game { /** 'this turn' delayed triggers (Great Train Heist): fi
   /** Temporary “this turn” replacement effects. */ tempRepls?: { id: string; r: import('./types').Replacement; by: number; srcUid?: number; turn: number; until?: 'eot' }[];
   /** CR 903.9a: for each commander, the graveyard/exile zone it sat in when state-based actions were last checked (null = elsewhere). */
   cmdSeen?: Record<number, 'graveyard' | 'exile' | null>;
+  /** CR 903.9b: last zone seen for each commander, and arrivals in hand/library waiting for the owner's choice */ cmdHLSeen?: Record<number, string>; cmdHLPend?: { uid: number; zone: 'hand' | 'library' }[];
   /** Test hook: choose among 616-bucket replacements (index into the label list). */ pickRepl?: (labels: string[], ev: import('./replacements').ReplEvt) => number;
 }
 
@@ -572,7 +573,7 @@ function leaveCleanup(g: Game) {
   while (p.hand.length > max) { const c = [...p.hand].sort((a, b) => cmc(def(b)) - cmc(def(a)))[0]; discardCard(g, c); }
   layer(g); checkState(g);
   if (g.winner !== null) return;
-  if (g.decision?.key.startsWith('cmdzone:')) return; // the commander owner's choice comes first (CR 903.9a)
+  if (g.decision?.key.startsWith('cmdzone:') || g.decision?.key.startsWith('cmdhl:')) return; // the commander owner's choice comes first (CR 903.9a/b)
   if (g.pending.length) {
     flushTriggers(g);
     if (g.stack.length || g.choice || g.decision || g.pending.length) { if (!g.choice && g.decision?.key !== 'cleanupDiscard') givePriority(g); return; }
@@ -3241,7 +3242,7 @@ function spellAway(g: Game, it: StackItem, resolved = false) { if (!it.card) ret
   else if (it.flashback) { g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled (flashback).`); } else toGraveyardOrCommand(g, it.card, it.controller); }
 function continueRes(g: Game): boolean {
   const ctx = g.res!;
-  try { while (ctx.i < ctx.item.effects.length) { exec(g, ctx, ctx.item.effects[ctx.i], String(ctx.i)); ctx.i++; layer(g); } }
+  try { while (ctx.i < ctx.item.effects.length) { exec(g, ctx, ctx.item.effects[ctx.i], String(ctx.i)); ctx.i++; layer(g); cmdHandLibScan(g); if (g.decision?.key.startsWith('cmdhl:')) throw WAIT; } }
   catch (e) { if (e === WAIT) return false; throw e; }
   g.res = null;
   if (ctx.item.kind === 'spell') spellAway(g, ctx.item, true);
@@ -3251,6 +3252,18 @@ function continueRes(g: Game): boolean {
 /** Answer the current decision (human). */
 export function answerDecision(g: Game, a: unknown) {
   const d = g.decision; if (!d) return false; g.decision = null;
+  if (d.key.startsWith('cmdhl:')) {
+    const uid = +d.key.slice(6); const pend = (g.cmdHLPend ??= []); const x = pend[0]?.uid === uid ? pend.shift() : undefined;
+    const c = locate(g, uid)?.c;
+    if (x && c) { if (a) cmdHLToCommand(g, c, x.zone); else log(g, `${g.players[c.owner].name} leaves ${nm(c)} in their ${x.zone}.`); }
+    cmdHandLibResolve(g);
+    if ((g.decision as Game['decision'])?.key.startsWith('cmdhl:')) return true;
+    const ctx = g.res;
+    if (ctx) { const mana = ctx.mana; if (continueRes(g) && !mana && g.winner === null) givePriority(g); else if (mana && !g.res) checkState(g); return true; }
+    checkState(g);
+    if (!g.decision && !g.res && !g.choice && g.priority !== null) flushTriggers(g);
+    return true;
+  }
   if (d.key.startsWith('cmdzone:')) {
     const uid = +d.key.slice(8); const zone = cmdZoneOf(g, uid); const c = locate(g, uid)?.c;
     if (c && zone) cmdAnswer(g, c, zone, !!a); else (g.cmdSeen ??= {})[uid] = null;
@@ -5294,6 +5307,54 @@ function commanderSBA(g: Game): void {
   for (const k of Object.keys(seen)) if (!cmdZoneOf(g, +k)) seen[+k] = null;
 }
 
+
+function zoneOfUid(g: Game, uid: number): string | null {
+  const l = locate(g, uid); if (l) return l.zone as Zone;
+  if (g.stack.some(s => s.card?.uid === uid)) return 'stack';
+  return null;
+}
+/** CR 903.9b: if a commander would be put into its owner's hand or library from anywhere, its owner may put it into the
+ *  command zone instead. Detected from zone changes since the last scan (run between effects, after draws and in checkState). */
+function cmdHandLibScan(g: Game): void {
+  const seen = (g.cmdHLSeen ??= {});
+  const pend = (g.cmdHLPend ??= []);
+  for (const p of g.players) for (const c of [...p.command, ...p.battlefield, ...p.hand, ...p.graveyard, ...p.exile, ...p.library]) {
+    if (!isCommander(g, c)) continue;
+    const z = zoneOfUid(g, c.uid); if (!z || z === 'stack') continue;
+    const prev = seen[c.uid];
+    seen[c.uid] = z;
+    if (prev === undefined || prev === z) continue;
+    if ((z === 'hand' || z === 'library') && !pend.some(x => x.uid === c.uid)) pend.push({ uid: c.uid, zone: z });
+  }
+  for (const s of g.stack) if (s.card && isCommander(g, s.card)) seen[s.card.uid] = 'stack';
+  cmdHandLibResolve(g);
+}
+function cmdHLToCommand(g: Game, c: Card, zone: 'hand' | 'library') {
+  const loc = locate(g, c.uid); if (!loc || loc.zone !== zone) return;
+  (loc.p[zone] as Card[]).splice((loc.p[zone] as Card[]).indexOf(c), 1);
+  g.players[c.owner].command.push(c);
+  (g.cmdHLSeen ??= {})[c.uid] = 'command';
+  log(g, `${g.players[c.owner].name} puts ${nm(c)} into the command zone instead of their ${zone}.`);
+}
+/** AI owner: a commander in hand is castable, so keep it there; one put into the library goes to the command zone. */
+const aiCmdHL = (zone: 'hand' | 'library') => zone === 'library';
+function cmdHandLibResolve(g: Game): void {
+  const pend = (g.cmdHLPend ??= []);
+  while (pend.length) {
+    if (g.decision) return;
+    const x = pend[0]; const loc = locate(g, x.uid);
+    if (!loc || loc.zone !== x.zone) { pend.shift(); continue; }
+    const c = loc.c; const owner = g.players[c.owner];
+    if (owner.lost) { pend.shift(); continue; }
+    if (owner.human) {
+      g.decision = { key: `cmdhl:${c.uid}`, kind: 'may', pid: owner.id, src: c.id, text: `${nm(c)} would be put into your ${x.zone}. Put it into the command zone instead?` };
+      return;
+    }
+    pend.shift();
+    if (aiCmdHL(x.zone)) cmdHLToCommand(g, c, x.zone); else log(g, `${owner.name} leaves ${nm(c)} in their ${x.zone}.`);
+  }
+}
+
 export function checkState(g: Game) {
   flushTokens(g);
   for (let loop = 0; loop < 12; loop++) {
@@ -5331,6 +5392,7 @@ export function checkState(g: Game) {
     if (!changed) break;
   }
   layer(g);
+  cmdHandLibScan(g);
   commanderSBA(g);
   for (const p of g.players) {
     if (p.lost || g.winner !== null) continue;

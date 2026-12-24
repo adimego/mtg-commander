@@ -79,6 +79,7 @@ describe('commander command-zone choice (CR 903.9a)', () => {
     const g = setup(); const cmd = cmdOf(g, 0);
     destroy(g, cmd); checkState(g); answerDecision(g, false);
     g.players[0].graveyard = g.players[0].graveyard.filter(x => x !== cmd); g.players[0].hand.push(cmd); checkState(g);
+    expect(g.decision?.key).toBe(`cmdhl:${cmd.uid}`); answerDecision(g, false); // CR 903.9b: graveyard to hand
     g.players[0].hand = g.players[0].hand.filter(x => x !== cmd); g.players[0].graveyard.push(cmd); checkState(g);
     expect(isCmdQ(g)).toBe(true);
   });
