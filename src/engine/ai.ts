@@ -279,7 +279,7 @@ function tryCast(g: Game, pid: number, c: Card, mandatory = false): boolean {
   const x = d.cost.x ? maxX(g, pid, c, { kicked }) : lx;
   if ((d.cost.x || d.extraCost?.lifeX) && x < 1) return false;
   let modes: number[] | undefined; let fx = d.spell?.effects ?? [];
-  let slots = spellSlots(d); let active = slots.map((_, i) => i);
+  let slots = kicked && d.kickerTslots ? d.kickerTslots : spellSlots(d); let active = slots.map((_, i) => i);
   let dense = false;
   if (d.spell?.modes) { modes = chooseModes(g, pid, { ...d.spell.modes, max: modesMax(g, pid, d.spell.modes, { teamwork }) }, c.uid); if (modes.length < d.spell.modes.min) return false; if (d.spree) { while (modes.length > 1 && !planPayment(p, costOf(g, c, { modes, x }))) modes = modes.slice(0, -1); } if (d.spell.modes.repeat) { const all = d.spell.modes.list.flatMap(md => md.tslots ?? []); slots = []; for (const i of modes) slots.push(...modeRange(d.spell.modes, i).map(j => all[j])); active = slots.map((_, i) => i); dense = true; } else active = modes.flatMap(i => modeRange(d.spell!.modes!, i)); fx = modes.flatMap(i => d.spell!.modes!.list[i].effects); }
   if (!isPermanentCard(d) && scoreFx(g, pid, fx, x) <= 0 && !mandatory) return false;

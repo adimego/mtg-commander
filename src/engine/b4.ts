@@ -5,9 +5,11 @@ export function runB4(kind: string | undefined, api: FrcApi): boolean {
   if (kind?.startsWith('b4d:')) return runB4dImpl(kind.slice(4), api);
   if (kind?.startsWith('b4e:')) return runB4eImpl(kind.slice(4), api);
   if (kind?.startsWith('b4f:')) return runB4fImpl(kind.slice(4), api);
+  if (kind?.startsWith('b4g:')) return runB4gImpl(kind.slice(4), api);
   if (!kind || !kind.startsWith('b4:')) return false;
   return runB4Impl(kind.slice(3), api);
 }
 import { runB4Impl } from './b4-run';
 import { runB4dImpl } from './b4d-run';
 import { runB4fImpl } from './b4f-run';
+import { runB4gImpl } from './b4g-run';
