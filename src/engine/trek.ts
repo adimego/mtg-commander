@@ -1,7 +1,7 @@
 /** Exact resolution for Star Trek Commander cards the generic compiler can't express. Replay-safe: library moves happen once. */
 import type { Card, CardDef, Color, Effect, Game, Player, ResCtx, TokenSpec } from './engine';
 import { emit,
-  addCounters, becomeCopy, canCast, CARDS, castNowStep, cmc, createToken, def, draw, enter,
+  addCounters, becomeCopy, copyStackEvent, applyCopyPlus, canCast, CARDS, castNowStep, cmc, createToken, def, draw, enter,
   exileCard, findCard, isPermanentCard, isType, isTypeOrSub, locate, log, loseLife, moveCard,
   opponents, phaseOut, power, shuffle, dealDamage,
 } from './engine';
@@ -33,10 +33,10 @@ const copyStackSpell = (g: Game, ctx: ResCtx, api: FrcApi, uid: number) => {
   const orig = g.stack.find(s => s.kind === 'spell' && s.card?.uid === uid);
   if (!orig?.card) return;
   once('copy', () => {
-    const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token };
-    g.stack.push({ ...orig, id: g.nextUid++, controller: me, card, label: `copy of ${orig.label}` });
+    copyStackEvent(g, orig, { controller: me, copies: [undefined], ctx, key: 'copy' });
     log(g, `${P.name} copies ${nm(orig.card!)}.`);
   });
+  applyCopyPlus(g, orig, { controller: me, ctx, key: 'copy' });
 };
 
 export function runTrek(kind: string | undefined, api: FrcApi): boolean {

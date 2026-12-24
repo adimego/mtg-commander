@@ -186,6 +186,8 @@ export function condOk(g: Game, pid: number, c: Cond, src?: Card, ev?: GameEvent
     case 'giftPromised': return !!src?.giftPromised;
     case 'celebration': return (p.nlEtbT === g.turn ? (p.nlEtbN ?? 0) : 0) >= 2;
     case 'oppsGE': return opponents(g, pid).length >= (c.n ?? 2);
+    case 'selfPowGE': return !!src && power(g, src) >= (c.n ?? 0);
+    case 'castSpellsGE': return p.spells?.turn === g.turn && p.spells.n >= (c.n ?? 0);
     case 'castNoncThisTurn': return p.spells?.turn === g.turn && p.spells.nonc > 0;
     case 'oppCastThisTurn': return opponents(g, pid).some(o => o.spells?.turn === g.turn && o.spells.n > 0);
     case 'monarch': return g.monarch === pid;

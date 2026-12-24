@@ -619,13 +619,16 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
   const tdesc = targets.filter(Boolean).map(t => describeTarget(g, t)).join(', ');
   log(g, `${p.name} casts ${prepSrc ? 'a copy of ' : ''}${o.morph ? 'a face-down creature' : d.name}${o.warp ? ' for its warp cost' : ''}${o.impending ? ' for its impending cost' : ''}${o.x ? ` (X=${o.x})` : ''}${o.kicked ? ' (kicked)' : ''}${fb ? ' with flashback' : ''}${tdesc ? ` targeting ${tdesc}` : ''}${fromCmd ? ` from the command zone (tax ${2 * (p.casts[c.id] - 1)})` : ''}.`);
   delete c.fbT;
-  if (p.spells?.turn !== g.turn) p.spells = { turn: g.turn, n: 0, nonc: 0, isv: 0, ins: 0, x: 0 };
+  if (p.spells?.turn !== g.turn) p.spells = { turn: g.turn, n: 0, nonc: 0, isv: 0, ins: 0, x: 0, insI: 0, insS: 0 };
   if (p.spellCols?.turn !== g.turn) p.spellCols = { turn: g.turn, cols: [] }; for (const k of pub.colors) if (!p.spellCols.cols.includes(k)) p.spellCols.cols.push(k);
   if (p.nextUncT === g.turn) delete p.nextUncT;
   if (p.nextImproviseT === g.turn) delete p.nextImproviseT;
   p.spells.n++; if (!pub.types.includes('Creature')) p.spells.nonc++; if (pub.types.includes('Instant') || pub.types.includes('Sorcery') || isTypeOrSub(pub, 'Villain')) p.spells.isv++; if (pub.types.includes('Instant') || pub.types.includes('Sorcery')) { p.spells.ins++; p.isMaxMv = Math.max(p.isMaxMv ?? 0, spent ?? cmc(pub)); }
   if (pub.cost.x) p.spells.x = (p.spells.x ?? 0) + 1;
-  emit(g, 'cast', { player: pid, mv: cmc(pub), spent, nth: { ...p.spells } }, c);
+  // Phase 2a: "your first instant or sorcery / instant / sorcery spell each turn"
+  if (pub.types.includes('Instant')) p.spells.insI = (p.spells.insI ?? 0) + 1;
+  if (pub.types.includes('Sorcery')) p.spells.insS = (p.spells.insS ?? 0) + 1;
+  emit(g, 'cast', { player: pid, mv: cmc(pub), spent, nth: { ...p.spells, 'ins:instantorsorcery': p.spells.ins, 'ins:instant': p.spells.insI ?? 0, 'ins:sorcery': p.spells.insS ?? 0 } }, c);
   { const Q = p as Player & { b4gMv?: { turn: number; list: { uid: number; mv: number }[] } }; if (Q.b4gMv?.turn !== g.turn) Q.b4gMv = { turn: g.turn, list: [] }; Q.b4gMv.list.push({ uid: c.uid, mv: cmc(pub) + (d.cost.x ? (o.x ?? 0) * (typeof d.cost.x === "number" ? d.cost.x : 1) : 0) }); }
   c.spentCast = spent; if (pub.name === 'Approach of the Second Sun') p.approachCasts = (p.approachCasts ?? 0) + 1;
   if (!o.morph) for (const t of d.triggers ?? []) if (t.on === 'x' && t.ev === 'castSelf') { const pd: Pending = { controller: pid, sourceId: c.id, sourceUid: c.uid, trig: t, event: { player: pid }, evCard: c }; g.pending.push(pd); if (!pub.colors.length) for (const a of p.battlefield) if (def(a).colorlessTrigTwice) { g.pending.push({ ...pd, event: { ...pd.event } }); log(g, `${nm(a)}: ${d.name}'s ability triggers an additional time.`); } }

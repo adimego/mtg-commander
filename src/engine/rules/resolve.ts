@@ -4,6 +4,7 @@ import { exec_zones } from './effects/zones';
 import { exec_permanents } from './effects/permanents';
 import { exec_mana_stack } from './effects/mana-stack';
 import { exec_copies } from './effects/copies';
+import { putStackCopy, copyStackEvent, applyCopyPlus } from './copies';
 import { exec_control_flow } from './effects/control-flow';
 import { AI, CARDS, COLORS, G_, LAND_TYPES, MONARCH_SRC, addCounters, addPlayerCounters, addTempRepl, alive, applyControlAura, applyLeylineLuck, applyToGyRepl, askAtkTax, atkTaxPend, attackers, becomeCopy, bloodletterMul, canCast, castSpell, changeControl, checkState, cmc, cmdAnswer, cmdHLToCommand, cmdHandLibResolve, cmdHandLibScan, cmdZoneOf, colorPips, condOk, copyModId, createToken, creatures, ctl, ctr, dealDamage, declareAttackers0, def, describeTarget, destroy, devotionTo, discardCard, draw, emit, engineHooks, enter, exileCard, expandManaSym, findAny, findCard, flipFace, flushTriggers, frontDef, frontFace, gainLife, givePriority, hasKw, hasPStatic, inst, isCommander, isPermanentCard, isType, isTypeOrSub, layer, leaveCleanup, legalTargets, lifeLocked, liveSources, locate, log, lose, loseLife, manaAvailable, manaMult, manaTag, manifestCard, matches, millCount, moveCard, nextLeyline, nextTs, nm, oppIds, opponents, partyCount, pay, planPayment, power, proliferateChoose, putInGy, rand, sacrifice, scriptRunners, shuffle, slotOf, slotTargets, spellSlots, subtypes, toGraveyardOrCommand, tokEnter, tokLeave, toughness, valgavothExile, validSlot, valueOf, winGame } from '../engine';
 import type { Amt, CE, Card, Player, CardDef, Color, Cost, Decision, Effect, Filter, Game, ManaSym, PRef, Payment, Ref, ResCtx, StackItem, TCtx, Target, TokenSpec, Watch } from '../engine';
@@ -261,13 +262,11 @@ export function chooseTargetsForCopy(g: Game, ctx: ResCtx, key: string, pid: num
   });
 }
 const stackSpell = (g: Game, ctx: ResCtx) => g.stack.find(s => s.kind === 'spell' && s.card && (s.card.uid === ctx.item.evCard?.uid || s.card.uid === ctx.item.sourceUid || s.sourceUid === ctx.item.sourceUid));
-function pushSpellCopies(g: Game, orig: StackItem, pid: number, copies: (Target | undefined)[][], logLine: string) {
+function pushSpellCopies(g: Game, orig: StackItem, pid: number, copies: (Target | undefined)[][], logLine: string, ctx?: ResCtx, key?: string) {
   if (!orig.card) return;
-  for (const nts of copies) {
-    const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token };
-    g.stack.push({ ...orig, id: g.nextUid++, controller: pid, card, targets: nts, target: nts.find(Boolean), label: `copy of ${orig.label}` });
-  }
+  copyStackEvent(g, orig, { controller: pid, copies, ctx, key });
   log(g, logLine);
+  // (replacement copies are added by the callers, outside their `once`)
 }
 /** Mirrormind Crown: the first time you would create tokens this turn, you may create that many copies of the equipped creature instead. Returns a card id (the copy) or the original token spec. */
 function crownInstead(g: Game, ctx: ResCtx, key: string, pid: number, tok: TokenSpec): string | TokenSpec {
@@ -568,21 +567,26 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
     case 'galvanic': once('x', () => { (g.nextIS ??= []).push({ pid: me, turn: g.turn, sourceId: ctx.item.sourceId, sourceUid: ctx.item.sourceUid }); }); break;
     case 'crucibleMana': { const cols: string[] = []; for (let i = 0; i < 4; i++) cols.push(ask<string>(g, ctx, `${key}:${i}`, { pid: me, kind: 'color', options: COLORS, text: `${srcName}: choose the color of mana ${i + 1} of 4.` })); once('m', () => { P.pool.push(...cols); log(g, `${P.name} adds ${cols.map(c => `{${c}}`).join('')}.`); }); break; }
     case 'copySame': case 'copySpell': case 'copySpellOnce': case 'copySpellCmd': { const sc = ctx.item.evCard; const orig = g.stack.find(s => s.kind === 'spell' && !!s.card && !!sc && s.card.uid === sc.uid); if (!orig || !orig.card) break;
-      if (e.kind === 'copySame') { once('c', () => { const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token }; g.stack.push({ ...orig, id: g.nextUid++, controller: me, card, label: `copy of ${orig.label}` }); log(g, `${P.name} copies ${nm(orig.card!)}.`); }); break; }
+      if (e.kind === 'copySame') { once('c', () => { copyStackEvent(g, orig, { controller: me, copies: [undefined], ctx, key }); log(g, `${P.name} copies ${nm(orig.card!)}.`); }); applyCopyPlus(g, orig, { controller: me, ctx, key }); break; }
       if (e.kind === 'copySpellOnce') { const s = findCard(g, ctx.item.sourceUid); if (!s || (s.copyT === g.turn && !ctx.ans[`t:${key}`])) break; if (!ask<boolean>(g, ctx, key + 'm', { pid: me, kind: 'may', text: `${srcName}: copy ${nm(orig.card)}? (only once each turn)` })) break; once('t', () => { s.copyT = g.turn; ctx.ans[`t:${key}`] = true; }); }
       const N = e.kind === 'copySpellCmd' ? P.commanderIds.reduce((s, id) => s + (P.casts[id] ?? 0), 0) : 1;
+      const all: (Target | undefined)[][] = [];
+      for (let i = 0; i < N; i++) all.push(chooseTargetsForCopy(g, ctx, `${key}:${i}`, me, orig));
       for (let i = 0; i < N; i++) {
-        const nts = chooseTargetsForCopy(g, ctx, `${key}:${i}`, me, orig);
-        once(`c${i}`, () => { const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token }; g.stack.push({ ...orig, id: g.nextUid++, controller: me, card, targets: nts, target: nts.find(Boolean), label: `copy of ${orig.label}` }); log(g, `${P.name} copies ${nm(orig.card!)}.`); });
-      } break; }
+        const nts = all[i];
+        once(`c${i}`, () => { putStackCopy(g, orig, { controller: me, targets: nts }); log(g, `${P.name} copies ${nm(orig.card!)}.`); });
+      }
+      // Phase 2a: one copying event; replacement copies (Twinning Staff) go on top once every copy of the event exists.
+      if (N > 0) applyCopyPlus(g, orig, { controller: me, ctx, key });
+      break; }
     case 'copyTrigMay': { const orig = g.stack.find(s => s.inst === e.n && s.kind === 'trigger'); if (!orig) break;
       if (!ask<boolean>(g, ctx, key, { pid: me, kind: 'may', text: `${srcName}: copy "${orig.label}"?` })) break;
       const nts = chooseTargetsForCopy(g, ctx, key, me, orig);
-      once('c', () => { g.stack.push({ ...orig, id: g.nextUid++, controller: me, targets: nts, target: nts.find(Boolean), inst: undefined, label: `copy of ${orig.label}` }); log(g, `${P.name} copies "${orig.label}".`); }); break; }
+      once('c', () => { putStackCopy(g, orig, { controller: me, targets: nts }); log(g, `${P.name} copies "${orig.label}".`); }); break; }
     case 'copyTrig': { const t0 = ctx.item.targets?.[0] ?? ctx.item.target; const orig = g.stack.find(s => s.id === t0?.stack && s.kind === 'trigger' && s.controller === me); if (!orig) break;
       for (let i = 0; i < 2; i++) {
         const nts = chooseTargetsForCopy(g, ctx, `${key}:${i}`, me, orig);
-        once(`c${i}`, () => { g.stack.push({ ...orig, id: g.nextUid++, targets: nts, target: nts.find(Boolean), label: `copy of ${orig.label}` }); log(g, `${P.name} copies "${orig.label}".`); });
+        once(`c${i}`, () => { putStackCopy(g, orig, { targets: nts }); log(g, `${P.name} copies "${orig.label}".`); });
       } break; }
     case 'laser': once('x', () => { const s = findCard(g, ctx.item.sourceUid); if (!s) return; const k = P.discT === g.turn ? P.discN ?? 0 : 0; for (let i = 0; i < k; i++) tokenCopyAtk(g, ctx, me, s, s, { end: 'exile' }); }); break;
     case 'loki': once('x', () => { const s = findCard(g, ctx.item.sourceUid); const t = onBf(g, refCards(g, ctx, 't0'))[0]; if (!t) return; tokenCopyAtk(g, ctx, me, t, s, { addSub: 'Illusion', end: 'sac' }); }); break;
@@ -751,11 +755,11 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       for (const c of others) {
         once(`z${c.uid}`, () => {
           const nts = (orig.targets ?? []).map(t => t && t.card !== undefined ? { card: c.uid } as Target : t);
-          const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token };
-          g.stack.push({ ...orig, id: g.nextUid++, card, targets: nts, target: nts.find(Boolean), label: `copy of ${orig.label}` });
+          putStackCopy(g, orig, { targets: nts });
           log(g, `${P.name} copies ${nm(orig.card!)} targeting ${nm(c)} (Zada).`);
         });
       }
+      if (others.length) applyCopyPlus(g, orig, { controller: orig.controller, ctx, key });
       break;
     }
     case 'witch': { const s = findCard(g, ctx.item.sourceUid) ?? locate(g, ctx.item.sourceUid)?.c; if (!s) break;
@@ -916,7 +920,8 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       const spell = stackSpell(g, ctx);
       if (spell?.card && n > 0) {
         const copies = Array.from({ length: n }, (_, i) => chooseTargetsForCopy(g, ctx, `${key}:${i}`, me, spell));
-        once('c', () => { pushSpellCopies(g, spell, me, copies, `${P.name} copies ${nm(spell.card!)} (${e.text ?? 'copy'})${n > 1 ? ` ${n} times` : ''}.`); });
+        once('c', () => { pushSpellCopies(g, spell, me, copies, `${P.name} copies ${nm(spell.card!)} (${e.text ?? 'copy'})${n > 1 ? ` ${n} times` : ''}.`, ctx, key); });
+        if (spell?.card && n > 0) applyCopyPlus(g, spell, { controller: me, ctx, key });
       }
       break;
     }
@@ -925,7 +930,8 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       const spell = stackSpell(g, ctx);
       if (spell?.card && n > 0) {
         const copies = Array.from({ length: n }, (_, i) => chooseTargetsForCopy(g, ctx, `${key}:${i}`, me, spell));
-        once('storm', () => { pushSpellCopies(g, spell, me, copies, `Storm: copy ${nm(spell.card!)} ${n} time${n > 1 ? 's' : ''}.`); });
+        once('storm', () => { pushSpellCopies(g, spell, me, copies, `Storm: copy ${nm(spell.card!)} ${n} time${n > 1 ? 's' : ''}.`, ctx, key); });
+        if (spell?.card && n > 0) applyCopyPlus(g, spell, { controller: me, ctx, key });
       }
       break;
     }

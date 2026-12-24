@@ -1,7 +1,7 @@
 /** Runtime for SOC leftover scripts. Replay-safe via api.once / api.ask. */
 import type { Card, CardDef, Effect, Game, TokenSpec } from './engine';
 import { emit, millCount, putInGy,
-  addCounters, becomeCopy, CARDS, cmc, createToken, ctr, def, dealDamage, draw, enter, exileCard, findCard,
+  addCounters, becomeCopy, putStackCopy, applyCopyPlus, CARDS, cmc, createToken, ctr, def, dealDamage, draw, enter, exileCard, findCard,
   isPermanentCard, isType, isTypeOrSub, locate, log, loseLife, moveCard, opponents, power, sacrifice, shuffle,
   subtypes, toughness, alive,
 } from './engine';
@@ -16,12 +16,17 @@ const TREASURE: TokenSpec = { name: 'Treasure', colors: [], types: ['Artifact'],
 const ELEM_UR = (p: number, t: number, kws?: string[]): TokenSpec => ({ name: 'Elemental', p, t, colors: ['U', 'R'], types: ['Creature'], sub: ['Elemental'], kws });
 
 function evX(ctx: FrcApi['ctx']): number { return ctx.item.x ?? evC(ctx)?.x ?? 0; }
-function copySpell(g: Game, api: FrcApi, uid: number, ctl: number) {
+/** Phase 2a: Twinning Staff extras for one copying event of the spell whose card uid is `uid`. */
+function twinPlus(g: Game, ctx: FrcApi['ctx'], uid: number, ctl: number) {
+  const orig = g.stack.find(s => s.kind === 'spell' && s.card?.uid === uid);
+  if (orig?.card) applyCopyPlus(g, orig, { controller: ctl, ctx, key: `twin:${ctl}:${uid}` });
+}
+function copySpell(g: Game, api: FrcApi, uid: number, ctl: number, twin = true) {
   const orig = g.stack.find(s => s.kind === 'spell' && s.card?.uid === uid);
   if (!orig?.card) return;
   api.once(`copy:${ctl}:${uid}:${g.stack.length}`, () => {
-    const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token };
-    g.stack.push({ ...orig, id: g.nextUid++, controller: ctl, card, label: `copy of ${orig.label}` });
+    putStackCopy(g, orig, { controller: ctl });
+    void twin;
     log(g, `${g.players[ctl].name} copies ${nm(orig.card!)}.`);
   });
 }
@@ -367,7 +372,8 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
       if (!only) return true;
       const ctl = item!.controller;
       const others = g.players[ctl].battlefield.filter(c => isType(c, 'Creature') && c.uid !== src.uid);
-      once('mw', () => { for (const _o of others) copySpell(g, api, ev.uid, ctl); });
+      once('mw', () => { for (const _o of others) copySpell(g, api, ev.uid, ctl, false); });
+      if (others.length) twinPlus(g, api.ctx, ev.uid, ctl);
       return true;
     }
     case 'plargg': {
@@ -474,7 +480,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
     }
     case 'roothaCopy': {
       const t = tgt(g, ctx) ?? evC(ctx);
-      if (t) copySpell(g, api, t.uid, me);
+      if (t) { copySpell(g, api, t.uid, me); twinPlus(g, api.ctx, t.uid, me); }
       return true;
     }
     case 'feralPest': {
@@ -563,7 +569,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
     case 'plumbForbidden': {
       const n = evX(ctx);
       const spell = ctx.item.card;
-      if (spell && n > 0) once('pfb', () => { for (let i = 0; i < n; i++) copySpell(g, api, spell.uid, me); });
+      if (spell && n > 0) { once('pfb', () => { for (let i = 0; i < n; i++) copySpell(g, api, spell.uid, me, false); }); twinPlus(g, api.ctx, spell.uid, me); }
       return true;
     }
     case 'deadlyBrew': {
@@ -703,7 +709,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
       const fromGy = ctx.item.card?.castFrom === 'flashback' || ctx.item.flashback || ctx.item.card?.castFrom === 'graveyard';
       if (fromGy) {
         const yes = ask<boolean>(key, { pid: me, kind: 'may', text: "Copy Sevinne's Reclamation?" });
-        if (yes && ctx.item.card) copySpell(g, api, ctx.item.card.uid, me);
+        if (yes && ctx.item.card) { copySpell(g, api, ctx.item.card.uid, me); twinPlus(g, api.ctx, ctx.item.card.uid, me); }
       }
       return true;
     }
@@ -785,7 +791,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
     case 'owlinCopy': {
       const ev = evC(ctx); if (!ev) return true;
       const yes = ask<boolean>(key, { pid: me, kind: 'may', text: 'Copy that spell?' });
-      if (yes) copySpell(g, api, ev.uid, me);
+      if (yes) { copySpell(g, api, ev.uid, me); twinPlus(g, api.ctx, ev.uid, me); }
       return true;
     }
     case 'nexusMove': {
@@ -850,7 +856,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
       return true;
     }
     case 'unboundCopy': {
-      const ev = evC(ctx); if (ev) copySpell(g, api, ev.uid, me);
+      const ev = evC(ctx); if (ev) { copySpell(g, api, ev.uid, me); twinPlus(g, api.ctx, ev.uid, me); }
       return true;
     }
     case 'curseSwine': {

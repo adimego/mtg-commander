@@ -1,7 +1,7 @@
 /** Runtime bodies for Popular Batch 4d scripts (kinds prefixed 'b4d:'). Replay-safe via api.once / api.ask. */
 import type { Card, Game, StackItem } from './engine';
 import { canBeAttackedPw, CARDS, becomeCopy, chooseTargetsForCopy, opponents, power, toughness, subtypes, layer, planPayment, pay, runSub,
-  addCounters, cmc, createToken, ctl, def, draw, emit, findCard, gainLife, isType, locate, log, loseLife, moveCard, sacrifice, shuffle, exileCard, putInGy, destroy, hasPStatic, rand, hasKw,
+  addCounters, cmc, createToken, putStackCopy, applyCopyPlus, ctl, def, draw, emit, findCard, gainLife, isType, locate, log, loseLife, moveCard, sacrifice, shuffle, exileCard, putInGy, destroy, hasPStatic, rand, hasKw,
 } from './engine';
 import type { FrcApi } from './frc';
 import type { CardDef, Effect, TriggerDef } from './types';
@@ -41,8 +41,7 @@ function copyStackItem(g: Game, api: FrcApi, orig: StackItem, k: string, newTarg
   const { me, P, once } = api;
   const nts = newTargets ? chooseTargetsForCopy(g, api.ctx, api.key + k, me, orig) : (orig.targets ?? (orig.target ? [orig.target] : []));
   once(`cp${k}`, () => {
-    const card = orig.card ? { ...orig.card, uid: g.nextUid++, isCopy: true, token: orig.kind === 'spell' && isPermanentCard(def(orig.card)) ? true : orig.card.token } : undefined;
-    g.stack.push({ ...orig, id: g.nextUid++, controller: me, card, targets: nts, target: nts.find(Boolean), label: `copy of ${orig.label}` });
+    putStackCopy(g, orig, { controller: me, targets: nts, token: 'permTypes' });
     log(g, `${P.name} copies ${orig.card ? nm(orig.card) : `"${orig.label}"`}.`);
   });
 }
@@ -97,9 +96,10 @@ export function runB4dImpl(kind: string, api: FrcApi): boolean {
       const orig = evSpell(g, ctx); if (!orig) break;
       const n = Math.max(0, (((ctx.item.event?.nth as { ins?: number } | undefined)?.ins) ?? 1) - 1);
       for (let i = 0; i < n; i++) copyStackItem(g, api, orig, `:${i}`, true);
+      if (n > 0) applyCopyPlus(g, orig, { controller: me, ctx, key });
       break;
     }
-    case 'jinCopy': { const orig = evSpell(g, ctx); if (orig) copyStackItem(g, api, orig, '', true); break; }
+    case 'jinCopy': { const orig = evSpell(g, ctx); if (orig) { copyStackItem(g, api, orig, '', true); applyCopyPlus(g, orig, { controller: me, ctx, key }); } break; }
     case 'jinCounter': {
       once('x', () => { const sc = ctx.item.evCard; const it = sc ? g.stack.find(s => s.kind === 'spell' && s.card?.uid === sc.uid) : undefined; if (!it || !it.card) return; g.stack = g.stack.filter(s => s !== it); putInGy(g, it.card, 'stack', it.controller); log(g, `${srcName} counters ${nm(it.card)}.`); });
       break;
@@ -117,7 +117,7 @@ export function runB4dImpl(kind: string, api: FrcApi): boolean {
       break;
     }
     case 'copyAbil': { const t = stackTarget(g, ctx); if (t && t.kind !== 'spell' && t.controller === me) copyStackItem(g, api, t, '', true); break; }
-    case 'copySpellIS': case 'copyPermSpell': { const t = stackTarget(g, ctx); if (t && t.kind === 'spell' && t.controller === me && (kind === 'copySpellIS' || (!!t.card && isPermanentCard(def(t.card))))) copyStackItem(g, api, t, '', kind === 'copySpellIS'); break; }
+    case 'copySpellIS': case 'copyPermSpell': { const t = stackTarget(g, ctx); if (t && t.kind === 'spell' && t.controller === me && (kind === 'copySpellIS' || (!!t.card && isPermanentCard(def(t.card))))) { copyStackItem(g, api, t, '', kind === 'copySpellIS'); applyCopyPlus(g, t, { controller: me, ctx, key }); } break; }
     case 'feldon': case 'moltenDup': case 'jaxis': {
       const t = tgt(g, ctx); if (!t) break;
       if (kind === 'feldon' && locate(g, t.uid)?.zone !== 'graveyard') break;

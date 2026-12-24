@@ -1,7 +1,7 @@
 /** Exact resolution for Reality Fracture cards the generic compiler can't express. Replay-safe: library moves happen once, then decisions re-read the same cards. */
 import type { Card, CardDef, Cost, Effect, Game, Player, ResCtx, Target, TokenSpec } from './engine';
 import { millCount, putInGy,
-  addCounters, becomeCopy, CARDS, castNowStep, changeControl, cmc, createToken, def, destroy, discardCard, draw, enter,
+  addCounters, becomeCopy, putStackCopy, applyCopyPlus, CARDS, castNowStep, changeControl, cmc, createToken, def, destroy, discardCard, draw, enter,
   exileCard, findCard, gainLife, hasPStatic, isPermanentCard, isType, isTypeOrSub, legalTargets, locate, log, loseLife,
   moveCard, opponents, pay, phaseOut, planPayment, shuffle,
 } from './engine';
@@ -157,8 +157,9 @@ export function runFrc(kind: string | undefined, a: FrcApi): boolean {
           const u = ask<number[]>(`${key}:${i}:${j}`, { pid: me, kind: 'pick', cards: cands, min: 1, max: 1, zone: 'any', text: `Choose a target for copy ${i + 1} of ${def(orig.card!).name}.` });
           return { card: u[0] } as Target;
         });
-        once(`c${i}`, () => { const card: Card = { ...orig.card!, uid: g.nextUid++, isCopy: true, token: isPermanentCard(def(orig.card!)) ? true : orig.card!.token }; g.stack.push({ ...orig, id: g.nextUid++, controller: me, card, targets: nts, target: nts.find(Boolean), label: `copy of ${orig.label}` }); log(g, `${P.name} copies ${def(orig.card!).name}.`); });
+        once(`c${i}`, () => { putStackCopy(g, orig, { controller: me, targets: nts }); log(g, `${P.name} copies ${def(orig.card!).name}.`); });
       }
+      applyCopyPlus(g, orig, { controller: me, ctx, key });
       return true;
     }
     case 'venserTok': {
