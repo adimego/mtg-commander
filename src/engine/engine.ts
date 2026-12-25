@@ -15,7 +15,7 @@ export { checkState, winGame } from './rules/sba';
 import { dealCombat, maybeFinishBlocks, proliferateChoose } from './rules/combat';
 export { proliferateChoose } from './rules/combat';
 import { anyFlash, condOk, ctlCommander, emit, flashSpellOk, flushTriggers, leftKey, partyCount } from './rules/triggers';
-export { chooseTriggerTarget, chooseTriggerTargets, condOk, ctlCommander, emit, flushTriggers, trigSlots } from './rules/triggers';
+export { p2dAvailModes, chooseTriggerTarget, chooseTriggerTargets, condOk, ctlCommander, emit, flushTriggers, trigSlots } from './rules/triggers';
 import { COLOR_WORD, addCounters, addPlayerCounters, applyControlAura, applyToGyRepl, becomeCopy, bloodletterMul, changeControl, createToken, dealDamage, destroy, discardCard, enter, exileCard, gainLife, leave, lifeLocked, loseLife, manifestCard, millCount, moveCard, noteDeath, protTypeHit, putInGy, sacrifice, toGraveyardOrCommand, tokEnter, tokLeave, toxicN, typalProtFrom, valgavothExile } from './rules/zones';
 export { addCounters, addPlayerCounters, applyToGyRepl, becomeCopy, changeControl, createToken, dealDamage, destroy, discardCard, dmgSrcCtlOf, dmgSrcIdCtl, enter, exileCard, flushTokens, gainLife, leave, loseLife, millCount, moveCard, noteDeath, putInGy, sacrifice, tokenDef } from './rules/zones';
 import { canTapNow, colorPips, costOf, expandManaSym, manaAvailable, manaMult, manaTag, pay, payPlan, planPayment, symColors0 } from './rules/mana';

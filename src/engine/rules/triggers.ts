@@ -368,8 +368,14 @@ export function flushTriggers(g: Game) {
     const slots = trigSlots(t); const x: TCtx = { srcId: p.sourceId, srcUid: p.sourceUid };
     if (t.modes) {
       if (!modesOk(g, p.controller, t.modes, x)) { log(g, `${CARDS[p.sourceId].name}'s trigger has no legal mode.`); continue; }
+      const p2dAv = p2dAvailModes(g, p);
+      if (p2dAv && !p2dAv.some(Boolean)) { log(g, `${CARDS[p.sourceId].name}'s trigger: every mode has already been chosen.`); continue; }
       if (g.players[p.controller].human) { g.choice = { ...p, needModes: true }; return; }
-      const modes = AI.modes(g, p.controller, t.modes, p.sourceUid); const active = modes.flatMap(i => modeRange(t.modes!, i));
+      let modes = AI.modes(g, p.controller, t.modes, p.sourceUid);
+      if (p2dAv) {
+        modes = modes.filter(i => p2dAv[i]);
+        if (modes.length < t.modes.min) { const alt = p2dAv.map((ok, i) => ok && (t.modes!.list[i].tslots ?? []).every(sl => sl.opt || slotsFillable(g, p.controller, [sl], x)) ? i : -1).filter(i => i >= 0); if (!alt.length) continue; modes = alt.slice(0, t.modes.min); }
+      } const active = modes.flatMap(i => modeRange(t.modes!, i));
       const ts = active.length ? AI.targets(g, p.controller, active.map(i => slots[i]), modes.flatMap(i => t.modes!.list[i].effects), true, p.sourceUid) : [];
       if (ts === null) continue;
       const full: (Target | undefined)[] = slots.map(() => undefined); active.forEach((i, k) => (full[i] = ts[k]));
@@ -385,6 +391,20 @@ export function flushTriggers(g: Game) {
     } else pushTrigger(g, p);
   }
 }
+// ---- Phase 2d: "choose one that hasn't been chosen [this turn]" ----
+/** Modes of a pending trigger's modal choice that are still available (modes already chosen by this object are excluded). */
+export function p2dAvailModes(g: Game, p: { sourceUid: number; trig: TriggerDef }): boolean[] | undefined {
+  const m = p.trig.modes; if (!m?.unchosen) return undefined;
+  const src = findCard(g, p.sourceUid) ?? locate(g, p.sourceUid)?.c;
+  const used = !src || (m.unchosen === 'turn' && src.p2dModesTurn !== g.turn) ? [] : (src.p2dModes ?? []);
+  return m.list.map((_, i) => !used.includes(i));
+}
+function p2dRecordMode(g: Game, p: Pending, modes?: number[]) {
+  const m = p.trig.modes; if (!m?.unchosen || !modes) return;
+  const src = findCard(g, p.sourceUid) ?? locate(g, p.sourceUid)?.c; if (!src) return;
+  if (m.unchosen === 'turn' && src.p2dModesTurn !== g.turn) { src.p2dModes = []; src.p2dModesTurn = g.turn; }
+  src.p2dModes = [...(src.p2dModes ?? []), ...modes];
+}
 function pushTrigger(g: Game, p: Pending, ts?: (Target | undefined)[], modes?: number[]) {
   const t = p.trig; const label = `${CARDS[p.sourceId].name}: ${t.label}`;
   const effects = modes && t.modes ? modes.flatMap(i => t.modes!.list[i].effects) : t.effects;
@@ -393,6 +413,7 @@ function pushTrigger(g: Game, p: Pending, ts?: (Target | undefined)[], modes?: n
   const w = wardCost(g, p.controller, ts ?? []); const wL = wardLifeCost(g, p.controller, ts ?? []);
   const we = wardExtras(g, p.controller, ts ?? []);
   if ((w || wL || we.discard || we.exileGy || we.sac.length) && !payWardExtra(g, p.controller, w, wL, we)) { log(g, `⚡ ${label} is countered by ward.`); return; }
+  p2dRecordMode(g, p, modes);
   g.stack.push(item); emitTargeted(g, item);
   log(g, `⚡ Trigger: ${label.replace(/\.$/, "")}${item.targets?.some(Boolean) ? ` → ${item.targets.filter(Boolean).map(x => describeTarget(g, x)).join(', ')}` : ''}.`);
 }
@@ -401,6 +422,7 @@ export function chooseTriggerTargets(g: Game, ts: (Target | undefined)[], modes?
   const p = g.choice; if (!p) return false; const t = p.trig; const slots = trigSlots(t);
   let active = slots.map((_, i) => i);
   if (t.modes) { if (!modes || modes.length < t.modes.min || modes.length > t.modes.max) return false; active = modes.flatMap(i => modeRange(t.modes!, i)); }
+  { const av = p2dAvailModes(g, p); if (av && modes!.some(i => !av[i])) return false; }
   if (!checkTargets(g, p.controller, slots, ts, active, { srcId: p.sourceId, srcUid: p.sourceUid, xVal: findCard(g, p.sourceUid)?.x })) return false;
   g.choice = null; pushTrigger(g, p, slots.map((_, i) => (active.includes(i) ? ts[i] : undefined)), modes); flushTriggers(g); return true;
 }

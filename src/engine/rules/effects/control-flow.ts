@@ -50,7 +50,7 @@ export function exec_control_flow(g: Game, ctx: ResCtx, e: Effect, key: string, 
       const bk = `b:${key}`; if (!(bk in ctx.ans)) ctx.ans[bk] = ctx.chosen.length;
       runSub(g, ctx, e.sub, key);
       const did = ctx.chosen.length > (ctx.ans[bk] as number) || !!ctx.ans[`paid:${key}.0`] || (e.kind === 'always' && !!findCard(g, ctx.item.sourceUid));
-      if (did && e.rt) g.pending.push({ controller: me, sourceId: ctx.item.sourceId, sourceUid: ctx.item.sourceUid, trig: { on: 'x', label: e.rt.label, effects: e.rt.effects, tslots: e.rt.tslots }, evCard: ctx.chosen[ctx.chosen.length - 1], event: { player: me } });
+      if (did && e.rt) g.pending.push({ controller: me, sourceId: ctx.item.sourceId, sourceUid: ctx.item.sourceUid, trig: { on: 'x', label: e.rt.label, effects: e.rt.effects, tslots: e.rt.tslots }, evCard: ctx.chosen.length > (ctx.ans[bk] as number) ? ctx.chosen[ctx.chosen.length - 1] : (ctx.item.evCard ?? ctx.chosen[ctx.chosen.length - 1]), event: ctx.item.event ?? { player: me } }); /* Phase 2d: keep the triggering event's card ("that creature") unless the action chose one */
       return true; }
 
     case 'ifDid': { // "[do X]. If you do, [Y]"

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { classify } from '../src/import/classify';
 import type { ScryCard } from '../src/import/scryfall';
-import { createToken, power, toughness,
+import { moveCard, createToken, power, toughness,
   isTypeOrSub, tapForMana, isType,
   newGame, startGame, Game, Card, registerCards, pass, answerDecision, offBfEff, flushTriggers, enter, checkState,
   playLand, maxHandSize,
@@ -187,7 +187,7 @@ describe('popular batch 4g behavior', () => {
   });
   it('Teval\'s Judgment triggers when cards leave your graveyard', () => {
     const g = setup(); put(g, 0, official("Teval's Judgment")); const x = gy(g, 0, BEAR('x')); checkState(g);
-    g.players[0].graveyard = g.players[0].graveyard.filter(c => c !== x); g.players[0].exile.push(x); checkState(g);
+    moveCard(g, x, 'exile'); checkState(g); // Phase 2d: a real zone move (the grammar trigger listens to graveyard-leave events)
     const l0 = g.players[0].library.length; settleAI(g);
     const gained = l0 - g.players[0].library.length + g.players[0].battlefield.filter(c => ['Treasure', 'Zombie Druid'].includes(def(c).name)).length;
     expect(gained).toBe(1);
