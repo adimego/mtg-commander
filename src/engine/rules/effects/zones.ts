@@ -19,10 +19,10 @@ export function exec_zones(g: Game, ctx: ResCtx, e: Effect, key: string, env: Ex
         const cands = P.hand.filter(c => matches(g, c, e.f, me)); if (!cands.length) return true;
         const k = Math.min(n() || 1, cands.length);
         const pick = cands.length === k ? cands : ask<number[]>(g, ctx, key, { pid: me, kind: 'pick', cards: cands, min: k, max: k, zone: 'hand', text: `${srcName}: exile ${k} ${e.text ?? 'card'}${k > 1 ? 's' : ''} from your hand.` }).map(u => cands.find(c => c.uid === u)).filter((c): c is Card => !!c).slice(0, k);
-        for (const c of pick) { P.hand = P.hand.filter(x => x !== c); P.exile.push(c); if (def({ id: ctx.item.sourceId }).imprint) c.exBy = ctx.item.sourceUid; log(g, `${nm(c)} is exiled${c.exBy !== undefined ? ' (imprint)' : ''}.`); }
+        for (const c of pick) { P.hand = P.hand.filter(x => x !== c); P.exile.push(c); ctx.ans['exiledN'] = ((ctx.ans['exiledN'] as number) ?? 0) + 1; if (def({ id: ctx.item.sourceId }).imprint) c.exBy = ctx.item.sourceUid; log(g, `${nm(c)} is exiled${c.exBy !== undefined ? ' (imprint)' : ''}.`); }
         return true;
       }
-      for (const c of e.who ? who() : tc ? [tc] : []) { if (findCard(g, c.uid)) exileCard(g, c); else if (locate(g, c.uid)) { moveCard(g, c, 'exile', { quiet: true }); log(g, `${nm(c)} is exiled.`); } if (def({ id: ctx.item.sourceId }).imprint) c.exBy = ctx.item.sourceUid; }
+      for (const c of e.who ? who() : tc ? [tc] : []) { const wasExiled = locate(g, c.uid)?.zone === 'exile'; if (findCard(g, c.uid)) exileCard(g, c); else if (locate(g, c.uid)) { moveCard(g, c, 'exile', { quiet: true }); log(g, `${nm(c)} is exiled.`); } if (!wasExiled && locate(g, c.uid)?.zone === 'exile') ctx.ans['exiledN'] = ((ctx.ans['exiledN'] as number) ?? 0) + 1; /* Phase 4a fix: "if you do" sees an exile from the graveyard (Iname, Life Aspect) */ if (def({ id: ctx.item.sourceId }).imprint) c.exBy = ctx.item.sourceUid; }
       return true;
     }
 

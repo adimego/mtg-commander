@@ -1118,6 +1118,11 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       break;
     }
     case 'exileIfDies': {
+      const dmgWay = ctx.ans['damagedWay'] as number[] | undefined;
+      if (dmgWay?.length && !(ctx.item.targets ?? []).some(Boolean)) { // Phase 4a fix: "If a creature dealt damage this way would die this turn, exile it instead" after damage to each creature (Gallifrey Falls)
+        for (const u of dmgWay) { const c = onBf(g, [findCard(g, u)].filter((x): x is Card => !!x))[0]; if (c) { c.exileIfDiesT = g.turn; log(g, `If ${nm(c)} would die this turn, exile it instead.`); } }
+        break;
+      }
       const t = onBf(g, refCards(g, ctx, (e.who as string) ?? 't0'))[0];
       if (t) { t.exileIfDiesT = g.turn; log(g, `If ${nm(t)} would die this turn, exile it instead.`); }
       break;
