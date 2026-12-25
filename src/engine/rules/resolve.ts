@@ -6,7 +6,7 @@ import { exec_mana_stack } from './effects/mana-stack';
 import { exec_copies } from './effects/copies';
 import { putStackCopy, copyStackEvent, applyCopyPlus } from './copies';
 import { exec_control_flow } from './effects/control-flow';
-import { AI, CARDS, COLORS, G_, LAND_TYPES, MONARCH_SRC, addCounters, addPlayerCounters, addTempRepl, alive, applyControlAura, applyLeylineLuck, applyToGyRepl, askAtkTax, atkTaxPend, attackers, becomeCopy, bloodletterMul, canCast, castSpell, changeControl, checkState, cmc, cmdAnswer, cmdHLToCommand, cmdHandLibResolve, cmdHandLibScan, cmdZoneOf, colorPips, condOk, copyModId, createToken, creatures, ctl, ctr, dealDamage, declareAttackers0, def, describeTarget, destroy, devotionTo, discardCard, draw, emit, engineHooks, enter, exileCard, expandManaSym, findAny, findCard, flipFace, flushTriggers, frontDef, frontFace, gainLife, givePriority, hasKw, hasPStatic, inst, isCommander, isPermanentCard, isType, isTypeOrSub, layer, leaveCleanup, legalTargets, lifeLocked, liveSources, locate, log, lose, loseLife, manaAvailable, manaMult, manaTag, manifestCard, matches, millCount, moveCard, nextLeyline, nextTs, nm, oppIds, opponents, partyCount, pay, planPayment, power, proliferateChoose, putInGy, rand, sacrifice, scriptRunners, shuffle, slotOf, slotTargets, spellSlots, subtypes, toGraveyardOrCommand, tokEnter, tokLeave, toughness, valgavothExile, validSlot, valueOf, winGame } from '../engine';
+import { AI, CARDS, COLORS, G_, LAND_TYPES, MONARCH_SRC, addCounters, addPlayerCounters, addTempRepl, alive, applyControlAura, applyLeylineLuck, applyToGyRepl, answerDmgChoice, askAtkTax, atkTaxPend, attackers, becomeCopy, bloodletterMul, canCast, castSpell, changeControl, checkState, cmc, cmdAnswer, cmdHLToCommand, cmdHandLibResolve, cmdHandLibScan, cmdZoneOf, colorPips, condOk, copyModId, createToken, creatures, ctl, ctr, dealDamage, declareAttackers0, def, describeTarget, destroy, devotionTo, discardCard, draw, emit, engineHooks, enter, exileCard, expandManaSym, findAny, findCard, flipFace, flushTriggers, frontDef, frontFace, gainLife, givePriority, hasKw, hasPStatic, inst, isCommander, isPermanentCard, isType, isTypeOrSub, layer, leaveCleanup, legalTargets, lifeLocked, liveSources, locate, log, lose, loseLife, manaAvailable, manaMult, manaTag, manifestCard, matches, millCount, moveCard, nextLeyline, nextTs, nm, oppIds, opponents, partyCount, pay, planPayment, power, proliferateChoose, putInGy, rand, sacrifice, scriptRunners, shuffle, slotOf, slotTargets, spellSlots, subtypes, toGraveyardOrCommand, tokEnter, tokLeave, toughness, valgavothExile, validSlot, valueOf, winGame } from '../engine';
 import type { Amt, CE, Card, Player, CardDef, Color, Cost, Decision, Effect, Filter, Game, ManaSym, PRef, Payment, Ref, ResCtx, StackItem, TCtx, Target, TokenSpec, Watch } from '../engine';
 import { poolAdd, provIs } from './mana-prov';
 
@@ -104,9 +104,12 @@ export function answerDecision(g: Game, a: unknown) {
     if (!g.decision && !g.res && !g.choice && g.priority !== null) flushTriggers(g);
     return true;
   }
+  if (d.key.startsWith('p3aDmg:')) { answerDmgChoice(g, !!a); if (!g.res && !g.decision && !g.choice && g.priority !== null) flushTriggers(g); return true; }
   if (d.key.startsWith('atkTax:')) {
     const P = atkTaxPend.get(g); if (!P) return false;
-    const q = P.queue.shift()!; P.pay[q.uid] = !!a;
+    const q = P.queue.shift()!;
+    // Phase 3a: Phyrexian attack taxes answer with an option string.
+    P.pay[q.uid] = typeof a === 'string' ? (a === 'Pay 2 life' ? 'life' : a.startsWith('Pay ')) : !!a;
     log(g, `${g.players[P.pid].name} ${a ? 'chooses to pay' : 'declines to pay'} {${q.n}} for ${findCard(g, q.uid) ? nm(findCard(g, q.uid)!) : 'a creature'} to attack.`);
     if (P.queue.length) { askAtkTax(g); return true; }
     declareAttackers0(g, P.pid, P.list);

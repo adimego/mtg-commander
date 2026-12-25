@@ -49,8 +49,8 @@ const lands = (g: Game, pid: number, n: number, color = 'W') => { for (let i = 0
 const LAND = (col: string) => { const d = mkDef(`B4C ${col} land`, { types: ['Land'], mana: [{ add: [col] }] } as never); registerCards([d]); return d; };
 
 describe('popular batch 4c', () => {
-  it('all 4c fixture cards classify except the five deferred', () => {
-    const deferred = new Set(["Agatha's Soul Cauldron", "K'rrik, Son of Yawgmoth", 'March of Swirling Mist', 'Defiler of Vigor', "Norn's Annex"]);
+  it('all 4c fixture cards classify except the one still deferred', () => {
+    const deferred = new Set(["Agatha's Soul Cauldron"]);
     for (const c of officialB4c as ScryCard[]) { const r = classify(c); const ok = r.support === 'auto' || r.support === 'builtin'; expect(ok, c.name).toBe(!deferred.has(c.name)); }
   });
   it('Razorkin Needlehead damages the opponent who draws and has first strike only on your turn', () => {

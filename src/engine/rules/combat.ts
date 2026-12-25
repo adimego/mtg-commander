@@ -1,5 +1,5 @@
 import { CARDS, COLOR_WORD, G_, addCounters, addPlayerCounters, amt, ask, attackers, checkState, cmc, condOk, createToken, creatures, ctl, ctr, dealDamage, def, emit, findCard, givePriority, goadBy, hasKw, hasPStatic, isGoaded, isType, isTypeOrSub, liveSources, log, matches, monarchTrig, nm, opponents, pay, planPayment, power, protTypeHit, staticApplies, strikesFirst, subtypes, toughness, typalProtFrom } from '../engine';
-import type { Card, Color, Effect, Game, GameEvent, Player, ResCtx } from '../engine';
+import type { Card, Color, Cost, Effect, Game, GameEvent, Player, ResCtx } from '../engine';
 
 // ---------------- combat ----------------
 export const canAttack = (g: Game, c: Card, ignoreStep = false) => !g.players.some(q => q.b4gNoAtkT === g.turn) && (ignoreStep || (g.step === 'attackers' && g.awaiting === 'attack')) && c.owner === g.active && isType(c, 'Creature') && !hasKw(c, 'defender') && !hasKw(c, '_cantattack') && !c.tapped && (!c.sick || hasKw(c, 'haste')) && c.attacking === undefined;
@@ -44,11 +44,34 @@ export function attackTax(g: Game, c: Card, d: Player): number {
   if (sph) n += sph * d.battlefield.filter(x => isType(x, 'Enchantment')).length;
   return n;
 }
+/** Phase 3a: attack taxes as costs. Propaganda-style statics may carry their own amount (`n`) and a Phyrexian symbol (`p3aPhy`). */
+export function attackTaxCost(g: Game, c: Card, d: Player): Cost {
+  const cost: Cost = { generic: 0 };
+  for (const x of d.battlefield) for (const st of def(x).statics ?? []) if (st.k === 'propaganda' && (!st.cond || condOk(g, ctl(x), st.cond, x))) {
+    if (st.p3aPhy) cost.phy = [...(cost.phy ?? []), st.p3aPhy as Color];
+    else cost.generic += st.n ?? 2;
+  }
+  const sph = d.battlefield.filter(x => (def(x).statics ?? []).some(s => s.k === 'sphereSafety')).length;
+  if (sph) cost.generic += sph * d.battlefield.filter(x => isType(x, 'Enchantment')).length;
+  void c;
+  return cost;
+}
+/** Phase 3a: a Phyrexian tax the attacker chose to pay with mana (not life). */
+const manaOnly = (tc: Cost): Cost => { const c: Cost = { ...tc }; for (const k of tc.phy ?? []) (c as unknown as Record<string, number>)[k] = (((c as unknown as Record<string, number>)[k]) ?? 0) + 1; delete c.phy; return c; };
+export const taxText = (cost: Cost) => `${cost.generic ? `{${cost.generic}}` : ''}${(cost.phy ?? []).map(k => `{${k}/P}`).join('')}` || '{0}';
+const taxEmpty = (cost: Cost) => !cost.generic && !(cost.phy ?? []).length;
 /** Human attack declaration waiting on per-creature attack-tax choices. */
-interface AtkTaxPending { pid: number; list: AtkDecl[]; queue: { uid: number; n: number; vs: string }[]; pay: Record<number, boolean> }
+interface AtkTaxPending { pid: number; list: AtkDecl[]; queue: { uid: number; n: number; vs: string; cost?: Cost }[]; pay: Record<number, boolean | 'life'> }
 const atkTaxPend = new WeakMap<Game, AtkTaxPending>();
 function askAtkTax(g: Game) {
   const P = atkTaxPend.get(g)!; const q = P.queue[0]; const c = findCard(g, q.uid);
+  const phy = q.cost?.phy ?? [];
+  if (phy.length === 1 && !q.cost!.generic) {
+    // Phase 3a (Norn's Annex): {W/P} may be paid with {W} or 2 life.
+    const opts = [`Pay {${phy[0]}}`, 'Pay 2 life', "Don't pay (doesn't attack)"];
+    g.decision = { key: `atkTax:${q.uid}`, pid: P.pid, kind: 'color', src: c?.id, options: opts, text: `${c ? nm(c) : 'This creature'} attacks ${q.vs}: pay {${phy[0]}/P}? If you don't pay, it doesn't attack.` };
+    return;
+  }
   g.decision = { key: `atkTax:${q.uid}`, pid: P.pid, kind: 'may', src: c?.id, text: `${c ? nm(c) : 'This creature'} attacks ${q.vs}: pay {${q.n}}? If you don't pay, it doesn't attack.` };
 }
 export function declareAttackers(g: Game, pid: number, list: AtkDecl[]) {
@@ -63,10 +86,10 @@ export function declareAttackers(g: Game, pid: number, list: AtkDecl[]) {
       if (goadBy(g, c) !== undefined && defender === goadBy(g, c)) { const alt = opp.find(o => o.id !== goadBy(g, c)); if (alt) d = alt; }
       { const mv = mustVs(g, c); if (mv !== undefined && mv !== d.id) d = g.players[mv]; }
       if (atkBlocked(g, c, d.id)) continue;
-      const n = attackTax(g, c, d); if (!n || !planPayment(g.players[pid], { generic: n })) continue;
+      const tc = attackTaxCost(g, c, d); const n = tc.generic; if (taxEmpty(tc) || !planPayment(g.players[pid], tc)) continue;
       // "attacks if able" requirements must pay if able
       if (mustAttack(c)) continue;
-      queue.push({ uid, n, vs: d.name });
+      queue.push({ uid, n, vs: d.name, cost: tc });
     }
     if (queue.length) { atkTaxPend.set(g, { pid, list, queue, pay: {} }); askAtkTax(g); return true; }
   }
@@ -88,7 +111,10 @@ function declareAttackers0(g: Game, pid: number, list: AtkDecl[]) {
     if (goadBy(g, c) !== undefined && defender === goadBy(g, c)) { const alt = opp.find(o => o.id !== goadBy(g, c)); if (alt) d = alt; }
     { const mv = mustVs(g, c); if (mv !== undefined && mv !== d.id) d = g.players[mv]; }
     { const why = atkBlocked(g, c, d.id); if (why) { log(g, `${nm(c)} can't attack ${d.name} (${why}).`); continue; } }
-    { const n = attackTax(g, c, d); if (n) { const tp = atkTaxPend.get(g); const declined = !!tp && tp.pid === pid && tp.pay[c.uid] === false; if (declined || !planPayment(p, { generic: n }) || !pay(g, p, { generic: n })) { log(g, `${nm(c)} can't attack ${d.name}: ${declined ? 'declined to pay' : "can't pay"} {${n}} (attack tax).`); continue; } log(g, `${p.name} pays {${n}} to attack ${d.name} with ${nm(c)}.`); } }
+    { const tc = attackTaxCost(g, c, d); const n = tc.generic; if (!taxEmpty(tc)) { const tp = atkTaxPend.get(g); const choice = tp && tp.pid === pid ? tp.pay[c.uid] : undefined; const declined = choice === false;
+      // Phase 3a: a Phyrexian tax paid with life.
+      if (!declined && choice === 'life' && (tc.phy ?? []).length) { const lifeCost: Cost = { generic: tc.generic, life: 2 * tc.phy!.length }; if (p.life < lifeCost.life! || !planPayment(p, lifeCost) || !pay(g, p, lifeCost)) { log(g, `${nm(c)} can't attack ${d.name}: can't pay 2 life (attack tax).`); continue; } log(g, `${p.name} pays 2 life to attack ${d.name} with ${nm(c)}.`); }
+      else if (declined || (choice === true && (tc.phy ?? []).length && !planPayment(p, manaOnly(tc))) || !planPayment(p, choice === true && (tc.phy ?? []).length ? manaOnly(tc) : tc) || !pay(g, p, choice === true && (tc.phy ?? []).length ? manaOnly(tc) : tc)) { log(g, `${nm(c)} can't attack ${d.name}: ${declined ? 'declined to pay' : "can't pay"} {${n}} (attack tax).`); continue; } log(g, `${p.name} pays {${n}} to attack ${d.name} with ${nm(c)}.`); } }
     // Kardur: attack a player other than Kardur's controller if able
     if (c.kardurBy !== undefined && d.id === c.kardurBy) { const alt = opp.find(o => o.id !== c.kardurBy && !atkBlocked(g, c, o.id)); if (alt) d = alt; }
     { const taxes = d.battlefield.flatMap(x => (def(x).statics ?? []).filter(s => s.k === 'taxAtkCtr')); if (taxes.length) { const ctrs = Object.values(c.counters ?? {}).reduce((a, b) => a + b, 0); if (ctrs > 0) { const cost = { generic: ctrs * taxes.length }; if (!planPayment(p, cost) || !pay(g, p, cost)) { log(g, `${nm(c)} can't attack ${d.name}: can't pay {${cost.generic}} (Nils).`); continue; } log(g, `${p.name} pays {${cost.generic}} to attack ${d.name} with ${nm(c)}.`); } } }
@@ -209,13 +235,54 @@ function hitDef(g: Game, a: Card, amt: number): Dmg {
   if (a.atkPw !== undefined) { const w = findCard(g, a.atkPw); return w && w.owner === a.attacking && isType(w, 'Planeswalker') ? { src: a, toCard: w, amt, pw: true } : { src: a, amt: 0 }; }
   return { src: a, toPlayer: a.attacking, amt };
 }
-function dealCombat(g: Game, first: boolean, hadFirst = false) {
+/** Phase 3a: may this blocked attacker assign its combat damage as though it weren't blocked (a "you may" choice)? */
+export function p3aMayUnblocked(g: Game, a: Card): boolean {
+  if (def(a).asThoughUnblocked) return true;
+  for (const src of liveSources(g)) for (const st of def(src).statics ?? []) {
+    if (st.k !== 'p3aUnblocked') continue;
+    if (st.cond && !condOk(g, ctl(src), st.cond, src)) continue;
+    const scope = st.p3aScope;
+    if (scope === 'attached') { if (src.attachedTo === a.uid) return true; continue; }
+    if (ctl(src) !== ctl(a) || !isType(a, 'Creature')) continue;
+    if (scope === 'nonHuman' && subtypes(def(a)).includes('Human') && !hasKw(a, 'changeling')) continue;
+    if (scope === 'noAbilities' && p3aHasAbilities(a)) continue;
+    return true;
+  }
+  return false;
+}
+function p3aHasAbilities(a: Card): boolean {
+  const d = def(a);
+  return !!((d.abilities ?? []).length || (d.triggers ?? []).length || (d.statics ?? []).length || (d.keywords ?? []).filter(k => !k.startsWith('_')).length || (d.mana ?? []).length);
+}
+type DmgChoicePend = { first: boolean; hadFirst: boolean; queue: number[]; yes: number[] };
+const dmgChoicePend = new WeakMap<Game, DmgChoicePend>();
+function askDmgChoice(g: Game) {
+  const P = dmgChoicePend.get(g)!; const c = findCard(g, P.queue[0]);
+  g.decision = { key: `p3aDmg:${P.queue[0]}`, pid: c ? ctl(c) : g.active, kind: 'may', src: c?.id, text: `${c ? nm(c) : 'This creature'} is blocked: assign its combat damage as though it weren't blocked?` };
+}
+/** Answer a Phase 3a combat-damage assignment choice. */
+export function answerDmgChoice(g: Game, yes: boolean) {
+  const P = dmgChoicePend.get(g); if (!P) return;
+  const uid = P.queue.shift()!; if (yes) P.yes.push(uid);
+  if (P.queue.length) { askDmgChoice(g); return; }
+  dmgChoicePend.delete(g);
+  dealCombat(g, P.first, P.hadFirst, new Set(P.yes));
+  checkState(g); if (!g.res && !g.decision && !g.choice && g.priority !== null) void 0;
+}
+function dealCombat(g: Game, first: boolean, hadFirst = false, chosen?: Set<number>) {
+  if (!chosen) {
+    // Phase 3a: human controllers choose, for each blocked creature that may, whether to assign damage as though it weren't blocked.
+    const strikes0 = (c: Card) => first ? strikesFirst(c) : (!hadFirst || !hasKw(c, 'first strike') || hasKw(c, 'double strike'));
+    const queue = attackers(g).filter(a => a.blockedBy?.length && strikes0(a) && power(g, a) > 0 && p3aMayUnblocked(g, a) && g.players[ctl(a)]?.human).map(a => a.uid);
+    if (queue.length) { dmgChoicePend.set(g, { first, hadFirst, queue, yes: [] }); askDmgChoice(g); return; }
+    chosen = new Set();
+  }
   for (const p of g.players) for (const c of p.battlefield) delete c.hitVs;
   const strikes = (c: Card) => first ? strikesFirst(c) : (!hadFirst || !hasKw(c, 'first strike') || hasKw(c, 'double strike'));
   const ev: Dmg[] = [];
   for (const a of attackers(g)) {
     if (!strikes(a)) continue; const pw = power(g, a); if (pw <= 0) continue;
-    if (!a.blockedBy?.length || def(a).asThoughUnblocked) { ev.push(hitDef(g, a, pw)); continue; }
+    if (!a.blockedBy?.length || def(a).asThoughUnblocked || (chosen.has(a.uid)) || (!g.players[ctl(a)]?.human && p3aMayUnblocked(g, a))) { ev.push(hitDef(g, a, pw)); continue; }
     const bl = a.blockedBy.map(u => findCard(g, u)).filter((x): x is Card => !!x && (x.blocking === a.uid || (x.alsoBlocking ?? []).includes(a.uid))); let rem = pw;
     bl.forEach((b, i) => {
       const lethal = hasKw(a, 'deathtouch') ? 1 : Math.max(0, toughness(g, b) - b.damage);

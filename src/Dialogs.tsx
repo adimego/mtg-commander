@@ -245,3 +245,24 @@ export function PayManaDialog({ name, costLabel, groups, Face, setHover, preview
     </div>
   </Box>;
 }
+
+// ---------------- Phase 3a: choices during casting ----------------
+export function PitchCostDialog({ name, color, less, cards, pick, cancel }: { name: string; color: string; less: number; cards: Card[]; pick: (uids: number[]) => void; cancel: () => void }) {
+  const [sel, setSel] = useState<number[]>([]);
+  const toggle = (u: number) => setSel(s => s.includes(u) ? s.filter(x => x !== u) : [...s, u]);
+  return <Box title={name} sub={`As an additional cost, you may exile any number of ${color} cards from your hand. This spell costs {${less}} less for each card exiled this way.`}>
+    {cards.length ? <div className="cbtns">{cards.map(c => <button key={c.uid} className={sel.includes(c.uid) ? 'big' : 'sec'} data-ans={`pitch-${c.uid}`} onClick={() => toggle(c.uid)}>{def(c).name}</button>)}</div> : <p className="csub">You have no {color} cards in hand to exile.</p>}
+    <div className="cbtns">
+      <button className="big" data-ans="pitch" onClick={() => pick(sel)}>{sel.length ? `Exile ${sel.length} ({${less * sel.length}} less)` : 'Exile none'}</button>
+      <button className="sec" onClick={cancel}>Cancel</button>
+    </div>
+  </Box>;
+}
+export function CountChoiceDialog({ name, sub, max, label, pick, cancel }: { name: string; sub: string; max: number; label: (n: number) => string; pick: (n: number) => void; cancel: () => void }) {
+  return <Box title={name} sub={sub}>
+    <div className="cbtns">
+      {Array.from({ length: max + 1 }, (_, n) => <button key={n} className={n ? 'big' : 'sec'} data-ans={`n-${n}`} onClick={() => pick(n)}>{label(n)}</button>)}
+      <button className="sec" onClick={cancel}>Cancel</button>
+    </div>
+  </Box>;
+}

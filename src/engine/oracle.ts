@@ -153,7 +153,7 @@ function obj(s: string, cx: Cx, harm: boolean): ObjR | null {
   if (tm) {
     const oneOrTwo = tm[2] === 'one or two'; const isX = tm[2] === 'x';
     const n = isX ? 8 : tm[2] ? (oneOrTwo ? 2 : num(tm[2])) : 1; if (n === null || n === 'X') return null; const optAll = !!tm[1] || isX; let noun = tm[4];
-    if (/^(creature or player|player or planeswalker|creature, player, or planeswalker|creature or planeswalker or player)$/.test(noun)) { const i = cx.slots.length; for (let k = 0; k < (n as number); k++) addSlot(cx, { who: 'any', harm, opt: optAll || (oneOrTwo && k > 0), ...((n as number) > 1 ? { grp: i } : {}) }); return { ref: (n as number) === 1 ? 't' + i : `tr:${i}-${i + (n as number) - 1}` }; }
+    if (/^(creature or player|player or planeswalker|creature, player, or planeswalker|creature or planeswalker or player)$/.test(noun)) { const i = cx.slots.length; for (let k = 0; k < (n as number); k++) addSlot(cx, { who: 'any', harm, opt: optAll || (oneOrTwo && k > 0), ...(noun === 'player or planeswalker' ? { p3aPwOnly: true } : {}), ...((n as number) > 1 ? { grp: i } : {}) }); return { ref: (n as number) === 1 ? 't' + i : `tr:${i}-${i + (n as number) - 1}` }; }
     if (/^(player|players)$/.test(noun)) return { ref: addSlot(cx, { who: 'player', harm, opt: optAll }), pl: 't' + (cx.slots.length - 1) };
     if (/^(opponent|opponents)$/.test(noun)) return { ref: addSlot(cx, { who: 'opp', harm: true, opt: optAll }), pl: 't' + (cx.slots.length - 1) };
     if (/^(activated or triggered ability|activated ability|triggered ability)$/.test(noun)) return { ref: addSlot(cx, { who: 'ability', harm: true }) };
@@ -2286,6 +2286,11 @@ export function staticLine(l: string, d: CardDef, statics: Static[], kws: Set<st
   if (/^each creature you control with power 4 or greater can't be blocked by more than one creature$/.test(s)) { statics.push({ k: 'blockMax1', who: 'all', f: { types: ['Creature'], ctrl: 'you', powGE: 4 } }); return true; }
   if (/^as long as ~ is in your graveyard and you control a mountain, creatures you control have haste$/.test(s)) { d.gyHaste = true; return true; }
   if (/^as long as ~ is paired with another creature, each of those creatures has "whenever ~ deals damage to an opponent, draw a card\.?"$/.test(s)) { statics.push({ k: 'soulDraw', who: 'self' }); return true; }
+  // ---- Phase 3a: "for each ..., you may have that creature assign its combat damage as though it weren't blocked" ----
+  if (/^for each non-human creature you control, you may have that creature assign its combat damage as though it weren't blocked$/.test(s) && !c) { statics.push({ k: 'p3aUnblocked', who: 'self', p3aScope: 'nonHuman' } as Static); return true; }
+  if (/^as long as ~ is attacking, for each creature you control, you may have that creature assign its combat damage as though it weren't blocked$/.test(s) && !c) { statics.push({ k: 'p3aUnblocked', who: 'self', p3aScope: 'all', cond: { k: 'attacking' } } as Static); return true; }
+  if (/^for each creature you control with no abilities, you may have that creature assign its combat damage as though it weren't blocked$/.test(s) && !c) { statics.push({ k: 'p3aUnblocked', who: 'self', p3aScope: 'noAbilities' } as Static); return true; }
+  if (/^enchanted creature's controller may have it assign its combat damage as though it weren't blocked$/.test(s) && !c) { statics.push({ k: 'p3aUnblocked', who: 'self', p3aScope: 'attached' } as Static); return true; }
   const cm = /^(.+?) as long as (.+)$/.exec(s) ?? /^as long as (.+?), (.+)$/.exec(s);
   if (cm) { const [body, cs] = s.startsWith('as long as') ? [cm[2], cm[1]] : [cm[1], cm[2]]; const cc = cond(cs, newCx()); if (!cc) return false; c = cc; s = body.replace(/^it (has|gets|can't)\b/, '~ $1'); }
   const dm = /^during your turn, (.+)$/.exec(s); if (dm) { c = { k: 'yourTurn' }; s = dm[1]; }
@@ -2378,6 +2383,15 @@ export function staticLine(l: string, d: CardDef, statics: Static[], kws: Set<st
   if (/^untap all creatures you control during each other player's untap step$/.test(s) && !c) { statics.push({ k: 'oppUntapCreatures', who: 'self' }); return true; }
   if (/^as an additional cost to cast (?:this spell|~), sacrifice x creatures$/.test(s) && !c) { d.extraCost = { sacX: true }; return true; }
   if ((m = /^as an additional cost to cast (?:this spell|~), you may blight (\d+)$/.exec(s))) { d.optBlight = +m[1]; return true; }
+  // ---- Phase 3a: casting choice primitives ----
+  { const pm = /^as an additional cost to cast (?:this spell|~), you may exile any number of (white|blue|black|red|green) cards from your hand\. (?:this spell|~) costs \{(\d+)\} less to cast for each card exiled this way$/.exec(s);
+    if (pm) { d.p3aPitch = { color: ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[pm[1] as 'white'], less: +pm[2] }; return true; } }
+  { const dm = /^as an additional cost to cast (white|blue|black|red|green) permanent spells, you may pay (\d+) life\. those spells cost \{([wubrg])\} less to cast if you paid life this way\. this effect reduces only the amount of \w+ mana you pay$/.exec(s);
+    if (dm && !c) { const col = ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[dm[1] as 'white']; if (dm[3].toUpperCase() !== col) return false; d.p3aDefiler = { color: col, life: +dm[2] }; return true; } }
+  { const km = /^for each \{([wubrg])\} in a cost, you may pay 2 life rather than pay that mana$/.exec(s);
+    if (km && !c) { d.p3aLifePip = km[1].toUpperCase() as Color; return true; } }
+  { const am = /^creatures can't attack you or planeswalkers you control unless their controller pays (\{\d+\}|\{[wubrg]\/p\}) for each of those creatures$/.exec(s);
+    if (am && !c) { const ph = /^\{([WUBRG])\/P\}$/.exec(am[1].toUpperCase()); if (ph) statics.push({ k: 'propaganda', who: 'self', n: 1, p3aPhy: ph[1] } as Static); else statics.push({ k: 'propaganda', who: 'self', n: +am[1].slice(1, -1) } as Static); return true; } }
   if (/^(this spell|~) can't be countered$/.test(s)) { d.uncounterable = true; return true; }
   if ((m = /^~ can't be blocked if you control (?:a|an) (.+)$/.exec(s))) { const fp = parseFilter(m[1]); if (!fp) return false; statics.push({ k: 'unblockable', who: 'self', cond: { k: 'control', f: fp.f, n: 1 } }); return true; }
   const PST: [RegExp, Static['k'], Static['who']][] = [

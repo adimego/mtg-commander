@@ -1,3 +1,5 @@
+import { p3aDefilerMax, p3aLifePipChoices, p3aPitchCands } from './rules/cast-choices';
+export { p3aDefilerMax, p3aLifePipChoices, p3aPitchCands };
 import cardData from '../data/cards.json';
 import deckData from '../data/decks.json';
 import { COLORS } from './types';
@@ -31,8 +33,8 @@ import { LAND_BASIC, LAND_COLOR, amtStatic, ctl, devotionTo, findAny, layer, mat
 export { LAND_BASIC, LAND_COLOR, amtStatic, applyCEs, ctl, exileHiddenFrom, fdExileViewers, layer, matches, offBfEff, power, prepCopyOf, syncPrep, toughness } from './rules/characteristics';
 import { WAIT, ask, bannerCounters, capUntap, continueRes, emitTargeted, fireDelayed, gyCardTypes, hooksReady, monarchTrig, onBf, pathScry, phaseOut, resolveTop, scanBecameTapped, setChosen, setDayNight, suspendTick, syncDaybound, withFused } from './rules/resolve';
 export { addCost, addDelayed, aiType, amt, answerDecision, ask, bannerCounters, becomeMonarch, capUntap, castNowStep, chooseTargetsForCopy, continueRes, costText, emitTargeted, fusedDef, gyCardTypes, hooksReady, monarchTrig, onBf, pathScry, phaseOut, refCards, refPlayers, runSub, scanBecameTapped, setChosen, setDayNight, suspendCard, syncDaybound, typeOptions, withFused } from './rules/resolve';
-import { askAtkTax, atkTaxPend, canAttack, chosenProt, declareAttackers0 } from './rules/combat';
-export { askAtkTax, atkBlocked, atkTaxPend, attackTax, blockReason, canAttack, canBeAttackedPw, canBlock, chosenProt, declareAttackers, declareAttackers0, declareBlockers, defenders, menaceShort } from './rules/combat';
+import { answerDmgChoice, askAtkTax, atkTaxPend, canAttack, chosenProt, declareAttackers0 } from './rules/combat';
+export { answerDmgChoice, askAtkTax, atkBlocked, atkTaxPend, attackTax, blockReason, canAttack, canBeAttackedPw, canBlock, chosenProt, declareAttackers, declareAttackers0, declareBlockers, defenders, menaceShort } from './rules/combat';
 export type { ActOpts, CastOpts } from './rules/cast';
 export type { TCtx } from './rules/targeting';
 export type { PayOpts, Payment, Spend } from './rules/mana';

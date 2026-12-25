@@ -307,11 +307,9 @@ Supported in Batch 4c (45 of 50): Nyxbloom Ancient; Mana Reflection; Kinnan, Bon
 
 #### Deferred from popular Batch 4c (still Limited)
 
+K'rrik, Son of Yawgmoth; March of Swirling Mist; Defiler of Vigor; and Norn's Annex were supported in the engine cleanup Phase 3a (casting and combat choice primitives).
+
 - Agatha's Soul Cauldron: granting "all activated abilities of all creature cards exiled with" it to creatures with +1/+1 counters needs granted-ability copying (including abilities that refer to the exiled card) that the engine can't do exactly yet.
-- K'rrik, Son of Yawgmoth: "for each {B} in a cost, you may pay 2 life rather than pay that mana" needs a per-symbol payment choice during every spell and ability payment; not modelled.
-- March of Swirling Mist: the optional additional cost (exile any number of chosen blue cards from hand, {2} less each) needs a hand-card choice during casting; not modelled.
-- Defiler of Vigor: optional "pay 2 life" additional cost on green permanent spells needs a choice during casting; not modelled.
-- Norn's Annex: attackers choose whether to pay {W/P} per creature (and how to pay the Phyrexian symbol); attack declaration can't ask yet.
 
 Audit fixes shipped with 4c:
 - Razorkin Needlehead: its "opponent draws a card" trigger dealt 1 damage to Razorkin itself; it now damages the opponent who drew.
@@ -334,7 +332,7 @@ Supported in Batch 4d (43 of 47, plus Twinning Staff since the engine cleanup Ph
 
 - Gifts Ungiven: "target opponent chooses two of those cards" is an opponent choice (kept deferred by default).
 - Scheming Symmetry: "each of them searches their library" lets a targeted opponent choose which card goes on top of their library. That's an opponent choice (kept deferred by default).
-- Invasion of Ikoria // Zilortha, Apex of Ikoria: Zilortha's "for each non-Human creature you control, you may have that creature assign its combat damage as though it weren't blocked" needs a per-creature choice during combat damage assignment, which isn't modelled. The Siege is only fully supported if both faces are, so the card stays deferred.
+- Invasion of Ikoria // Zilortha, Apex of Ikoria: Zilortha's "for each non-Human creature you control, you may have that creature assign its combat damage as though it weren't blocked" is now modelled (engine cleanup Phase 3a, per-creature choice during combat damage assignment). The card stays deferred because Siege battles are not modelled: a Siege enters with no defense counters, no opponent is chosen to protect it, it can't be attacked, and it is never defeated and cast transformed. The Siege is only fully supported if the battle rules and both faces are.
 
 Fixes shipped with 4d:
 - Jin-Gitaxias, Progress Tyrant: "triggers only once each turn" was tracked once per permanent, so its copy trigger used up its counter trigger for the turn. It's now tracked per trigger.
