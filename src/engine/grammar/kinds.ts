@@ -22,7 +22,7 @@ export const EFFECT_KINDS = [
   'rebound', 'reflex', 'regen', 'remC', 'reorder', 'repeat',
   'repeatWhile', 'ret', 'redirectNext', 'retPick', 'revealTop', 'revealUntil', 'ring',
   'sac', 'sacThis', 'sacUid', 'saddled', 'script', 'scry',
-  'search', 'searchBasic', 'shuffleHandIn', 'silenceSrc', 'soulPair', 'steal',
+  'search', 'searchBasic', 'shuffleHandIn', 'p4DoublePt', 'p4ShuffleGy', 'silenceSrc', 'soulPair', 'steal',
   'surveil', 'tap', 'tapToggle', 'tempRepl', 'thirst', 'toggleDayNight', 'tokDouble', 'token',
   'transform', 'tuck', 'uncCreatures', 'undying', 'unearth', 'unless', 'unlessAct',
   'unlessDmg', 'untap', 'untapLands', 'warpExile', 'watch', 'watchCombatUntap',

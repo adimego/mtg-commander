@@ -65,6 +65,7 @@ export function exec_zones(g: Game, ctx: ResCtx, e: Effect, key: string, env: Ex
 
     case 'exileLibrary': for (const pid of refPlayers(g, ctx, e.pl)) { const q = g.players[pid]; log(g, `${q.name}'s library (${q.library.length} cards) is exiled.`); q.exile.push(...q.library); q.library = []; } return true;
 
+    case 'p4ShuffleGy': for (const pid of refPlayers(g, ctx, e.pl)) { const q = g.players[pid]; const k = q.graveyard.length; q.library.push(...q.graveyard); q.graveyard = []; shuffle(g, q.library); log(g, `${q.name} shuffles their graveyard (${k} card${k === 1 ? '' : 's'}) into their library.`); } return true; // Phase 4a
     case 'shuffleHandIn': for (const pid of refPlayers(g, ctx, e.pl)) { const q = g.players[pid]; q.library.push(...q.hand); q.hand = []; shuffle(g, q.library); log(g, `${q.name} shuffles their hand into their library.`); } return true;
 
     case 'keepEachType': { // each player chooses a permanent of each permanent type and sacrifices the rest
@@ -148,7 +149,22 @@ export function exec_zones(g: Game, ctx: ResCtx, e: Effect, key: string, env: Ex
     }
 
     case 'ret': {
-      for (const c of who()) { const l = locate(g, c.uid); if (!l || l.zone === 'battlefield' || (e.zone && l.zone !== e.zone)) continue; if (e.dest === 'battlefield') { moveCard(g, c, 'battlefield', { tapped: e.tapped, ctl: e.ctl === 'you' ? me : c.owner }); } else { const dest = e.dest === 'top' ? 'top' : e.dest === 'bottom' ? 'bottom' : 'hand'; moveCard(g, c, dest); log(g, `${nm(c)} returns to ${g.players[c.owner].name}'s ${dest === 'hand' ? 'hand' : 'library'}.`); } }
+      if (e.dest === 'top') { // Phase 4a: several cards put on top of a library are placed in an order their owner chooses
+        const cs = who().filter(c => { const l = locate(g, c.uid); return !!l && l.zone !== 'battlefield' && (!e.zone || l.zone === e.zone); });
+        const owners = [...new Set(cs.map(c => c.owner))];
+        for (const oid of owners) {
+          const mine = cs.filter(c => c.owner === oid);
+          let ordered = mine;
+          if (mine.length > 1) {
+            const a = ask<{ order: number[] }>(g, ctx, `${key}:o${oid}`, { pid: oid, kind: 'orderTop', cards: mine, text: `${srcName}: put these cards on top of your library in any order (1 = top).` });
+            const o = (a?.order ?? []).map(u => mine.find(c => c.uid === u)).filter((c): c is Card => !!c);
+            ordered = [...o, ...mine.filter(c => !o.includes(c))];
+          }
+          for (const c of [...ordered].reverse()) { moveCard(g, c, 'top'); log(g, `${nm(c)} is put on top of ${g.players[oid].name}'s library.`); }
+        }
+        return true;
+      }
+      for (const c of who()) { const l = locate(g, c.uid); if (!l || l.zone === 'battlefield' || (e.zone && l.zone !== e.zone)) continue; if (e.dest === 'battlefield') { moveCard(g, c, 'battlefield', { tapped: e.tapped, ctl: e.ctl === 'you' ? me : c.owner }); } else { const dest = (e.dest as string) === 'top' ? 'top' : e.dest === 'bottom' ? 'bottom' : 'hand'; moveCard(g, c, dest); log(g, `${nm(c)} returns to ${g.players[c.owner].name}'s ${dest === 'hand' ? 'hand' : 'library'}.`); } }
       return true;
     }
 

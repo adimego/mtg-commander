@@ -40,6 +40,7 @@ export function exec_permanents(g: Game, ctx: ResCtx, e: Effect, key: string, en
       else if (!other || other.pair !== undefined || ctl(other) !== me || !isType(other, 'Creature') || !ask<boolean>(g, ctx, key, { pid: me, kind: 'may', text: `${srcName}: pair it with ${nm(other)}?` })) return true;
       if (!other || other.pair !== undefined) return true; s.pair = other.uid; other.pair = s.uid; log(g, `${nm(s)} pairs with ${nm(other)}.`); return true; }
 
+    case 'p4DoublePt': { for (const c of onBf(g, who())) { const p = power(g, c), t = toughness(g, c); c.pp += p; c.pt += t; log(g, `${nm(c)}'s power and toughness are doubled until end of turn.`); } return true; } // Phase 4a
     case 'pump': { const p = n(); const m = amt(g, ctx, e.m ?? 0); for (const c of onBf(g, e.who ? who() : tc ? [tc] : [])) { if (e.until === 'yourNext') { const x = (c.nx ??= { by: me, p: 0, t: 0, kw: [] }); x.p += p; x.t += m; } else { c.pp += p; c.pt += m; } } return true; }
 
     case 'emblem': { const d = e.emb as CardDef | undefined; if (!d) return true; CARDS[d.id] ??= d; for (const pid of refPlayers(g, ctx, e.pl ?? 'you')) { { const em = inst(g, d.id, pid); em.ts = nextTs(g); (g.players[pid].emblems ??= []).push(em); } { const nmP = g.players[pid].name; log(g, `${nmP} ${nmP === 'You' ? 'get' : 'gets'} an emblem: ${(d.text ?? d.name).replace(/\.$/, '')}.`); } } layer(g); return true; }
@@ -99,6 +100,10 @@ export function exec_permanents(g: Game, ctx: ResCtx, e: Effect, key: string, en
     case 'proliferate': { let times = e.n !== undefined ? Math.max(1, n()) : 1; if (P.battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'prolifTwice'))) times *= 2; for (let i = 0; i < times; i++) proliferateChoose(g, ctx, me, `${key}:prolif${i}`); return true; }
 
     case 'token': {
+      if (typeof e.pl === 'string' && /^ctl:tr:/.test(e.pl)) { // Phase 4a: "for each creature destroyed this way, its controller creates …" (Descent of the Dragons)
+        for (const pid of ((ctx.ans['destroyedCtl'] as number[] | undefined) ?? [])) { const spec = crownInstead(g, ctx, `${key}:crown:${pid}`, pid, e.tok!); ctx.created.push(createToken(g, pid, spec, { tapped: e.tapped })); const nm0 = typeof spec === 'string' ? CARDS[spec].name : spec.name; log(g, `${g.players[pid].name} creates a ${nm0} token.`); }
+        return true;
+      }
       const k = n(); const pls = refPlayers(g, ctx, e.pl);
       for (const pid of pls) {
         const spec = k > 0 ? crownInstead(g, ctx, `${key}:crown:${pid}`, pid, e.tok!) : e.tok!;

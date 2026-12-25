@@ -1,4 +1,4 @@
-# supported 18802/32318; top 1000 996/1000; top 2000 1982/2000; top 3000 2526/3000; top 5000 3551/5000
+# supported 18848/32318; top 1000 996/1000; top 2000 1982/2000; top 3000 2529/3000; top 5000 3557/5000
 0006faf6-7a61-426c-9034-579f2cfcfa83	Sensory Deprivation	auto
 0007c283-5b7a-4c00-9ca1-b455c8dff8c3	Road of Return	auto
 000d5588-5a4c-434e-988d-396632ade42c	Storm Crow	auto
@@ -411,6 +411,7 @@
 04e9ac31-3377-4a4c-9337-53ee0ada882a	Traitor's Roar	auto
 04ea21b3-084b-4746-9b49-99b6ef4f0885	Thrumming Hivepool	auto
 04ea7e88-7ea5-4b4c-9a7c-2a6ac0bc0682	Absorb Vis	auto
+04eb4fc0-0cc5-44f1-af5a-44579125d5c2	Scapegoat	auto
 04eeb9ad-5c59-411b-8809-db8349838588	Westvale Abbey // Ormendahl, Profane Prince	auto
 04f0c489-3d1e-4ee4-a0ab-7983ae643ecb	Chaos Maw	auto
 04fbb7aa-0dd4-4ac6-837d-822227fb6356	Faerie Guidemother // Gift of the Fae	auto
@@ -764,6 +765,7 @@
 0a28dff0-2bd6-4105-b73a-b6c4735833fd	Sungrass Prairie	auto
 0a2e2d97-1348-4fa6-ad94-4da23ad8f43b	Living Totem	auto
 0a356d04-2e86-435b-9766-27b93b468a61	Gene Pollinator	auto
+0a35df9d-80a0-4b6f-91d5-dad980af47e1	Footbottom Feast	auto
 0a364879-31bd-4760-833d-165cde1e96c6	Yellowjacket, Heartless Marauder	auto
 0a41221a-0cce-4aae-989a-24b70acca8db	Black Panther, Claws of Bast	auto
 0a44da1d-7914-4592-a00f-7e40e0d07f91	Expedition Raptor	auto
@@ -816,6 +818,7 @@
 0b137853-7cb9-424b-8285-12938991eafb	Pillage	auto
 0b16a650-68b0-44dc-a9e1-15b7966e0b18	Orcish Oriflamme	auto
 0b19082c-8f80-448b-9e1b-0f324a159409	Builder's Talent	auto
+0b1f2522-960c-405f-9622-4cadbc7ba545	Struggle // Survive	auto
 0b21ab85-2405-4410-9624-fb3c7d11ba56	Ember-Eye Wolf	auto
 0b23d9aa-d4ed-4ccf-8810-4a4d11d6fb9c	Lively Dirge	auto
 0b2a59a3-cf87-48fe-99e2-4c2063119b55	Gixian Skullflayer	auto
@@ -943,6 +946,7 @@
 0cbe2a00-4303-4ade-98b5-4172d97f15fb	Boilerbilges Ripper	auto
 0cbf0f7a-7f5e-4819-9a9f-f655f92fd5f1	Sela, Tal Shiar Paradox	auto
 0cbf6ad8-9bf1-455d-bd74-9c142e17acb0	Crovax, Ascendant Hero	auto
+0cc38d20-5ae8-413a-9f26-ff13cd92f24c	Bone Harvest	auto
 0cc5aaa1-07bf-4872-ac72-303cef9fb143	Dragon Mantle	auto
 0cc6d683-366f-4ae4-be60-20ad9621fdaf	Stroke of Genius	auto
 0ccb9af3-6902-4130-a59c-4c882dc3a2fd	Legion Warboss	auto
@@ -968,6 +972,7 @@
 0d2cdcc6-da65-4f66-ba38-111efad44919	Deadly Alliance	auto
 0d2fa39a-9cac-4a1f-bb1e-b6162e6d5169	Lazotep Quarry	auto
 0d3617c3-1526-40e6-bc90-6139b5d3e1f1	Opal Champion	auto
+0d397c05-a680-4274-972f-6a5f778b5133	Ulrich of the Krallenhorde // Ulrich, Uncontested Alpha	auto
 0d3a38ff-4b75-4e97-9d8f-c54f441f8208	Conduit Goblin	auto
 0d3a4db2-df79-4946-8f87-b174cf9c293c	Armored Scrapgorger	auto
 0d3bebc6-662a-4cd4-ad1e-aeed0c5e04f6	Stormfist Crusader	auto
@@ -1237,6 +1242,7 @@
 10c0f814-e302-49ff-aded-1b8d8424fd60	Foulmire Knight // Profane Insight	auto
 10c585c4-bf5b-4d8f-94a9-e9a5036a688f	Cruel Edict	auto
 10c8cf3b-2530-49e7-b38e-95cdaae8a6e7	Swarm, Being of Bees	auto
+10cdb0af-a206-4eec-ba9b-634f6ec583d8	Wellgabber Apothecary	auto
 10d13ff6-c4d0-4753-8939-a8a90f0e92bb	Eye of Ugin	auto
 10d24900-cd40-4c98-bb1e-b9e66113f703	Dog Walker	auto
 10d482fd-e034-4187-b148-51fe15885360	Sunbird's Invocation	auto
@@ -1482,6 +1488,7 @@
 140cb5cf-8aa2-457c-9d65-5acefea00195	Eternal Student	auto
 140d38cc-0ae6-4e9b-a60f-a51d2947e07b	Most Wanted	auto
 141a2757-8f20-4e10-9866-bb5d612ed62d	Loxodon Eavesdropper	auto
+141c33be-7a25-4981-b62c-efee8e8ec91d	Clear the Mind	auto
 141d9b88-5326-4e3d-8f16-5293246fab88	Spell Burst	auto
 1420b7db-859b-4ad5-9844-10413cc70478	Loam Dryad	auto
 1423b8e6-9165-4a89-a6ed-18085f460bca	Power Armor	auto
@@ -2262,6 +2269,7 @@
 1ec63280-ae5b-4892-8854-de2d8127ea83	Solstice Zealot	auto
 1ec95969-4a6f-49f3-af23-1680276e7da2	Prakhata Pillar-Bug	auto
 1ecd7248-ff28-4e12-b72a-0cb279ec7561	Bar the Door	auto
+1ed2d8e0-462b-468e-8fd3-1f3c6d99fb8a	Brutal Cathar // Moonrage Brute	auto
 1edd4f50-05ee-43e0-a288-c26666910c8b	Ardent Elementalist	auto
 1ee811fb-c25d-4cf5-b396-539c36e8f90f	Emrakul's Hatcher	auto
 1eebc02a-9a64-49b0-8322-c5ce671457ce	Graveshifter	auto
@@ -2740,6 +2748,7 @@
 26074e44-cf2b-459f-9a5d-7eed231ed2b4	Desperate Charge	auto
 2608df54-dfbe-417d-aef5-49afbdfb03da	Leyline of Punishment	auto
 2608f905-a678-4e40-9e73-cf1c42ec880d	Rageblood Shaman	auto
+260f95c5-4058-4627-981f-98b9eafc2265	Cranial Archive	auto
 26112ba7-2859-4af3-93c3-e62c31177216	Icatian Javelineers	auto
 26184baf-5d48-4919-8df2-c98ac460b78f	Deadeye Tracker	auto
 2619692a-07a0-4f50-88b0-4cec6dbc8600	Just Fate	auto
@@ -2870,6 +2879,7 @@
 28225bae-2d96-4352-b256-0c2ff4ef65e9	Syr Vondam, the Lucent	auto
 2825f7b0-21a9-44e2-b81f-542686981107	Craterize	auto
 2825ff5a-5340-4494-bfde-80f6f5bce5a2	Lavaborn Muse	auto
+28264920-9d14-4661-83b8-56f950fbff39	Su-Chi Cave Guard	auto
 28274c39-19e2-4b4c-bd53-d31d6063c2ba	Weaver of Lightning	auto
 282b4dbf-ec00-48ba-8010-73bee489fa7a	Banshee of the Dread Choir	auto
 282d6e61-3240-4f1e-9c2d-8ddb59b03af4	Wakandan Drone Flock	auto
@@ -2963,6 +2973,7 @@
 2962fe4c-bf48-454b-8a6b-0f8253352ae8	Spelunking	auto
 29646827-7b69-48c5-8273-4e66076e2384	Mass of Ghouls	auto
 2965bae9-0d2b-42e1-b735-01ea57a72409	Tangled Skyline	auto
+296c4d2b-e41c-416b-807e-5b4db638ec57	Reminisce	auto
 296dcc57-5651-4cb1-b89c-fcdd3f5311bd	Stir the Grave	auto
 296e79f9-57cb-4af7-9e18-48d2d655b537	Doom's Servo-Guards	auto
 2970d09b-4bef-468e-8de5-f994c820ccc0	Pestbrood Sloth	auto
@@ -3578,6 +3589,7 @@
 31ea4f3f-392a-4319-a95b-eb28790a80e6	Konstrari Annex	auto
 31ec6a73-f742-4dc6-809d-28d3c461c2a0	Telekinetic Sliver	auto
 31f15274-301b-47c5-ba19-0ced04520878	Wayfarer's Bauble	builtin
+31f32afa-5b2a-4218-ae7b-642e1cac3911	Forever Young	auto
 31f3d37f-e613-427f-b34c-cc87611ea078	Muse Seeker	auto
 31f54f88-85a6-43f4-a6de-fb6ef5f0c38d	Ambitious Aetherborn	auto
 31fefd48-6fff-41bf-a559-35a1699357ca	Feral Incarnation	auto
@@ -3830,6 +3842,7 @@
 35069cdb-e5bd-4224-a1a8-b329054e003b	Rejuvenate	auto
 3509171e-8d7d-4e9e-97a1-58e6c7d225ed	Summon: Fenrir	auto
 350b3c1c-b37e-4279-9b49-0fb93c5e7e33	Eyes of the Watcher	auto
+350f5c0a-563f-41c5-8f7b-10f409bb4d3b	Primal Command	auto
 35101c6c-0bcc-4b1f-9cb5-a82e4d2f8220	Gluttonous Cyclops	auto
 351091cb-1263-4202-9447-021c6019cff1	Blightsoil Druid	auto
 35137378-6754-4bb1-a38e-5940890ccab1	Highland Forest	auto
@@ -4239,6 +4252,7 @@
 3a7c2e32-8585-4f7f-8635-199e3c6cd8a9	Toll of the Invasion	auto
 3a7cca31-ccca-459b-9ac6-c8f384136ba5	Kird Chieftain	auto
 3a7fe095-8278-4b1d-bec4-19b35bdcdd1b	Anger of the Gods	auto
+3a81a3a6-4940-4d69-94c1-d431023b275c	Spirit of the Hunt	auto
 3a82e724-28f6-430f-a474-ab4276197963	Vampires' Vengeance	auto
 3a8306ae-3162-4105-95f4-dacd10c7c051	Cinder Giant	auto
 3a869ec0-c3ea-49a8-8586-d7e54e62a734	Daily Regimen	auto
@@ -4910,6 +4924,7 @@
 439537ca-53c1-47cb-9174-5872c3c46288	Forerunner of the Legion	auto
 43975c07-103c-4664-b7e6-55bb29d85183	Ostracize	auto
 43985bbc-a0f6-4812-984e-392bc8562633	Blood Crypt	auto
+4399c284-e3fe-46b1-aa1f-15a2846858f5	Voldaren Pariah // Abolisher of Bloodlines	auto
 439ae30b-348d-480c-8d3d-fe105167bdc4	Giant Fly	auto
 439bf6d1-bd65-474b-a70c-7fdd446de4bb	Honest Rutstein	auto
 439de49b-1091-4688-9ffb-80a025df31c2	Tainted Field	auto
@@ -7037,6 +7052,7 @@
 613fa223-856e-49c4-8952-224895e00b5e	Odylic Wraith	auto
 6143073f-4110-4a37-bc0c-89fbda2fc839	Corrosive Gale	auto
 6148fcf5-466a-43aa-a0f3-d3d9fae4d883	Funnel-Web Recluse	auto
+614c3f71-e231-4c12-9e6b-cb8ea1d100bf	Howlpack Resurgence	auto
 61529c3a-9b7e-4e73-9f6e-58c992ef1ffc	Dreamcatcher	auto
 6155908a-0079-42c7-ae81-326a6faccb89	Trial of Knowledge	auto
 6156bd59-d623-4612-8e86-b5228d5de750	Howling Banshee	auto
@@ -7692,6 +7708,7 @@
 69d2e5f3-2f4d-4a36-bcd5-181164ecd894	Thelonite Hermit	auto
 69d4ecac-4735-4667-bfc1-c8800b436d08	Endless Ranks of the Dead	auto
 69ddca4b-5cc0-45f3-b2e6-a047c8d601be	Spymaster's Vault	auto
+69e0d9f1-f9dd-4614-ad9f-13e7153710ce	Dragonclaw Strike	auto
 69e15fd8-9531-4392-8b85-b539c138ea91	Qarsi Sadist	auto
 69e2df4e-c7f3-4c3a-be5b-1c4afb29cead	Inferno	auto
 69e5df2f-be1f-4608-a90f-3e2f51e2fea4	Thassa, God of the Sea	auto
@@ -7913,6 +7930,7 @@
 6cfd2cd8-a86e-48fe-a85a-9a3444b5030c	Magmatic Chasm	auto
 6cfd9d88-f450-4408-bbe2-94a2d295b24a	Falkenrath Reaver	auto
 6cfe63ac-3581-461b-8ed3-3e231851e3f8	Shinra Reinforcements	auto
+6d03971a-8365-449a-8fbe-07b5b9bb42dc	Prosperous Thief	auto
 6d0a2e5f-af10-4754-81d7-b7afa6282d7d	Nectar Faerie	auto
 6d16c2fa-4118-4b81-92ca-6c8e9efe03b6	Chrome Prowler	auto
 6d1d53e3-60ee-40a1-89a5-0648760cd83f	Stoneskin	auto
@@ -8020,6 +8038,7 @@
 6e5fd8b4-d81a-4ed6-b389-21445351bb43	Rotting Legion	auto
 6e61ae7b-f2e8-421c-870b-a48c08d07503	Elaborate Firecannon	auto
 6e638332-fba1-4e91-9237-fdff23826640	March of Wretched Sorrow	auto
+6e638587-30b3-4c4b-b463-fb415ea048f7	Mayor of Avabruck // Howlpack Alpha	auto
 6e64f1e0-ddd6-4ee7-8797-086e234b02e8	Steel Hellkite	auto
 6e67551b-1f6e-4ef4-9baf-520607b8cb61	Dream Stalker	auto
 6e6f9269-c72b-4449-9c2d-a720b9bd6f06	Vildin-Pack Outcast // Dronepack Kindred	auto
@@ -8143,6 +8162,7 @@
 6fd9ece7-366f-45c7-a8ea-edb4ca637a06	Scaled Herbalist	auto
 6fdcb563-9279-4365-8a78-26e75fbfd917	Gogo, Mysterious Mime	auto
 6fdddab4-fcc9-4622-9c17-c69f9d4bca08	Render Speechless	auto
+6fe302f2-5594-478c-a66b-89b4b96e3611	Mnemonic Nexus	auto
 6fe35d1f-20b6-4fa8-a318-79e2d415701a	Goldnight Redeemer	auto
 6fe9fd59-9cac-4572-8f94-bc19bea44f94	Ashling, Flame Dancer	auto
 6fec368d-374d-4318-861b-ff478ba51a3c	Octopus Form	auto
@@ -8565,6 +8585,7 @@
 7564afbb-b29e-4234-a3b2-3354c6f5c90a	Special Move	auto
 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f	Krark-Clan Stoker	auto
 7576bfba-eb4f-4d3e-aec5-52daee84d1d6	Minotaur Aggressor	auto
+7579e1a2-2747-4e37-9a7a-c13b62190195	Kindly Stranger // Demon-Possessed Witch	auto
 7579f57d-c76e-4703-a030-34fb7160cb23	Wolfwillow Haven	auto
 757eadac-dd29-4a7f-8683-5bc823168326	One with the Machine	auto
 75810ce7-328c-4512-8e36-fd3badbd3997	MACH-1, Swooping Scoundrel	auto
@@ -9220,6 +9241,7 @@
 7e6cfec7-3b54-43db-853a-27c164776a5f	Savannah Sage	auto
 7e6e2c37-3a06-456a-ae0f-37b7dc1a3e2b	Arcbound Stinger	auto
 7e6fcbc0-691a-4bd7-b063-debc86f4506a	Hold the Gates	auto
+7e770c08-910e-4394-88c5-79c874750b6a	Kami of Restless Shadows	auto
 7e81539e-b790-41eb-bd5e-d1de130b46a1	Daru Sanctifier	auto
 7e81853c-d0c0-40bc-80fc-13a5964878b2	Ascendant Packleader	auto
 7e86d4a6-e4cd-418a-8bbc-72cdad753e3a	Relic Vial	auto
@@ -9932,6 +9954,7 @@
 87f82d15-5b6b-400f-8a15-d45a2a735f7d	Experimental Confectioner	auto
 8802b7f0-1ed1-4872-9939-182afb8441ca	Academy Instructor	auto
 880367e4-50b9-49d0-b596-d462d9b42855	Diversionary Tactics	auto
+88079144-8d8e-4f98-9bee-3762540c94ca	Thran Foundry	auto
 880793a2-84b0-4ae1-9bb8-6e942e3dc723	Boggart Brute	builtin
 880e0177-f1d2-4bdc-83b4-cae6a0706ef9	Mindstatic	auto
 880fcf86-e6a9-482c-b91d-750f293127b2	Miirym, Sentinel Wyrm	auto
@@ -10214,6 +10237,7 @@
 8bdf986e-a47e-47b6-8cdb-576c86c4041b	Hanweir Watchkeep // Bane of Hanweir	auto
 8be11473-6edf-4f45-b541-11858655fb5f	Atalan Jackal	auto
 8be46af9-1b70-4da9-b16d-869c3831dc99	Instruments of War	auto
+8beaaf55-e05d-49c3-9320-c222c4d8ad12	The Flux	auto
 8beccaff-d30f-4164-a264-cb7119cee4f1	Stonehands	auto
 8bed095d-1538-4c80-b147-3ec308a8acb1	Slinza, the Spiked Stampede	auto
 8bed1349-4d0a-4544-ba66-c38e72cd2863	Alpha Tyrranax	auto
@@ -10258,6 +10282,7 @@
 8c77f436-81ab-4200-b76d-58b1f91fc3d0	Beastbreaker of Bala Ged	auto
 8c846841-1b44-4bc5-b803-76baaa217548	Tormod's Cryptkeeper	auto
 8c85887d-5935-46ec-a075-dc9f5133bb96	Skeleton Ship	auto
+8c888122-9d05-4641-931c-83f771ba9d09	Blessed Respite	auto
 8c8a3962-42a5-4070-8719-00d7483c7dbe	Daring Demolition	auto
 8c8c9f16-a3d0-49f2-a95b-dfef756de0b3	Kheru Dreadmaw	auto
 8c90b558-de07-4689-9427-da68d823c2e8	James, Wandering Dad // Follow Him	auto
@@ -10922,6 +10947,7 @@
 960b1251-12af-4766-8df1-bb98e7e967f5	Taoist Hermit	auto
 960cff3b-678c-404e-a643-ac5e91e6b50c	Charred Graverobber	auto
 9610176a-dcd6-4117-89db-45f56b16cdd6	Vigilante Justice	auto
+961d1128-a022-480c-918e-16ba0abf844b	Trystan, Callous Cultivator // Trystan, Penitent Culler	auto
 961e3023-39ea-4141-99b6-738280a2815d	Pinecone Strike	auto
 9620c8a2-63a8-4151-b4fd-a15db191a7b0	Glimmerpoint Stag	auto
 96230edf-568a-47dd-b877-9d92aa58fac8	Nevinyrral's Disk	auto
@@ -11322,6 +11348,7 @@
 9b844a0c-590f-46c7-b53e-c99398e0d8c0	Spinebiter	auto
 9b851461-d258-41c4-bd0a-d24d5f1be6b2	Crookclaw Elder	auto
 9b87b4cd-4fb9-4bb3-b4c0-de1fcc6f44a2	Love Song of Night and Day	auto
+9b884dfd-59f4-45c0-bf1e-6ad9f5b58895	Feldon's Cane	auto
 9b8c44a0-82ef-4beb-a762-c2a2a21380f3	Omen	auto
 9b8d9236-0452-4509-aca4-a53a399fff85	Chivalric Alliance	auto
 9b90c7d1-38c6-4210-bc76-68c5fcb91202	Dread Shade	auto
@@ -11452,6 +11479,7 @@
 9d2bfbb2-84df-4d7c-9989-7f5577f90d97	Loxodon Partisan	auto
 9d2d6479-531c-4ce1-b52b-00e36fa63b64	Rancor	auto
 9d2dd032-bcef-4d04-8836-1eaff1c56b98	Niall Silvain	auto
+9d2e7099-dcd5-428f-a732-2a82b8d1dd1a	Frantic Salvage	auto
 9d2e7422-397a-47d4-9a1e-1957c7db9a18	Anaba Ancestor	auto
 9d2f02f7-adcd-4d23-a051-ebca70f22ba5	Fateful Tempest	auto
 9d302e2a-d852-4878-ac9d-d51d9924144b	Red XIII, Proud Warrior	auto
@@ -11879,6 +11907,7 @@ a34c4d5c-6ecb-4da2-8734-a2f3d35cfe8b	Scion of Vitu-Ghazi	auto
 a34c78c6-ffbc-4461-a66d-1253a7aa963b	Fortifying Draught	auto
 a34d1845-e02f-4795-b445-d73366c2baea	Spike Soldier	auto
 a3538a5e-3d08-4c61-bcb4-ef1f5e5b659d	Soul's Might	auto
+a3570093-3c16-42e7-a83d-2ff611a891b5	Roar of Endless Song	auto
 a358fe8f-6ec2-4b42-8851-ef65308ccb1d	Gustrider Exuberant	auto
 a35c2e20-eb90-4132-b65f-be1fcb569819	Watchwolf	auto
 a35e1882-b878-49cf-a06c-be12a06d4977	Arrogant Bloodlord	auto
@@ -12536,6 +12565,7 @@ ac4277d7-d78a-4d6e-8d6d-11f9e56f8ae7	Glorious Decay	auto
 ac46f435-5b25-4b46-b89f-175bca81b9ad	Tegan Jovanka	auto
 ac4e1818-4873-4143-9b99-46f205d006d9	Gongaga, Reactor Town	auto
 ac5427d7-9af9-4f94-a8c3-da019ec0b5c5	Psychic Drain	auto
+ac5487ba-6d6e-47ee-ae29-776e186789cc	Captive Weird // Compleated Conjurer	auto
 ac5a13b1-0725-4978-8c93-cebd76be58ba	Cursebreak	auto
 ac5c2069-0706-4b85-a811-a522db016e3e	Magmaroth	auto
 ac5c2975-6a56-42c7-97c5-6a0e75c000bb	Traverse Eternity	auto
@@ -12720,6 +12750,7 @@ aeaf3ce8-6bdf-4a90-8b81-cdbce0f3bb12	Mirran Banesplitter	auto
 aeb6cb00-e8bd-4610-aa39-29663d9c9160	Esper Cormorants	auto
 aeba5c63-aa80-4f31-90fb-f404c9a3057d	Aphetto Vulture	auto
 aebe0ba5-70b2-406b-b53b-03b12a95c2c2	Crushing Vines	auto
+aebeaf0b-4df1-4c34-919b-740bfab19e56	Sidequest: Raise a Chocobo // Black Chocobo	auto
 aebfdcc0-c5b9-4737-8498-764a5021b087	Graaz, Unstoppable Juggernaut	auto
 aed10a6c-ef93-46a7-a5d7-c9cd2a4fd91a	Atzocan Archer	auto
 aed2d938-125d-49b4-93ac-202b7a37fcc2	Stirge	auto
@@ -13177,6 +13208,7 @@ b4c4fdb9-e034-49c0-9f7f-07e8cae19eb2	Casey Jones, Jury-Rig Justiciar	auto
 b4ca6a20-b1ba-4dee-ae8a-83f8edf360c4	Improbable Alliance	auto
 b4ce2c8f-a19c-461e-8a2e-0ec2bd3ebca3	Ocelot Pride	auto
 b4cf61e5-b2b7-4fb9-addf-db84dec49681	Take Flight	auto
+b4cff81a-0c60-417d-acf9-2170ebdbea14	Grassland Crusader	auto
 b4d6747c-3516-4e71-be30-af007c6b1dc4	Apex Devastator	auto
 b4d970ed-f332-440c-8c2f-8a8a0191410b	Endrider Catalyzer	auto
 b4dbbf56-d7df-4183-bb48-cfc6b4d0468f	Armored Skyhunter	auto
@@ -13765,6 +13797,7 @@ bcd5e175-2ef0-48f4-b9bd-14383dd234e0	Ardoz, Cobbler of War	auto
 bcdd64d7-8414-488b-9b13-d5678d06625f	Harvest Gwyllion	auto
 bce18f34-848e-4dd2-9a38-6084c0695f78	Voyaging Satyr	auto
 bce32541-3bc4-4553-ace2-784a58f164aa	Bog Wreckage	auto
+bce7e45d-b2c5-43aa-91a6-3a3c24f30850	Bruna, the Fading Light	auto
 bce974a2-d9ad-4ef5-bc2e-7aa2833a39f5	Sins of the Father	auto
 bceecc64-96f1-4e7b-8904-0aef90377764	Bedevil	auto
 bcf0ca90-134f-43af-890a-558c5e82974e	Godo's Irregulars	auto
@@ -13958,6 +13991,7 @@ bf0b252d-1295-44e4-bac3-113b5732a2a9	Opposition	auto
 bf0b6800-8e6b-4ccd-8e4d-96e61342f981	Structural Distortion	auto
 bf0c85d7-16a0-46a5-a3a6-5591849bef60	Dripping Dead	auto
 bf0f3d2a-6b6a-4822-888d-1d897a8b5aea	Serpentine Basilisk	auto
+bf0ff4b9-3543-4cfa-bfcd-f9504d27f00f	Herbology Instructor // Malady Invoker	auto
 bf10ce45-c6d6-461e-ab46-06b4205d31fb	Spirit of the Spires	auto
 bf1341dd-41a3-49f6-87ec-63170dde4324	Boseiju, Who Endures	auto
 bf245433-8e3b-47d7-b628-3cdae93c384d	Cresting Mosasaurus	auto
@@ -14669,6 +14703,7 @@ c886eeb5-f86f-48c8-9adb-af13015972b1	Rabid Wombat	auto
 c8877da5-7008-4b47-955e-d205220c91e6	Thalakos Scout	auto
 c8909015-ea49-47cb-8d37-653904f965bb	Seal Away	auto
 c892d28c-4a78-4a7f-b8d5-c3663b819c5e	Deepchannel Duelist	auto
+c8981af1-b0aa-4c19-8520-a7fb59018bc8	Ghostway	auto
 c89cd328-b4cc-4760-8b6c-59e82eed8dac	Wickersmith's Tools	auto
 c8a20fc7-025b-403a-b893-ff5efcbdc9d8	Bloodmad Vampire	auto
 c8a9bdaa-55ef-4baa-9dfa-9068583360f6	Glintwing Invoker	auto
@@ -14879,6 +14914,7 @@ cb7baa46-7963-4d45-9a6e-e3c34db3c0e6	Life's Legacy	auto
 cb7e076c-a695-4c79-9f20-498370c81380	Riptide Turtle	auto
 cb7e451b-a9d2-4f50-9651-b5df34e34d99	Disciples of Gix	auto
 cb7edb5e-3a90-41c7-ae52-dc564086bf22	Teachings of the Kirin // Kirin-Touched Orochi	auto
+cb806239-32bf-4850-be65-239444c347a5	Iname, Life Aspect	auto
 cb814e16-acf7-41d5-a357-1323dcc369f3	Devoted Druid	auto
 cb8ec2e4-8223-4172-8f2c-37c918a573fa	Homeward Path	auto
 cb8f5ee4-285a-4c37-adcb-514b3e4bdad3	Sun Clasp	auto
@@ -14962,6 +14998,7 @@ cc7dcb89-534b-4e86-abd2-8362855e2f66	Vampire's Zeal	auto
 cc7f290f-ca00-4285-9bdb-4b4402444f30	Lord of Atlantis	auto
 cc803d43-cbbe-4964-8077-ba405a741047	Spiraling Duelist	auto
 cc8c1e21-4540-4e74-a513-eb6c17372de1	Within Range	auto
+cc94462f-a207-4fdb-8704-aa979c244cab	Gravepurge	auto
 cc9523da-f48e-49ab-9989-a4031dafb426	Heirloom Auntie	auto
 cc999cf2-c99b-4911-8c52-6cc4a99fcc7b	Emeria, the Sky Ruin	auto
 cc9cbbbc-8b02-42ef-a4d8-e2837e742c88	Wall of Distortion	auto
@@ -15135,6 +15172,7 @@ cecd2f49-8ccb-472d-9cf1-fd0f4d93546d	Summon: Esper Valigarmanda	auto
 ced4538a-4919-4ef8-8bf2-2de9e0388587	Leshrac's Rite	auto
 cedc52eb-66a6-4b43-87f1-9bb9f4d4871e	Lay of the Land	auto
 ceddea59-de47-4ddd-b424-6e1dcb13ab79	Allied Teamwork	auto
+cede233b-4e27-4738-8099-c8e46862ba96	Howlpack Piper // Wildsong Howler	auto
 cedeea30-b580-4ea7-bbc3-7358fed8ae61	Gretchen Titchwillow	auto
 cee06ea6-8bad-4858-b78e-04879a825bbe	Neurok Stealthsuit	auto
 cee3d8e5-f26f-4f47-8a7b-9ac07ebf9025	Cat Warriors	auto
@@ -15464,6 +15502,7 @@ d311154b-4742-49e5-9b65-4de2d3e0d50b	Militia's Pride	auto
 d3168d01-12ea-4a93-9519-82a3544b5bf6	Nimana Skitter-Sneak	auto
 d31fd12f-b4dd-4bc3-ace4-703dabd0f607	Aven Interrupter	auto
 d32a32d2-203d-4be1-8a33-e037747053c7	Sustenance	auto
+d32c6f64-c4b0-4451-8986-a0abc1fc2bb3	Descent of the Dragons	auto
 d32c9439-4c97-412b-83cc-6d9acb48be3c	Exhibition Tidecaller	auto
 d32cf19d-a974-4161-851d-dcbf37069e26	Umara Entangler	auto
 d32f570a-3738-4a9d-845f-6c7892b69991	Screaming Phantom	auto
@@ -15549,6 +15588,7 @@ d432857f-cff6-421e-949b-ce2f65854e1d	Expedition Champion	auto
 d43f5977-0532-4653-bc57-ce29f9a531c9	Blazing Rootwalla	auto
 d43f813b-3607-4bc3-b996-3dbad6977bd8	Shinen of Stars' Light	auto
 d4409b15-b9f8-4bdb-9857-5cd70a0d3193	Nantuko Calmer	auto
+d4424585-9564-4ec2-8267-3f5438e1f29e	Gallifrey Falls // No More	auto
 d445a584-98e7-4501-bb20-e76c9cafa757	Zuko, Avatar Hunter	auto
 d4556b82-f96e-4f88-a885-3e84afdb98a1	Feral Maaka	auto
 d459b3f5-a18c-4c17-a855-dc147f7c2161	Spider-Girl, Legacy Hero	auto
@@ -16955,6 +16995,7 @@ e7604cd9-d00d-4957-82c9-46a7cdb88209	Shalai and Hallar	auto
 e7645ac4-6e05-426a-a62d-a33b30c33102	Baleful Beholder	auto
 e766a5eb-684b-4939-b164-6093d15600c9	Amphin Cutthroat	auto
 e766b774-eaf3-41ce-bc23-fd29fd22bc39	Evanescent Intellect	auto
+e76a1371-76c8-46dd-ba43-87fb0ab940d4	Pallid Mycoderm	auto
 e76ae81f-729c-4def-ae83-6870a696cbe8	Disruptor of Currents	auto
 e77923b9-7c72-4cc3-96dd-084908593a98	Vine Kami	auto
 e787ec12-ba0f-4a85-af6b-422423c90155	Haunted Library	auto
@@ -17179,6 +17220,7 @@ ea30f395-86fc-444f-8c9e-b9876287084e	Unraveling Mummy	auto
 ea34ec71-2f3b-4119-937d-4629cbf7ac5e	Glint-Sleeve Siphoner	auto
 ea384b0d-3091-4d50-b15f-1f6763647b7c	Crusader of Odric	auto
 ea4052bc-cd37-467c-9fba-3f1ed537b781	Unchecked Growth	auto
+ea405cb4-a21b-4a26-98f3-251e65ea2aef	Blightreaper Thallid // Blightsower Thallid	auto
 ea43372f-b0a7-4d1b-be3e-a4a738b06d59	Mind Games	auto
 ea4c5b8f-a5ff-47dd-8e47-5ae7b21926b4	Fountainport Bell	auto
 ea4d30c7-7c39-46d5-9b71-a7ebc3e219a1	Daggerback Basilisk	auto
@@ -17819,6 +17861,7 @@ f2933616-211b-4d3f-8064-2be61c26079a	Mnemonic Wall	auto
 f293da27-e42d-4e87-8b61-d3c27e4c6d71	Burrowguard Mentor	auto
 f297648b-0dda-4c58-a3eb-fdabdfb42177	Heron of Hope	auto
 f29dc596-2121-4421-8463-15f6c2e8b9b3	Rogue's Passage	auto
+f2a54e85-dd8b-462c-a811-c9553dc349a5	Bloodline Necromancer	auto
 f2b284cd-fa12-4ba1-b297-80105bb48fde	Hobblefiend	auto
 f2b4f37b-270b-4746-83b3-51ff88ee3491	Sulfurous Blast	auto
 f2c19fba-9b06-461f-bb5e-e827ba41204d	Groundskeeper	auto
@@ -17853,6 +17896,7 @@ f30f17f0-bd2d-4f10-9739-111917acc100	Glissa's Scorn	auto
 f3179c3c-7e53-44d2-b579-b9e677efe9d9	Castle	auto
 f31bb2b4-061c-4ba6-9f91-374f40fe6b05	Thoughtbind	auto
 f3229980-994e-4492-be98-267b781614c1	Kei Takahashi	auto
+f325fd7a-dcae-4892-adf5-de9893a23ac5	Learn from the Past	auto
 f3264224-43a4-4c6b-b363-2d147687dfc1	Initiate's Companion	auto
 f328012f-4696-47bb-ab43-247bdcb13f03	Dragoon's Wyvern	auto
 f328dfb1-0737-478b-bd40-dfcb9a35e5a5	Brigone, Soldier of Meletis	auto
@@ -18543,6 +18587,7 @@ fc5d3341-cbce-49e5-93cc-8add92479dca	Bad Moon	auto
 fc5e42b5-4da2-4777-828b-138c0a5d234f	Fire Sprites	auto
 fc6278e5-7eb1-4590-880e-fe9efa0ec4d9	Veil of Birds	auto
 fc728cd7-2b5b-45f3-896a-a45648bcb61d	Baron Sengir	auto
+fc734a75-93bf-448b-b347-810ae835fe49	Archangel's Light	auto
 fc74f6a6-9064-4e1b-8dc1-446192bbc448	Sage of the Beyond	auto
 fc759e09-34b2-4004-8474-a6500dd1280c	Morgue Thrull	auto
 fc75cfec-e1f6-4cb5-8a3c-2f7b2c39c03f	Smaug, the Great Calamity // Spew Flame	auto
@@ -18559,6 +18604,7 @@ fc988ce3-0cad-41a5-8f13-656caca732df	Shivan Wurm	auto
 fc9ec820-4245-4a96-b009-5308a818ca58	Watery Grave	auto
 fcae9e87-50af-46b4-ab48-42ed92985e10	Lady Orca	auto
 fcb03c54-5b9a-428d-bbf6-ef8977770c8d	Anoint	auto
+fcb0c7db-bd07-4c25-b7f8-b6c207e4f6be	Brago, King Eternal	auto
 fcb1caea-e1ac-48f0-a67a-d4aadad490d9	The Masters of Evil	auto
 fcb34e92-f991-401c-a494-c2919083bf9e	Veteran Armorsmith	auto
 fcb35d42-bcd2-427c-9640-ff3602b79912	Vigorbloom Annex	auto

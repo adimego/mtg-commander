@@ -20,7 +20,7 @@ export function exec_damage(g: Game, ctx: ResCtx, e: Effect, key: string, env: E
       return true;
     }
 
-    case 'destroy': { let nDes = (ctx.ans['destroyed'] as number) ?? 0; for (const c of onBf(g, e.who ? who() : tc ? [tc] : [])) if (destroy(g, c, 'dies', { noRegen: e.kind === 'noRegen' })) nDes++; ctx.ans['destroyed'] = nDes; return true; }
+    case 'destroy': { let nDes = (ctx.ans['destroyed'] as number) ?? 0; for (const c of onBf(g, e.who ? who() : tc ? [tc] : [])) { const dCtl = ctl(c); if (destroy(g, c, 'dies', { noRegen: e.kind === 'noRegen' })) { nDes++; ((ctx.ans['destroyedCtl'] ??= []) as number[]).push(dCtl); } } ctx.ans['destroyed'] = nDes; return true; } // Phase 4a: remember each destroyed permanent's controller
 
     case 'dmgPlayerAndCreatures': { const k = n(); const t = ctx.item.targets?.[0]; let pid = t?.player; let wc: Card | undefined; if (t?.card !== undefined) { wc = findCard(g, t.card); pid = wc?.owner; } if (pid === undefined) return true;
       if (wc) dealDamage(g, ctx.item.sourceId, src, { card: wc }, k); else dealDamage(g, ctx.item.sourceId, src, { player: pid }, k);
