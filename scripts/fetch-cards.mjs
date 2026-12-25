@@ -1,3 +1,4 @@
+import { compactCardEntry } from './compact-images.mjs';
 // Builds src/data/cards.json + decks.json from the Scryfall API.
 // Only real cards whose Oracle text the engine implements exactly. Abilities are declared here as data (see SPEC).
 // Run: npm run fetch:cards   (rate-limited ~8 req/s, User-Agent set, final data via /cards/collection batches)
@@ -122,6 +123,6 @@ const decks = DECKS.map(d => {
   return { id: d.id, name: d.name, commander: slug(d.commander), cards: list };
 });
 const used = new Set(decks.flatMap(d => [d.commander, ...d.cards]));
-writeFileSync(new URL('../src/data/cards.json', import.meta.url), JSON.stringify(out.filter(c => used.has(c.id)), null, 1));
+writeFileSync(new URL('../src/data/cards.json', import.meta.url), JSON.stringify(out.filter(c => used.has(c.id)).map(compactCardEntry), null, 1));
 writeFileSync(new URL('../src/data/decks.json', import.meta.url), JSON.stringify(decks, null, 1));
 console.log(used.size, 'cards;', decks.map(d => `${d.name}: ${d.cards.length + 1} cards, ${d.cards.filter(x => byName[Object.keys(SPEC).find(n => slug(n) === x)]).length} staples`).join('; '));

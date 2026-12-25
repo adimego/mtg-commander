@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { compileScry } from '../src/import/classify';
 import type { ScryCard } from '../src/import/scryfall';
 import { loadPrecons } from '../src/import/precons';
-import zurgoData from '../src/data/zurgo.json';
+import { zurgoData } from '../src/data/deckData';
 import { activate, answerDecision, canActivate, canCast, castSpell, chooseTriggerTargets, costOf, ctr, dealDamage, declareAttackers, declareBlockers, DECKS, def, destroy, enter, findCard, flipFace, flushTriggers, gainLife, hasKw, isType, layer, loseLife, matches, newGame, offBfEff, pass, power, startGame, toughness, registerCards } from '../src/engine/engine';
 import type { Decision, Game, Card, CardDef } from '../src/engine/engine';
 import { tick } from '../src/engine/controller';

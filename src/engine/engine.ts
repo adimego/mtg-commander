@@ -1,6 +1,7 @@
 import { p3aDefilerMax, p3aLifePipChoices, p3aPitchCands } from './rules/cast-choices';
 export { p3aDefilerMax, p3aLifePipChoices, p3aPitchCands };
-import cardData from '../data/cards.json';
+import cardDataRaw from '../data/cards.json';
+import { expandCardImages } from '../import/imageRefs';
 import deckData from '../data/decks.json';
 import { COLORS } from './types';
 import type { CEFx, Color, ManaSym, Cost, TargetSpec, Filter, TSlot, Amt, Ref, PRef, Cond, TokenSpec, Effect, ActAbility, TriggerDef, CardDef, DeckDef, Modes, ManaAbility, Static, Replacement } from './types';
@@ -39,6 +40,7 @@ export type { ActOpts, CastOpts } from './rules/cast';
 export type { TCtx } from './rules/targeting';
 export type { PayOpts, Payment, Spend } from './rules/mana';
 
+const cardData = expandCardImages(cardDataRaw as unknown as Record<string, unknown>[]);
 export const CARDS: Record<string, CardDef> = Object.fromEntries((cardData as unknown as CardDef[]).map(c => [c.id, c]));
 /** What an opponent is allowed to see. */
 const FACE_DOWN_VIEW: CardDef = { id: 'face-down', name: 'Face-down creature', types: ['Creature'], cost: { generic: 0 }, colors: [], power: 2, toughness: 2, text: 'A 2/2 colorless creature with no name, no abilities, and no mana cost.', typeLine: 'Creature' };

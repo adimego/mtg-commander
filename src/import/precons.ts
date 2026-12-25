@@ -1,8 +1,5 @@
 /** Official preconstructed Commander decks (exact Wizards decklists, see scripts/fetch-precons.mjs), compiled from Oracle text. */
-import data from '../data/precons.json';
-import namor from '../data/namor.json';
-import zurgo from '../data/zurgo.json';
-import krenko from '../data/krenko.json';
+import { preconsData as data, namorData as namor, zurgoData as zurgo, krenkoData as krenko } from '../data/deckData';
 import { classify, images } from './classify';
 import type { ScryCard } from './scryfall';
 import { registerCards, registerDeck } from '../engine/engine';

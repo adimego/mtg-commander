@@ -46,7 +46,7 @@ const HERO = () => card('PM Hero', 'Creature — Human Hero', '{G}', '', { power
 const LAND = () => card('Forest', 'Basic Land — Forest', '', '({T}: Add {G}.)');
 const lib = (g: Game, pid: number, ...ds: CardDef[]) => { for (const d of ds) g.players[pid].library.push(mk(g, pid, d)); }; // last = top
 
-import PREJ from '../src/data/precons.json';
+import { preconsData as PREJ } from '../src/data/deckData';
 const PRE = PREJ as unknown as { cards: Record<string, ScryCard> };
 /** Compile a real precon card from its Oracle text; it must be fully supported. */
 function pc(name: string): CardDef {
