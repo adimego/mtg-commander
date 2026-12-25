@@ -1,5 +1,6 @@
 import { AI, CARDS, COLORS, FACE_DOWN_RULES, acted, addCounters, amt, answerDecision, anyFlash, attackers, canTapNow, cmc, condOk, continueRes, costOf, creatures, ctl, ctlCommander, ctr, def, describeTarget, discardCard, emit, emitTargeted, enter, exileCard, findCard, flashSpellOk, flipFace, frontDef, frontFace, hasKw, hasPStatic, hideMorphSpell, hooksReady, isCommander, isPermanentCard, isType, isTypeOrSub, layer, liveSources, locate, log, loseLife, matches, moveCard, nm, oppIds, opponents, overloadId, pathScry, pay, payPlan, planPayment, power, putInGy, sacrifice, slotOf, slotTargets, slotsFillable, subtypes, toughness, validSlot, withFused } from '../engine';
 import { recordMove } from './zone-events';
+import { poolPop, provIs } from './mana-prov';
 import type { ActAbility, Card, CardDef, Cost, Effect, Filter, Game, Modes, PRef, Payment, Pending, Player, Ref, StackItem, TCtx, TSlot, Target, TriggerDef } from '../engine';
 
 // ---------------- casting & abilities ----------------
@@ -121,7 +122,7 @@ function takeAssist(g: Game, pid: number, n: number) {
   let left = n;
   for (const q of g.players) {
     if (q.id === pid || q.lost || left <= 0) continue;
-    while (left > 0 && q.pool.length) { q.pool.pop(); left--; }
+    while (left > 0 && q.pool.length) { poolPop(q); left--; }
   }
   if (n - left > 0) log(g, `Assist: other players pay {${n - left}}.`);
   return left === 0;
@@ -497,7 +498,8 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
   const dmDisc = z === 'graveyard' && !!d.gyDiscard && !c.mayPlay; if (dmDisc && !p.hand.some(x => x !== c)) return false;
   c.altPaid = !!(o.useAlt && d.altCost);
   if (altUsed && !d.altCost) { const fs = foretoldSrc(g, pid, c, o.x); if (fs) fs.foretoldUsedT = g.turn; }
-  if (!o.exileAlt) payPlan(g, p, plan); if (o.useAlt && d.altCost) payAltCost(g, p, c, d.altCost, o); if (assistNeed) takeAssist(g, pid, assistNeed); c.convokedBy = plan.conv?.map(x => x.uid); if (z === 'exile') emit(g, 'playExile', { player: pid }, c);
+  const prov2c: (import('./mana-prov').ManaProv | undefined)[] = [];
+  if (!o.exileAlt) { payPlan(g, p, plan); prov2c.push(...((plan as Payment).spentProv ?? [])); } if (o.useAlt && d.altCost) payAltCost(g, p, c, d.altCost, o); if (assistNeed) takeAssist(g, pid, assistNeed); c.convokedBy = plan.conv?.map(x => x.uid); if (z === 'exile') emit(g, 'playExile', { player: pid }, c);
   if (d.gift === 'card' || d.gift === 'fish') {
     const to = o.gift === false ? undefined : (typeof o.gift === 'number' ? o.gift : opponents(g, pid)[0]?.id);
     if (to !== undefined) { c.giftPromised = true; c.giftTo = to; log(g, `${p.name} promises a gift to ${g.players[to].name}.`); }
@@ -605,7 +607,7 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
     for (const uid of o.splice) {
       const sc = p.hand.find(x => x.uid === uid); const sd = sc && def(sc).splice;
       if (!sc || !sd) continue;
-      if (!pay(g, p, sd.cost)) continue;
+      if (!pay(g, p, sd.cost)) continue; prov2c.push(...(p.lastSpentProv ?? []));
       spliceFx.push(...(def(sc).spell?.effects ?? []));
       log(g, `${p.name} splices ${nm(sc)} onto ${d.name}.`);
     }
@@ -617,7 +619,7 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
   const item: StackItem = { costSacs: extraSac ? [extraSac] : undefined, id: g.nextUid++, kind: 'spell', controller: pid, sourceId: c.id, sourceUid: c.uid, card: c, effects, targetSpec: d.spell?.target, target: targets.find(Boolean), targets, tslots: slots, modes: o.entwine && d.spell?.modes ? d.spell.modes.list.map((_, i) => i) : modes, modeDef: d.spell?.modes, x: o.x ?? 0, kicked: !!o.kicked || !!o.blightPaid, blightPaid: !!o.blightPaid || undefined, flashback: fb || undefined, rebound: z === 'hand' && !!d.rebound && !prepSrc || undefined, label: o.morph ? 'Face-down creature' : d.name, uncounterable: o.morph ? undefined : (d.uncounterable || plan.tags?.some(tg => tg.includes('*Unc')) || (p.nextUncT === g.turn) || undefined), faceDown: o.morph || undefined, evCard: extraSac, spentCols: (plan.cols ?? (['W','U','B','R','G'] as const).filter(k => (cost[k] ?? 0) > 0)).length }; item.spentColors = plan.cols ?? (['W','U','B','R','G'] as const).filter(k => (cost[k] ?? 0) > 0);
   delete c.onAdv; delete c.foretold; delete c.plotted; c.kicked = !!o.kicked; c.dashed = !!o.dash; c.offspringPaid = !!o.offspring; c.blitzed = !!o.blitz; c.bargained = !!o.bargain || !!c.bargained; c.protoCast = !!o.prototype || undefined; c.x = o.x ?? 0; item.buyback = !!o.buyback; c.teamwork = !!team; item.teamwork = !!team; item.event = { player: pid, spent };
   if (d.aftermath) item.awayTo = 'exile';
-  g.stack.push(item); if (p.b4gFenrirT === g.turn && d.types.includes('Creature')) { delete p.b4gFenrirT; c.b4gFenrirC = true; } emitTargeted(g, item); c.spentCols = item.spentCols; c.spentColors = item.spentColors; if (p.solarGrantT === g.turn && isType(c, 'Artifact')) { c.gainedSunburst = true; delete p.solarGrantT; log(g, `${nm(c)} gains sunburst.`); }
+  g.stack.push(item); if (p.b4gFenrirT === g.turn && d.types.includes('Creature')) { delete p.b4gFenrirT; c.b4gFenrirC = true; } emitTargeted(g, item); c.spentCols = item.spentCols; c.spentColors = item.spentColors; item.spentProv = prov2c; c.spentProv = prov2c; if (p.solarGrantT === g.turn && isType(c, 'Artifact')) { c.gainedSunburst = true; delete p.solarGrantT; log(g, `${nm(c)} gains sunburst.`); }
   const tdesc = targets.filter(Boolean).map(t => describeTarget(g, t)).join(', ');
   log(g, `${p.name} casts ${prepSrc ? 'a copy of ' : ''}${o.morph ? 'a face-down creature' : d.name}${o.warp ? ' for its warp cost' : ''}${o.impending ? ' for its impending cost' : ''}${o.x ? ` (X=${o.x})` : ''}${o.kicked ? ' (kicked)' : ''}${fb ? ' with flashback' : ''}${tdesc ? ` targeting ${tdesc}` : ''}${fromCmd ? ` from the command zone (tax ${2 * (p.casts[c.id] - 1)})` : ''}.`);
   delete c.fbT;
@@ -632,6 +634,7 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
   if (pub.types.includes('Sorcery')) p.spells.insS = (p.spells.insS ?? 0) + 1;
   emit(g, 'cast', { player: pid, mv: cmc(pub), spent, nth: { ...p.spells, 'ins:instantorsorcery': p.spells.ins, 'ins:instant': p.spells.insI ?? 0, 'ins:sorcery': p.spells.insS ?? 0 } }, c);
   { const Q = p as Player & { b4gMv?: { turn: number; list: { uid: number; mv: number }[] } }; if (Q.b4gMv?.turn !== g.turn) Q.b4gMv = { turn: g.turn, list: [] }; Q.b4gMv.list.push({ uid: c.uid, mv: cmc(pub) + (d.cost.x ? (o.x ?? 0) * (typeof d.cost.x === "number" ? d.cost.x : 1) : 0) }); }
+  if (prov2c.some(pv => provIs(pv, 'treasure')) && p.p2cTreasFirst?.turn !== g.turn) p.p2cTreasFirst = { turn: g.turn, uid: c.uid };
   c.spentCast = spent; if (pub.name === 'Approach of the Second Sun') p.approachCasts = (p.approachCasts ?? 0) + 1;
   if (!o.morph) for (const t of d.triggers ?? []) if (t.on === 'x' && t.ev === 'castSelf') { const pd: Pending = { controller: pid, sourceId: c.id, sourceUid: c.uid, trig: t, event: { player: pid }, evCard: c }; g.pending.push(pd); if (!pub.colors.length) for (const a of p.battlefield) if (def(a).colorlessTrigTwice) { g.pending.push({ ...pd, event: { ...pd.event } }); log(g, `${nm(a)}: ${d.name}'s ability triggers an additional time.`); } }
   if ((o.squad ?? 0) > 0) c.squadN = o.squad;
@@ -768,6 +771,7 @@ export function activate(g: Game, pid: number, uid: number, i: number, opt?: Tar
   if (!checkTargets(g, pid, slots, ts, active, { srcId: c.id, srcUid: c.uid, xVal: o.x ?? 0 })) return false;
   // costs
   const forgeFree = !!a.equip && forgeFreeOk(g, pid);
+  p.lastSpentProv = [];
   if (a.equip) { if (p.equipActT !== g.turn) { p.equipActT = g.turn; p.equipActN = 0; } p.equipActN = (p.equipActN ?? 0) + 1; }
   if (a.mana && !forgeFree) { const cost = { ...a.mana, generic: a.mana.generic + (a.mana.x ?? 0) * (o.x ?? 0) + wardCost(g, pid, ts) + merfolkTax(g, pid, ts, 'taxAct'), life: (a.mana.life ?? 0) + wardLifeCost(g, pid, ts), x: 0 }; if (def(c).equipColorLess && a.equip) { const tgt = ts.map(t => t?.card !== undefined ? findCard(g, t.card) : undefined).find(x => x && isType(x, 'Creature')); cost.generic = Math.max(0, cost.generic - (tgt ? def(tgt).colors.length : 0)); } if (a.lessLegend) cost.generic = Math.max(0, cost.generic - p.battlefield.filter(x => def(x).legendary && isType(x, 'Creature')).length); if (a.equip && p.battlefield.filter(x => isType(x, 'Artifact')).length >= 3 && liveSources(g).some(s => ctl(s) === pid && (def(s).statics ?? []).some(st => st.k === 'equip0Metalcraft'))) cost.generic = 0; cost.generic = Math.max(0, cost.generic - actLessCut(g, pid, c, a, cost)); if (a.powerUp && c.enteredTurn === g.turn) reduceByManaCost(cost, def(c).cost); if (!pay(g, p, cost, { exclude: a.tap ? c.uid : undefined, wb: a.wb, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined, b4eAny: !!(a as ActAbility & { b4eAny?: boolean }).b4eAny }, prefer: o.prefer })) return false; }
   else if ((wardCost(g, pid, ts) || wardLifeCost(g, pid, ts) || merfolkTax(g, pid, ts, 'taxAct')) && !pay(g, p, { generic: wardCost(g, pid, ts) + merfolkTax(g, pid, ts, 'taxAct'), life: wardLifeCost(g, pid, ts) }, { exclude: a.tap ? c.uid : undefined, spend: { act: c, onlyColor: a.spendChosen ? (c.chosenColor ?? 'X') : undefined, b4eAny: !!(a as ActAbility & { b4eAny?: boolean }).b4eAny }, prefer: o.prefer })) return false;
@@ -806,6 +810,7 @@ export function activate(g: Game, pid: number, uid: number, i: number, opt?: Tar
   if (a.exileSelf && !p.exile.includes(c)) { if (p.graveyard.includes(c)) { p.graveyard = p.graveyard.filter(x => x !== c); p.exile.push(c); log(g, `${nm(c)} is exiled.`); emit(g, 'leaveGy', { player: pid, from: 'graveyard' }, c); } else if (p.battlefield.includes(c)) exileCard(g, c); }
   if (a.exert) { c.skipUntap = pid; log(g, `${nm(c)} is exerted.`); }
   if (a.manaAb) { item.manaTap = !!a.tap; g.res = { item, i: 0, ans: {}, chosen: [], created: [], mana: true }; continueRes(g); emit(g, 'tappedForMana', { player: pid, mana: g.lastMana }, c); emit(g, 'activate', { player: pid, kind: 'manaAb' }, c); if (g.winner === null && !g.decision) { /* mana abilities don't pass priority */ } return true; }
+  item.spentProv = [...(p.lastSpentProv ?? [])];
   g.stack.push(item); emitTargeted(g, item);
   hooksReady().onActivated(g, item);
   emit(g, 'activate', { player: pid, amount: item.id }, c);

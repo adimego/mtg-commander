@@ -50,7 +50,7 @@ const lands = (g: Game, pid: number, n: number, color = 'W') => { for (let i = 0
 const LAND = (col: string) => { const d = mkDef(`B4G ${col} land`, { types: ['Land'], mana: [{ add: [col === 'C' ? 'ANY' : col] }] } as never); registerCards([d]); return d; };
 const mana = (g: Game, pid: number, colors: string[]) => { for (const c of colors) g.players[pid].pool.push(c as never); };
 const NAMES: string[] = (officialB4g as ScryCard[]).map(c => c.name);
-const DEFER = new Set(["Brass's Tunnel-Grinder // Tecutlan, the Searing Rift", "Ardenn, Intrepid Archaeologist", "Timely Ward", "Phyrexian Obliterator", "Gix, Yawgmoth Praetor", "Rise of the Witch-king", "Palantír of Orthanc"]);
+const DEFER = new Set(["Ardenn, Intrepid Archaeologist", "Timely Ward", "Phyrexian Obliterator", "Gix, Yawgmoth Praetor", "Rise of the Witch-king", "Palantír of Orthanc"]);
 const cast = (g: Game, pid: number, d: CardDef, targets: Card[] = []) => { const c = mk(g, pid, d); g.players[pid].hand.push(c); const ok = castSpell(g, pid, c.uid, { targets: targets.map(t => ({ card: t.uid })) }); return { c, ok }; };
 const hand = (g: Game, pid: number, d: CardDef) => { const c = mk(g, pid, d); g.players[pid].hand.push(c); return c; };
 const names = (cs: Card[]) => cs.map(c => def(c).name);

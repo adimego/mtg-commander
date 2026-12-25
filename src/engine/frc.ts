@@ -7,6 +7,7 @@ import { millCount, putInGy,
 } from './engine';
 
 import type { FrcApi } from './core/registry';
+import { poolAdd } from './rules/mana-prov';
 export type { FrcApi };
 /** Incubator // Phyrexian, the double-faced incubate token. Both faces stay linked so a copy of either face can still transform. */
 const INCUBATOR_ID = 'tok-incubator';
@@ -96,7 +97,7 @@ export function runFrc(kind: string | undefined, a: FrcApi): boolean {
     case 'filterMana': {
       const opts = (e.text ?? '').split('|').map(s => s.toUpperCase());
       const pick = opts.length === 1 ? opts[0] : ask<string>(key, { pid: me, kind: 'color', options: opts, text: `${srcName}: add one — ${opts.join(', ')}.` });
-      once('m', () => { for (const s of [...pick.matchAll(/\{([WUBRG])\}/g)].map(m => m[1])) P.pool.push(s); log(g, `${P.name} adds ${pick}.`); });
+      once('m', () => { for (const s of [...pick.matchAll(/\{([WUBRG])\}/g)].map(m => m[1])) poolAdd(P, s, locate(g, ctx.item.sourceUid)?.c); log(g, `${P.name} adds ${pick}.`); });
       return true;
     }
     case 'remTime': {

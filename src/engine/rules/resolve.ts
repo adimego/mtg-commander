@@ -8,6 +8,7 @@ import { putStackCopy, copyStackEvent, applyCopyPlus } from './copies';
 import { exec_control_flow } from './effects/control-flow';
 import { AI, CARDS, COLORS, G_, LAND_TYPES, MONARCH_SRC, addCounters, addPlayerCounters, addTempRepl, alive, applyControlAura, applyLeylineLuck, applyToGyRepl, askAtkTax, atkTaxPend, attackers, becomeCopy, bloodletterMul, canCast, castSpell, changeControl, checkState, cmc, cmdAnswer, cmdHLToCommand, cmdHandLibResolve, cmdHandLibScan, cmdZoneOf, colorPips, condOk, copyModId, createToken, creatures, ctl, ctr, dealDamage, declareAttackers0, def, describeTarget, destroy, devotionTo, discardCard, draw, emit, engineHooks, enter, exileCard, expandManaSym, findAny, findCard, flipFace, flushTriggers, frontDef, frontFace, gainLife, givePriority, hasKw, hasPStatic, inst, isCommander, isPermanentCard, isType, isTypeOrSub, layer, leaveCleanup, legalTargets, lifeLocked, liveSources, locate, log, lose, loseLife, manaAvailable, manaMult, manaTag, manifestCard, matches, millCount, moveCard, nextLeyline, nextTs, nm, oppIds, opponents, partyCount, pay, planPayment, power, proliferateChoose, putInGy, rand, sacrifice, scriptRunners, shuffle, slotOf, slotTargets, spellSlots, subtypes, toGraveyardOrCommand, tokEnter, tokLeave, toughness, valgavothExile, validSlot, valueOf, winGame } from '../engine';
 import type { Amt, CE, Card, Player, CardDef, Color, Cost, Decision, Effect, Filter, Game, ManaSym, PRef, Payment, Ref, ResCtx, StackItem, TCtx, Target, TokenSpec, Watch } from '../engine';
+import { poolAdd, provIs } from './mana-prov';
 
 // ---------------- resolution ----------------
 const WAIT = { wait: true };
@@ -345,7 +346,21 @@ export function amt(g: Game, ctx: ResCtx, a: Amt | undefined): number {
     return pls.reduce((s, pid) => s + g.players[pid][a.zone ?? 'battlefield'].filter(c => matches(g, c, a.count, me, ctx.item.sourceUid)).length, 0);
   }
   if ('pow' in a || 'tough' in a) { const r = 'pow' in a ? a.pow : (a as { tough: Ref }).tough; const c = refCards(g, ctx, r)[0]; const lki = r === 'self' && !c ? ctx.item.srcLki : undefined; if (!c && !lki) return 0; const onBf = c && findCard(g, c.uid); const v = onBf ? ('pow' in a ? power(g, c!) : toughness(g, c!)) : (c?.lki ?? lki ?? { p: def(c!).power ?? 0, t: def(c!).toughness ?? 0 })['pow' in a ? 'p' : 't']; return Math.max(0, v); }
-  if ('mv' in a) { const c = refCards(g, ctx, a.mv)[0]; return c ? cmc(def(c)) : 0; }
+  if ('mv' in a) {
+    // Phase 2c: a spell's mana value includes the chosen X, and a countered spell target is found via the stack item or its last known card.
+    const tm = typeof a.mv === 'string' ? /^t(\d+)$/.exec(a.mv) : null;
+    const tt = tm ? (ctx.item.targets ?? (ctx.item.target ? [ctx.item.target] : []))[+tm[1]] : undefined;
+    if (tt?.stack !== undefined) {
+      const si = g.stack.find(x => x.id === tt.stack);
+      const c = si?.card ?? (tt.card !== undefined ? locate(g, tt.card)?.c : undefined) ?? (ctx.ans['p2cTgt' + tm![1]] as Card | undefined);
+      if (!c) return 0;
+      const xs = def(c).cost.x;
+      return cmc(def(c)) + (xs ? (si?.x ?? c.x ?? 0) * (typeof xs === 'number' ? xs : 1) : 0);
+    }
+    const c = refCards(g, ctx, a.mv)[0];
+    if (c && a.mv === 'ev' && def(c).cost.x) { const si = g.stack.find(x => x.kind === 'spell' && x.card?.uid === c.uid); const xs = def(c).cost.x; return cmc(def(c)) + (si?.x ?? c.x ?? 0) * (typeof xs === 'number' ? xs : 1); }
+    return c ? cmc(def(c)) : 0;
+  }
   if ('cards' in a) return refPlayers(g, ctx, a.pl).reduce((s, pid) => s + g.players[pid][a.cards].filter(c => matches(g, c, a.f, me)).length, 0);
   if ('life' in a) return refPlayers(g, ctx, a.life).reduce((s, pid) => s + g.players[pid].life, 0);
   if ('mul' in a) return a.mul * amt(g, ctx, a.of);
@@ -372,6 +387,7 @@ export function amt(g: Game, ctx: ResCtx, a: Amt | undefined): number {
   if ('uniqLands' in a) return new Set(g.players[me].battlefield.filter(c => isType(c, 'Land')).map(c => def(c).name)).size;
   if ('spells' in a) return g.players[me].spells?.turn === g.turn ? g.players[me].spells.n : 0;
   if ('mvMaxCmd' in a) return Math.max(0, ...g.players[me].command.map(c => cmc(def(c))), ...g.players[me].battlefield.filter(c => isCommander(g, c)).map(c => cmc(def(c))));
+  if ('p2cSpentFrom' in a) { const spell = ctx.item.kind === 'spell' ? ctx.item.card : undefined; const cand = [spell, srcOf(g, ctx), ctx.item.evCard, ctx.item.card].find(x => !!x?.spentProv); return (cand?.spentProv ?? []).filter(pv => provIs(pv, a.p2cSpentFrom)).length; }
   if ('spentCols' in a) return (ctx.item.spentCols ?? ctx.item.x ?? 0) as number;
   if ('diedYou' in a) return g.players[me].diedT === g.turn ? g.players[me].diedN ?? 0 : 0;
   if ('powSum' in a) return g.players[me].battlefield.filter(c => matches(g, c, a.powSum, me)).reduce((s, c) => s + power(g, c), 0);
@@ -534,7 +550,7 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       once('h', () => { for (const u of ids) { const c = P.exile.find(y => y.uid === u); if (c) moveCard(g, c, 'hand'); } }); break; }
     case 'photon': { const k0 = `n:${key}`; if (!(k0 in ctx.ans)) ctx.ans[k0] = ctx.item.event?.amount ?? 0; const n0 = ctx.ans[k0] as number; if (!n0) break;
       const col = ask<string>(g, ctx, key, { pid: me, kind: 'color', options: COLORS, text: `${srcName}: add ${n0} mana of any one color (kept until end of turn).` });
-      once('m', () => { for (let i = 0; i < n0; i++) P.pool.push(`${col}@keep`); P.keepT = g.turn; log(g, `${P.name} adds ${n0} {${col}} (kept until end of turn).`); }); break; }
+      once('m', () => { for (let i = 0; i < n0; i++) poolAdd(P, `${col}@keep`, srcOf(g, ctx)); P.keepT = g.turn; log(g, `${P.name} adds ${n0} {${col}} (kept until end of turn).`); }); break; }
     case 'jail': once('x', () => { const c = onBf(g, refCards(g, ctx, 't0'))[0]; if (!c) return; exileCard(g, c); if (locate(g, c.uid)?.zone === 'exile') (g.jail ??= []).push({ uid: c.uid, by: me }); }); break;
     case 'torch': once('x', () => { const v = ctx.item.event?.player; const k = ctx.item.event?.amount ?? 0; if (v === undefined || !k || !opponents(g, me).some(o => o.id === v)) return; for (const o of opponents(g, me)) if (o.id !== v) { dealDamage(g, ctx.item.sourceId, findCard(g, ctx.item.sourceUid), { player: o.id }, k); } }); break;
     case 'sheHulk': once('x', () => { const c = ctx.item.evCard && findCard(g, ctx.item.evCard.uid); if (!c) return; const k = (c.blockedBy ?? []).filter(u => findCard(g, u)).length; if (k) addCounters(g, c, '+1/+1', k); }); break;
@@ -565,7 +581,7 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       once('o', () => { draw(g, v, 1); const al = g.players.filter(q => !q.lost).map(q => q.id); const i = al.indexOf(v), j = al.indexOf(g.active); const k = i === j ? al.length : (i - j + al.length) % al.length; (g.players[v].noAtkVs ??= []).push({ pid: me, t: g.turn + k }); log(g, `${g.players[v].name} draws a card and can't attack ${P.name} next turn.`); }); break; }
     case 'surfer': once('x', () => { const v = ctx.item.event?.player; const c = onBf(g, refCards(g, ctx, 't0'))[0]; if (v === undefined || !c) return; const al = g.players.filter(q => !q.lost).map(q => q.id); const i = al.indexOf(me), j = al.indexOf(g.active); const k = i === j ? al.length : (i - j + al.length) % al.length; c.mustAtk = { pid: v, t: g.turn + k }; log(g, `${nm(c)} must attack ${g.players[v].name} each combat until the end of ${P.name}'s next turn.`); }); break;
     case 'galvanic': once('x', () => { (g.nextIS ??= []).push({ pid: me, turn: g.turn, sourceId: ctx.item.sourceId, sourceUid: ctx.item.sourceUid }); }); break;
-    case 'crucibleMana': { const cols: string[] = []; for (let i = 0; i < 4; i++) cols.push(ask<string>(g, ctx, `${key}:${i}`, { pid: me, kind: 'color', options: COLORS, text: `${srcName}: choose the color of mana ${i + 1} of 4.` })); once('m', () => { P.pool.push(...cols); log(g, `${P.name} adds ${cols.map(c => `{${c}}`).join('')}.`); }); break; }
+    case 'crucibleMana': { const cols: string[] = []; for (let i = 0; i < 4; i++) cols.push(ask<string>(g, ctx, `${key}:${i}`, { pid: me, kind: 'color', options: COLORS, text: `${srcName}: choose the color of mana ${i + 1} of 4.` })); once('m', () => { poolAdd(P, cols, srcOf(g, ctx)); log(g, `${P.name} adds ${cols.map(c => `{${c}}`).join('')}.`); }); break; }
     case 'copySame': case 'copySpell': case 'copySpellOnce': case 'copySpellCmd': { const sc = ctx.item.evCard; const orig = g.stack.find(s => s.kind === 'spell' && !!s.card && !!sc && s.card.uid === sc.uid); if (!orig || !orig.card) break;
       if (e.kind === 'copySame') { once('c', () => { copyStackEvent(g, orig, { controller: me, copies: [undefined], ctx, key }); log(g, `${P.name} copies ${nm(orig.card!)}.`); }); applyCopyPlus(g, orig, { controller: me, ctx, key }); break; }
       if (e.kind === 'copySpellOnce') { const s = findCard(g, ctx.item.sourceUid); if (!s || (s.copyT === g.turn && !ctx.ans[`t:${key}`])) break; if (!ask<boolean>(g, ctx, key + 'm', { pid: me, kind: 'may', text: `${srcName}: copy ${nm(orig.card)}? (only once each turn)` })) break; once('t', () => { s.copyT = g.turn; ctx.ans[`t:${key}`] = true; }); }
@@ -847,7 +863,7 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
     case 'dieReturn': { const c = ctx.item.evCard; if (!c || c.token) break; const l = locate(g, c.uid); if (l?.zone === 'graveyard') { moveCard(g, c, 'battlefield', { tapped: true, ctl: c.owner }); log(g, `${nm(c)} returns to the battlefield tapped.`); } break; }
     case 'stormrender': { const c = ctx.item.evCard; if (c && c.leftAtk !== undefined) { draw(g, me, 1); log(g, `${nm(c)} was attacking: ${P.name} draws a card.`); } else { for (const o of opponents(g, me)) loseLife(g, o.id, 1); log(g, `Each opponent loses 1 life.`); } break; }
     case 'withinRange': { for (const o of opponents(g, me)) { const k = g.players.flatMap(q => q.battlefield).filter(c => c.attacking === o.id).length; if (k) { loseLife(g, o.id, k); log(g, `${o.name} loses ${k} life.`); } } break; }
-    case 'lotus': { const x = sharedTypeCount(g, me); if (x <= 0) { log(g, `${P.name} adds no mana.`); break; } const col = ask<string>(g, ctx, key, { pid: me, kind: 'color', options: [...COLORS], text: `${srcName}: add ${x} mana of one color.` }); for (let i = 0; i < x; i++) P.pool.push(col); log(g, `${P.name} adds ${`{${col}}`.repeat(x)}.`); break; }
+    case 'lotus': { const x = sharedTypeCount(g, me); if (x <= 0) { log(g, `${P.name} adds no mana.`); break; } const col = ask<string>(g, ctx, key, { pid: me, kind: 'color', options: [...COLORS], text: `${srcName}: add ${x} mana of one color.` }); for (let i = 0; i < x; i++) poolAdd(P, col, srcOf(g, ctx)); log(g, `${P.name} adds ${`{${col}}`.repeat(x)}.`); break; }
     case 'warToken': { const defs = [...new Set(attackers(g).map(a => a.attacking).filter((x): x is number => x !== undefined))]; if (!defs.length) break; const defId = defs.length === 1 ? defs[0] : ask<number>(g, ctx, key, { pid: me, kind: 'player', players: defs, text: `${srcName}: which player is the Warrior attacking?` }); const base: TokenSpec = { name: 'Warrior', p: 1, t: 1, colors: ['R'], types: ['Creature'], sub: ['Warrior'] }; const spec = crownInstead(g, ctx, `${key}:crown`, me, base); const cr = typeof spec === 'string' ? !!CARDS[spec]?.types.includes('Creature') : true; const m = 1; const made: Card[] = []; for (let i = 0; i < m; i++) { const c = createToken(g, me, spec, { tapped: true }); c.attacking = defId; c.blockedBy = []; c.tapped = true; made.push(c); ctx.created.push(c); } for (const c of made) addDelayed(g, ctx, { at: 'endStep', label: `sacrifice ${nm(c)}`, effects: [{ op: 'sacUid', who: `uid:${c.uid}` }] }); break; }
     case 'ojerDies': { const c = g.players.flatMap(q => q.graveyard).find(x => x.uid === ctx.item.sourceUid); if (!c || !CARDS[c.id]?.back) break; moveCard(g, c, 'battlefield', { tapped: true, transformed: true, ctl: c.owner }); log(g, `${nm(c)} returns tapped and transformed.`); break; }
     case 'assault': { if (!(g.active === me && (g.step === 'main1' || g.step === 'main2'))) break; g.extraCombats = (g.extraCombats ?? 0) + 1; P.untapAtk = g.turn; log(g, `${P.name} will get an additional combat after this main phase, and will untap each creature the next time they attack this turn.`); break; }

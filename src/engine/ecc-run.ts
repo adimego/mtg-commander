@@ -7,6 +7,7 @@ import {
 } from './engine';
 import type { FrcApi } from './frc';
 import { nm, allBf, popTop, tgtPl, srcOf, evC, tgtCard as tgt } from './scripts/kit';
+import { poolAdd } from './rules/mana-prov';
 
 function totalCtrs(c: Card): number {
   return Object.values(c.counters ?? c.lastCtrs ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
@@ -180,7 +181,7 @@ export function runEccLeftovers(kind: string, api: FrcApi): boolean {
     }
     case 'faeburrowMana': {
       const cols = new Set(P.battlefield.flatMap(c => def(c).colors));
-      once('m', () => { for (const k of ['W', 'U', 'B', 'R', 'G'] as const) if (cols.has(k)) P.pool.push(k); log(g, `${P.name} adds ${[...cols].map(k => `{${k}}`).join('') || 'no mana'} (Faeburrow Elder).`); g.lastMana = [...cols]; });
+      once('m', () => { for (const k of ['W', 'U', 'B', 'R', 'G'] as const) if (cols.has(k)) poolAdd(P, k, srcOf(g, ctx)); log(g, `${P.name} adds ${[...cols].map(k => `{${k}}`).join('') || 'no mana'} (Faeburrow Elder).`); g.lastMana = [...cols]; });
       break;
     }
     case 'hordePlay': {
@@ -225,7 +226,7 @@ export function runEccLeftovers(kind: string, api: FrcApi): boolean {
       const src = srcOf(g, ctx); const ev = evC(ctx);
       if (!src || !ev || src.attachedTo !== ev.uid) break;
       const pid = ev.owner;
-      once('f', () => { g.players[pid].pool.push('ANY'); log(g, `${g.players[pid].name} adds one mana of any color (Fertile Ground).`); });
+      once('f', () => { poolAdd(g.players[pid], 'ANY', src); log(g, `${g.players[pid].name} adds one mana of any color (Fertile Ground).`); });
       break;
     }
     case 'auntieOol': {

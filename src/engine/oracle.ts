@@ -250,6 +250,8 @@ function amount(s: string, cx: Cx): Amt | null {
 /** "for each X" → amount */
 function forEach(s: string, cx: Cx): Amt | null {
   let m: RegExpExecArray | null;
+  // Phase 2c (Marut): "for each mana from a Treasure spent to cast it"
+  if ((m = /^mana from (a treasure|treasures|creatures|an artifact|an artifact source|artifact sources|a land|a desert|a cave) (?:that was |that were )?spent to cast (?:it|this spell|~|that spell|them)$/.exec(s))) return { p2cSpentFrom: /treasure/.test(m[1]) ? 'treasure' : /creature/.test(m[1]) ? 'creature' : /artifact/.test(m[1]) ? 'artifact' : /desert/.test(m[1]) ? 'desert' : /cave/.test(m[1]) ? 'cave' : 'land' };
   {
     if (/^card named ~ in your graveyard$/.test(s)) { const n = oracleName(); if (n) return { cards: 'graveyard', pl: 'you', f: { name: n } }; }
     if (/^card named ~ in each graveyard$|^card named ~ in all graveyards$/.test(s)) { const n = oracleName(); if (n) return { count: { name: n }, zone: 'graveyard' }; }
@@ -283,6 +285,14 @@ function withForEach(base: Amt, s: string | undefined, cx: Cx): Amt | null {
 export function cond(s: string, cx: Cx): Cond | null {
   s = s.trim(); let m: RegExpExecArray | null;
   if (/^it's your turn$/.test(s)) return { k: 'yourTurn' };
+  // Phase 2c: mana provenance conditions.
+  if ((m = /^(?:(\w+) or more )?mana from (a treasure|treasures|creatures|a creature|artifacts|an artifact|lands|a land|snow sources|snow permanents|legendary sources) (?:was|were) spent to cast (?:it|that spell|this spell|~)$/.exec(s))) {
+    const n0 = m[1] ? num(m[1]) : 1; if (typeof n0 !== 'number') return null;
+    const from = /treasure/.test(m[2]) ? 'treasure' : /creature/.test(m[2]) ? 'creature' : /artifact/.test(m[2]) ? 'artifact' : /land/.test(m[2]) ? 'land' : /snow/.test(m[2]) ? 'snow' : 'legendary';
+    return { k: 'spentFrom', from, n: n0 };
+  }
+  if (/^mana from (a treasure|treasures) was spent to activate this ability$/.test(s)) return { k: 'spentFrom', from: 'treasure', n: 1 };
+  if (/^(?:it|that spell|this spell) was cast using mana produced by ~$/.test(s)) return { k: 'spentFrom', from: 'self', n: 1 };
   if (/^~ is monstrous$/.test(s)) return { k: 'monstrous' };
   if (/^you control a commander$/.test(s)) return { k: 'ctlCommander' };
   if (/^it's not your turn$/.test(s)) return { k: 'notYourTurn' };
@@ -844,6 +854,8 @@ const PATS: Pat[] = [
 
   [/^monstrosity (\d+)$/, m => [{ op: 'monstrosity', n: +m[1] }]],
   [/^discover (\d+)$/, m => [{ op: 'discover', n: +m[1] }]],
+  // Phase 2c (Tecutlan, the Searing Rift): "discover X, where X is that spell's mana value"
+  [/^discover x, where x is (?:that spell's|its) mana value$/, (_m, cx) => [{ op: 'discover', n: { mv: cx.that ?? cx.it ?? 'ev' } }]],
   [/^(.+?) connives?$/, (m, cx) => { const o = obj(m[1], cx, false); return o ? [{ op: 'connive', who: o.ref }] : null; }],
   [/^its controller may draw up to two cards at the beginning of the next turn's upkeep$/, () => [{ op: 'arcaneDraws', kind: 'ctl' }]],
   [/^you draw a card at the beginning of the next turn's upkeep$/, () => [{ op: 'arcaneDraws', kind: 'you' }]],
@@ -993,6 +1005,9 @@ function clause(s: string, cx: Cx): Effect[] | null {
 }
 /** Parse a block of effect sentences. */
 export function effects(text: string, cx: Cx): Effect[] | null {
+  // Phase 2c (Forsworn Paladin): "A. If mana from a Treasure was spent to activate this ability, B."
+  { const fm = /^(.+?)\. if mana from a treasure was spent to activate this ability, (.+)$/s.exec(text.trim().replace(/\.$/, ''));
+    if (fm) { const fa = effects(fm[1], cx); const fb = fa ? effects(fm[2].replace(/\balso /, ''), cx) : null; if (fa && fb) return [...fa, { op: 'if', cond: { k: 'spentFrom', from: 'treasure', n: 1 }, sub: fb }]; } }
   let t = text.trim().replace(/\.$/, '').replace(/draw three cards\. then discard two cards unless you discard an artifact card/, 'draw three cards. §thirst').replace(/\bnoncreature, nonland\b/g, 'noncreature nonland').replace(/\bnonartifact, nonland\b/g, 'nonartifact nonland').replace(/^choose ((?:two |three )?target )/, '$1').replace(/choose a color\. add an amount of mana of that color equal to your devotion to that color/, '§devotionmana').replace(/(search your library for (?:a|an) [a-z ]+?) card (with mana value (?:x|\d+) or less),/, '$1 $2 card,');
   const out: Effect[] = [];
   { const gm = /^(create .+?), then mill a card\. if an? ([a-z]+) card was milled this way, put a loyalty counter on ~ and repeat this process$/.exec(t);
@@ -1292,6 +1307,11 @@ export function trigger(head: string): { defs: Partial<TriggerDef>[]; cx: Partia
   if (/^an opponent draws a card except the first one they draw in each of their draw steps$/.test(h)) return { defs: [{ ev: 'drawCard', pl: 'notyou', exceptFirstDraw: true }], cx: { it: 'self', thatPl: 'evp' } };
   if (/^a player casts their second spell each turn$/.test(h)) return { defs: [{ ev: 'cast', pl: 'any', nth: { k: 'n', n: 2 } }], cx: { it: 'self', thatPl: 'evp' } };
   if (/^you cast a spell$/.test(h)) return { defs: [{ ev: 'cast', pl: 'you' }], cx: { it: 'self', that: 'ev' } };
+  // Phase 2c (Tecutlan, the Searing Rift): "you cast a permanent spell using mana produced by ~"
+  if ((m = /^you cast an? (permanent|creature|artifact|enchantment|noncreature|) ?spell using mana produced by ~$/.exec(h))) {
+    const f: Filter = m[1] === 'permanent' ? { types: ['Permanent'] } : m[1] === 'noncreature' ? { notTypes: ['Creature'] } : m[1] ? { types: [m[1][0].toUpperCase() + m[1].slice(1)] } : {};
+    return { defs: [{ ev: 'cast', subj: 'any', f, pl: 'you', ifc: { k: 'spentFrom', from: 'self', n: 1 } }], cx: { it: 'ev', that: 'ev' } };
+  }
   if (/^you discard a card$/.test(h)) return { defs: [{ ev: 'discard', pl: 'you' }], cx: { it: 'self' } };
   if (/^one or more creatures you control deal combat damage to a player$/.test(h)) return { defs: [{ ev: 'combatBatch', pl: 'you' }], cx: { it: 'self' } };
   if ((m = /^one or more (.+?) you control deal combat damage to a player$/.exec(h))) { const fp = parseFilter(m[1]); return fp ? { defs: [{ ev: 'combatBatch', pl: 'you', f: { ...fp.f, ctrl: 'you' } }], cx: { it: 'self' } } : null; }
@@ -1426,6 +1446,7 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
   const isSpell = d.types.includes('Instant') || d.types.includes('Sorcery');
   const kws = new Set(d.keywords ?? []); const manaLines: ManaAbility[] = [];
   const abilities: ActAbility[] = []; const triggers: TriggerDef[] = []; const statics: Static[] = [];
+  let dm2c: RegExpExecArray | null = null;
   let spellFx: Effect[] = []; let spellSlots: TSlot[] = []; let spellModes: Modes | undefined;
   const fail = (l: string) => unparsed.push(l);
   let cls = 0; let lvl: Cond | null = null;
@@ -1471,7 +1492,10 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
         const owner = CUR_NAME; const t: CardDef = { id: 'cb', name: d.name, types: d.types, sub: d.sub, cost: { generic: 0 }, colors: [], text: '' };
         const r = compile({ name: sc.name, oracle_text: body, type_line: sc.type_line }, t); CUR_NAME = owner;
         const bad = !r.ok || t.mana || t.spell || t.ward || t.kicker || t.etbTapped || t.statics?.some(s => s.cond) || t.triggers?.some(x => x.ifc) || t.abilities?.some(a => a.cond);
-        if (bad) { fail(raw); continue; }
+        // Phase 2c: a level-gated trigger may carry its own intervening-if (Alchemist's Talent level 3); require both.
+        const mergeIfc = bad && r.ok && !t.mana && !t.spell && !t.ward && !t.kicker && !t.etbTapped && !t.statics?.some(s => s.cond) && !t.abilities?.some(a => a.cond) && !!t.triggers?.length && t.triggers.every(x => !!x.ifc);
+        if (bad && !mergeIfc) { fail(raw); continue; }
+        if (mergeIfc) { for (const x2 of t.triggers ?? []) triggers.push({ ...x2, ifc: { k: 'and', or: [cond, x2.ifc!] } }); continue; }
         if (t.keywords?.length) statics.push({ k: 'kw', who: 'self', kws: t.keywords, cond });
         for (const s of t.statics ?? []) statics.push({ ...s, cond });
         for (const x2 of t.triggers ?? []) triggers.push({ ...x2, ifc: cond });
@@ -1604,6 +1628,23 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
     }
     // spell text
     if (isSpell && (/^(~|this spell) (can't be countered|costs)|^as an additional cost|^cast (?:this spell|~) only |rather than pay /.test(l)) && staticLine(l, d, statics, kws)) continue;
+    // Phase 2c (Devour Intellect): "A. If mana from a Treasure was spent to cast this spell, instead B."
+    if (isSpell && (dm2c = /^(.+?\.) if mana from a treasure was spent to cast (?:this spell|~), instead (.+)$/.exec(l))) {
+      const cx = newCx({ spell: true });
+      const fa = effects(dm2c[1], { ...cx, slots: spellSlots, it: spellSlots.length ? 't0' : 'self' });
+      const slotsA = [...spellSlots];
+      let fb2: Effect[] | null = null;
+      const rv = /^(?:that player|they) reveals? (?:their|his or her) hand, you choose an? (.+?) from it, then (?:that player|they) discards? that card\.?$/.exec(dm2c[2]);
+      if (rv && fa) { const fp = parseFilter(rv[1]); if (fp) { const who = spellSlots.length ? `t${spellSlots.length - 1}` : 't0'; fb2 = [{ op: 'discardChosen', pl: who as PRef, f: fp.f, dest: 'graveyard', zone: 'hand' }]; } }
+      else fb2 = fa ? effects(dm2c[2], { ...cx, slots: spellSlots, it: spellSlots.length ? 't0' : 'self' }) : null;
+      if (!fa || !fb2) { spellSlots.splice(0, spellSlots.length, ...slotsA); fail(raw); continue; }
+      spellFx.push({ op: 'if', cond: { k: 'spentFrom', from: 'treasure', n: 1 }, sub: fb2, else: fa }); continue;
+    }
+    // Phase 2c (Nix): "Counter target spell if no mana was spent to cast it."
+    if (isSpell && /^counter target spell if no mana was spent to cast it\.?$/.test(l)) {
+      spellSlots.push({ who: 'spell' });
+      spellFx.push({ op: 'if', cond: { k: 'p2cTgtSpent0' }, sub: [{ op: 'counter', who: 't0' }] }); continue;
+    }
     if (isSpell) {
       const cx = newCx({ spell: true });
       const fx = effects(l, { ...cx, slots: spellSlots, it: spellSlots.length ? 't0' : 'self' });
@@ -1612,6 +1653,10 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
       spellFx.push(...fx); continue;
     }
     // statics
+  // Phase 2c (Rain of Riches): "The first spell you cast each turn that mana from a Treasure was spent to cast has cascade."
+  if (/^the first spell you cast each turn that mana from a treasure was spent to cast has cascade\.?$/.test(l)) { triggers.push({ on: 'x', label: 'The first spell you cast each turn that mana from a Treasure was spent to cast has cascade', ev: 'cast', subj: 'any', pl: 'you', effects: [{ op: 'script', kind: 'b4g:rainCascade' }] } as TriggerDef); continue; }
+    // Phase 2c (Myr Superion, Imperiosaur): "Spend only mana produced by creatures / basic lands to cast this spell."
+    { const so = /^spend only mana produced by (creatures|basic lands) to cast (?:this spell|~)\.?$/.exec(l); if (so) { d.p2cSpendOnly = so[1] === 'creatures' ? 'creature' : 'basicLand'; continue; } }
     if (staticLine(l, d, statics, kws)) continue;
     fail(raw);
   }
@@ -2259,6 +2304,13 @@ export function staticLine(l: string, d: CardDef, statics: Static[], kws: Set<st
   if (/^spells and abilities can't be countered$/.test(s) && !c) { statics.push({ k: 'noCounter', who: 'self' }); return true; }
   if (/^damage can't be prevented$/.test(s) && !c) { statics.push({ k: 'noPrevent', who: 'self' }); return true; }
   if (/^~ is the chosen type in addition to its other types$/.test(s) && !c) { d.addChosen = true; return true; }
+  // Phase 2c (Kalain, Coin of Mastery): "Other creatures you control enter with an additional +1/+1 counter on them for each mana from a Treasure spent to cast them."
+  if ((m = /^(each other |other |each )?(.+?) enters? with an additional \+1\/\+1 counter on (?:it|them) for each mana from (a treasure|an artifact source|artifact sources|creatures|a land) spent to cast (?:it|them)$/.exec(s)) && !c) {
+    const fp = parseFilter(m[2]); if (!fp || fp.card || fp.spell) return false;
+    const from = /treasure/.test(m[3]) ? 'treasure' : /artifact/.test(m[3]) ? 'artifact' : /creature/.test(m[3]) ? 'creature' : 'land';
+    statics.push({ k: 'etbExtra', who: 'all', f: { ...fp.f, other: m[1] && /other/.test(m[1]) ? true : undefined }, kws: ['+1/+1'], p2cFrom: from } as Static);
+    return true;
+  }
   if ((m = /^(each other |other )?(.+?) enters? with an additional ([+-]\d\/[+-]\d|[a-z]+) counter on (?:it|them)$/.exec(s)) && !c) { const fp = parseFilter(m[2]); if (!fp || fp.card || fp.spell) return false; statics.push({ k: 'etbExtra', who: 'all', f: { ...fp.f, other: m[1] ? true : undefined }, kws: [m[3]], n: 1 }); return true; }
   if (/^~ enters tapped unless it's your first, second, or third turn of the game$/.test(s)) { d.etbTappedUnless = { k: 'earlyTurns' }; return true; }
   if ((m = /^~ enters tapped unless (.+)$/.exec(s))) { const t = m[1].replace(/^you have two or more opponents$/, '§opp'); const cc: Cond | null = t === '§opp' ? { k: 'oppsGE', n: 2 } : cond(t, newCx()); if (!cc) return false; d.etbTappedUnless = cc; return true; }

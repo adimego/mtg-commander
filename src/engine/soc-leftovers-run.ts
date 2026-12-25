@@ -7,6 +7,7 @@ import { emit, millCount, putInGy,
 } from './engine';
 import type { FrcApi } from './frc';
 import { nm, popTop, srcOf as srcCard, evC, tgtCard as tgt } from './scripts/kit';
+import { poolAdd } from './rules/mana-prov';
 
 const INKLING: TokenSpec = { name: 'Inkling', p: 2, t: 1, colors: ['W', 'B'], types: ['Creature'], sub: ['Inkling'], kws: ['flying'] };
 const PEST: TokenSpec = { name: 'Pest', p: 1, t: 1, colors: ['B', 'G'], types: ['Creature'], sub: ['Pest'], ext: { text: 'When this creature dies, you gain 1 life.', triggers: [{ on: 'x', ev: 'dies', subj: 'self', label: 'gain 1 life', effects: [{ op: 'gain', n: 1, pl: 'you' }] }] } };
@@ -409,8 +410,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
       const opp = ctx.item.targets?.[0]?.player; if (opp === undefined) return true;
       once('rrf', () => {
         const n = g.players[opp].hand.length;
-        for (let i = 0; i < n; i++) P.pool.push('R');
-        (P as Player & { manaPersist?: number }).manaPersist = g.turn;
+        for (let i = 0; i < n; i++) poolAdd(P, 'R', ctx.item.card ?? src); (P as Player & { manaPersist?: number }).manaPersist = g.turn;
         const c = ctx.item.card ?? src;
         if (c) { const loc = locate(g, c.uid); if (loc) { moveCard(g, c, 'exile'); addCounters(g, c, 'time', 3); } }
         log(g, `${P.name} adds ${n} {R}. Rousing Refrain is exiled with three time counters.`);
@@ -527,7 +527,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
             const c = cr.find(x => a.includes(x.uid)); if (c) sacrifice(g, c);
           }
         }
-        P.pool.push('B', 'B'); draw(g, me, 1);
+        poolAdd(P, ['B', 'B'], src ?? ctx.item.card); draw(g, me, 1);
       });
       return true;
     }
@@ -548,7 +548,7 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
         let n = 0;
         for (const q of g.players) for (const c of [...q.battlefield]) if (!isType(c, 'Land') && cmc(def(c)) <= 2) { moveCard(g, c, 'graveyard'); n++; }
         const col = ask<string>(key, { pid: me, kind: 'color', options: ['B', 'G'], text: `Add ${n} mana of {B} or {G}.` });
-        for (let i = 0; i < n; i++) P.pool.push(col === 'G' ? 'G' : 'B');
+        for (let i = 0; i < n; i++) poolAdd(P, col === 'G' ? 'G' : 'B', ctx.item.card ?? src);
       });
       return true;
     }

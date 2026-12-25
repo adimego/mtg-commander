@@ -2,6 +2,7 @@ import { AI, CARDS, G_, attackers, autoTarget, capUntap, checkTargets, creatures
 import type { CardDef, Cond, Filter, TSlot, TriggerDef } from '../engine';
 import type { Card, Game, GameEvent, Pending, ResCtx, StackItem, TCtx, Target } from '../engine';
 import { flushZoneBatches } from './zone-events';
+import { poolAdd, provIs } from './mana-prov';
 
 // ---------------- triggers ----------------
 function trigMatches(g: Game, src: Card, t: TriggerDef, type: string, ev: GameEvent, subj?: Card, evCard?: Card): boolean {
@@ -70,6 +71,16 @@ export function condOk(g: Game, pid: number, c: Cond, src?: Card, ev?: GameEvent
     case 'solved': return !!src?.solved;
     case 'harnessed': return !!src?.harnessed;
     case 'earlyTurns': return g.active === pid && (p.turnsTaken ?? 0) <= 3;
+    // Phase 2c: "if [N or more] mana from a Treasure / from creatures was spent to cast it", "using mana produced by ~".
+    case 'p2cTgtSpent0': { const t = ctx?.item.targets?.[0] ?? ctx?.item.target; const si = g.stack.find(x => x.id === t?.stack); return !!si && si.kind === 'spell' && (si.event?.spent ?? si.card?.spentCast ?? 0) === 0; }
+    case 'spentFrom': {
+      const spell = ctx?.item.kind === 'spell' ? ctx.item.card : undefined;
+      if (ctx?.item.kind === 'ability' && ctx.item.spentProv) { const n0 = ctx.item.spentProv.filter(pv => c.from === 'self' ? !!pv && !!src && pv.uid === src.uid : provIs(pv, c.from ?? 'treasure')).length; return n0 >= (c.n ?? 1); }
+      const cand = [subj, spell, src, ctx?.item.evCard].find(x => !!x?.spentProv);
+      const list = cand?.spentProv ?? [];
+      const n = list.filter(pv => c.from === 'self' ? !!pv && !!src && pv.uid === src.uid : provIs(pv, c.from ?? 'treasure')).length;
+      return n >= (c.n ?? 1);
+    }
     case 'spent0': return ((ctx?.item.event ?? ev)?.spent ?? 0) === 0;
     case 'srcAtkFirst': return !!src && (src.atkTimes ?? 0) === 0;
     case 'oppCast3': return opponents(g, pid).some(o => o.spells?.turn === g.turn && o.spells.n >= 3);
@@ -270,7 +281,7 @@ function mirrorTrig(g: Game, src: Card, type: string, t: TriggerDef, pend: Pendi
 }
 export function emit(g: Game, type: string, ev: GameEvent, subj?: Card, evCard?: Card) {
   if (type === 'leaveGy' && ev.player !== undefined) g.players[ev.player].leftGyT = g.turn;
-  if (type === 'attacks' && subj) { const n = fireN(subj); if (n > 0) { const P = g.players[ctl(subj)]; for (let i = 0; i < n; i++) P.pool.push('R'); P.fireMana = (P.fireMana ?? 0) + n; log(g, `${nm(subj)} firebending: ${P.name} adds ${'{R}'.repeat(n)} until end of combat.`); } }
+  if (type === 'attacks' && subj) { const n = fireN(subj); if (n > 0) { const P = g.players[ctl(subj)]; for (let i = 0; i < n; i++) poolAdd(P, 'R', subj); P.fireMana = (P.fireMana ?? 0) + n; log(g, `${nm(subj)} firebending: ${P.name} adds ${'{R}'.repeat(n)} until end of combat.`); } }
   if (type === 'dies' && subj?.willPersist) { delete subj.willPersist; const pend: Pending = { controller: subj.leftCtl ?? subj.owner, sourceId: subj.id, sourceUid: subj.uid, trig: { on: 'x', label: 'Persist — return it with a -1/-1 counter', effects: [{ op: 'script', kind: 'persistRet', n: subj.uid }] }, event: { player: subj.owner }, evCard: subj }; g.pending.push(pend); mirrorTrig(g, subj, 'dies', pend.trig, pend); }
   if (type === 'dies' && subj?.blitzed) { g.pending.push({ controller: subj.leftCtl ?? subj.owner, sourceId: subj.id, sourceUid: subj.uid, trig: { on: 'x', label: 'Blitz — draw a card', effects: [{ op: 'draw', n: 1, pl: 'you' }] }, event: { player: subj.owner }, evCard: subj }); }
   const pend0 = g.pending.length;
