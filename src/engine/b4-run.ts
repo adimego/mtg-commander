@@ -9,6 +9,7 @@ import type { TokenSpec } from './types';
 import { milled, pickCards, tgt, yes } from './b3-run';
 import { addTempRepl } from './replacements';
 import { nm, allBf } from './scripts/kit';
+import { poolAdd } from './rules/mana-prov';
 
 const frontFaceSafe = (c: Card) => { if (c.face) { c.id = c.face; delete c.face; } };
 const MARIT_LAGE: TokenSpec = { name: 'Marit Lage', legendary: true, p: 20, t: 20, colors: ['B'], types: ['Creature'], sub: ['Avatar'], kws: ['flying', 'indestructible'] };
@@ -181,14 +182,14 @@ export function runB4Impl(kind: string, api: FrcApi): boolean {
       if (!types.size) return;
       const list = [...types];
       const add = list.length === 1 ? list[0] : list.length >= 6 ? 'ANY' : list.join('|');
-      g.players[who].pool.push(add);
+      poolAdd(g.players[who], add, ev);
       log(g, `${srcName}: ${g.players[who].name} adds one mana of any type ${nm(ev)} produced.`);
     }); break;
     case 'vorinclexLock': once('x', () => { const ev = ctx.item.evCard; if (!ev || !findCard(g, ev.uid)) return; ev.skipUntap = ctl(ev); log(g, `${nm(ev)} doesn't untap during its controller's next untap step (${srcName}).`); }); break;
 
     case 'viviMana': once('x', () => {
       const src = findCard(g, ctx.item.sourceUid); const x = Math.max(0, src ? power(g, src) : 0);
-      for (let i = 0; i < x; i++) P.pool.push('U|R');
+      for (let i = 0; i < x; i++) poolAdd(P, 'U|R', src);
       log(g, `${P.name} adds ${x} mana in any combination of {U} and/or {R} (${srcName}).`);
     }); break;
     case 'comboMana': once('x', () => {
@@ -196,13 +197,13 @@ export function runB4Impl(kind: string, api: FrcApi): boolean {
       const mi = P.battlefield.find(c => c.uid === ctx.item.sourceUid);
       const tag = mi && e.text !== 'UBR' && e.n === 2 ? '@legendary:' : '';
       void tag;
-      for (let i = 0; i < k; i++) P.pool.push(sym);
+      for (let i = 0; i < k; i++) poolAdd(P, sym, mi);
       log(g, `${P.name} adds ${k} mana in any combination of ${sym === 'ANY' ? 'colors' : '{U}, {B}, and/or {R}'}.`);
     }); break;
     case 'havensMana': once('x', () => {
       const cols = COLORS.filter(k => P.graveyard.some(c => def(c).legendary && isType(c, 'Creature') && def(c).colors.includes(k)));
       if (!cols.length) { log(g, `${srcName}: no legendary creature cards in the graveyard, so no mana is added.`); return; }
-      P.pool.push(cols.length >= 5 ? 'ANY' : cols.join('|'));
+      poolAdd(P, cols.length >= 5 ? 'ANY' : cols.join('|'), findCard(g, ctx.item.sourceUid));
       log(g, `${P.name} adds one mana of any color among legendary creature cards in their graveyard (${cols.join('')}).`);
     }); break;
     case 'codsworthAttach': once('x', () => {
@@ -216,12 +217,12 @@ export function runB4Impl(kind: string, api: FrcApi): boolean {
       if (x <= 0) break;
       if (!yes(api, ':may', me, `${srcName}: add ${x} mana of any one color?`)) break;
       const col = api.ask<string>(key + ':col', { pid: me, kind: 'color', options: [...COLORS], text: `${srcName}: choose a color.` });
-      once('x', () => { src.carpetT = g.turn; for (let i = 0; i < x; i++) P.pool.push(col); log(g, `${P.name} adds ${x} {${col}} (${srcName}).`); });
+      once('x', () => { src.carpetT = g.turn; for (let i = 0; i < x; i++) poolAdd(P, col, src); log(g, `${P.name} adds ${x} {${col}} (${srcName}).`); });
       break;
     }
     case 'orreryDraw': once('x', () => { const cols = COLORS.filter(k => P.battlefield.some(c => def(c).colors.includes(k))).length; for (let i = 0; i < cols; i++) draw(g, me, 1); log(g, `${srcName}: ${P.name} draws ${cols} card${cols === 1 ? '' : 's'}.`); }); break;
-    case 'ventmaw': once('x', () => { for (const s of ['R', 'R', 'R', 'G', 'G', 'G']) P.pool.push(s); for (let vi = P.pool.length - 6; vi < P.pool.length; vi++) P.pool[vi] = P.pool[vi] + '@eot'; P.ventEot = g.turn; log(g, `${P.name} adds {R}{R}{R}{G}{G}{G}; this mana isn't lost as steps and phases end (${srcName}).`); }); break;
-    case 'neheb': once('x', () => { const n = opponents(g, me).reduce((t, o) => t + ((o.lostLife ?? 0)), 0); for (let i = 0; i < n; i++) P.pool.push('R'); log(g, `${P.name} adds ${n} {R} (${srcName}).`); }); break;
+    case 'ventmaw': once('x', () => { for (const s of ['R', 'R', 'R', 'G', 'G', 'G']) poolAdd(P, s, findCard(g, ctx.item.sourceUid)); for (let vi = P.pool.length - 6; vi < P.pool.length; vi++) P.pool[vi] = P.pool[vi] + '@eot'; P.ventEot = g.turn; log(g, `${P.name} adds {R}{R}{R}{G}{G}{G}; this mana isn't lost as steps and phases end (${srcName}).`); }); break;
+    case 'neheb': once('x', () => { const n = opponents(g, me).reduce((t, o) => t + ((o.lostLife ?? 0)), 0); for (let i = 0; i < n; i++) poolAdd(P, 'R', findCard(g, ctx.item.sourceUid)); log(g, `${P.name} adds ${n} {R} (${srcName}).`); }); break;
 
     // ---- 4c: costs ----
     case 'balefulAlt': once('x', () => {

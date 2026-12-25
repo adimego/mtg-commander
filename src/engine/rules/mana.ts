@@ -1,5 +1,7 @@
 import { CARDS, COLORS, G_, amtStatic, castZone, condOk, creatures, ctl, dealDamage, def, emblemsOf, emit, escapeOf, evokeCost, findCard, frontDef, hasKw, hasPStatic, isCommander, isType, isTypeOrSub, locate, log, loseLife, matches, nm, oppCreatureActBlocked, sacrifice, spellReplicate, spellSlots, subtypes, withFused } from '../engine';
 import type { Card, CardDef, Color, Cost, Game, ManaAbility, ManaSym, Player, Target } from '../engine';
+import { poolAdd, provArr, provIs, provOf } from './mana-prov';
+import type { ManaProv } from './mana-prov';
 
 // ---------------- mana ----------------
 export const symColors = (p: Player, s0: string): string[] => { const s = s0.split('@')[0]; return symColors0(p, s); };
@@ -114,16 +116,22 @@ function costOf0(g: Game, c: Card, o: { kicked?: boolean; flashback?: boolean; x
   }
   return base;
 }
-export interface Payment { /** which mana ability of each src */ abs?: number[]; /** restriction tags of mana used */ tags?: string[]; /** unique colors of mana actually spent (converge) */ cols?: string[]; srcs: Card[]; pool: number[]; life: number; left: string[]; conv: Card[]; delve?: Card[]; imp?: Card[]; energy?: number }
+export interface Payment { /** which mana ability of each src */ abs?: number[]; /** restriction tags of mana used */ tags?: string[]; /** unique colors of mana actually spent (converge) */ cols?: string[]; srcs: Card[]; pool: number[]; life: number; left: string[]; conv: Card[]; delve?: Card[]; imp?: Card[]; energy?: number; /** Phase 2c: provenance of each mana unit actually spent (not convoke/delve/improvise/life) */ spentProv?: (ManaProv | undefined)[]; /** Phase 2c: provenance of each leftover unit returned to the pool */ leftProv?: (ManaProv | undefined)[] }
 /** Mana abilities don't use the stack: choose floating mana and sources (lands, rocks, dorks) that pay the cost. */
 export function planPayment(p: Player, cost: Cost, o: PayOpts = {}): Payment | null {
   if ((cost.E ?? 0) > (p.energy ?? 0)) return null;
-  type Src = { c?: Card; i?: number; pi?: number; units: string[][]; rank: number };
-  const tagU = (u: string[], tg?: string) => { if (tg) (u as Tagged).tag = tg; return u; };
+  type Src = { c?: Card; i?: number; pi?: number; units: string[][]; rank: number; /** Phase 2c */ pv?: ManaProv };
+  type PUnit = string[] & { tag?: string; pv?: ManaProv; mana?: boolean };
+  const ppv = provArr(p);
+  // Phase 2c: "Spend only mana produced by …" restricts which mana may pay for the spell.
+  const only2c = o.spend?.spell?.p2cSpendOnly;
+  const ok2c = (pv: ManaProv | undefined) => !only2c || provIs(pv, only2c);
+  // Copy first: symColors can return the shared COLORS / identity arrays, and tagging or provenance must never stick to those.
+  const tagU = (u: string[], tg?: string) => { const c = u.slice(); if (tg) (c as Tagged).tag = tg; return c; };
   const srcs: Src[] = [
-    ...p.pool.map((s, pi) => ({ pi, units: [tagU(symColors(p, s), s.split('@')[1])], rank: 0 })).filter(x => { const tg = (x.units[0] as Tagged).tag; return !tg || restrOk(tg, o.spend); }).map(x => o.spend?.onlyColor ? { ...x, units: x.units.map(u => u.includes(o.spend!.onlyColor!) ? [o.spend!.onlyColor!] : []) } : x).filter(x => x.units.some(u => u.length)),
-    ...manaSources(p).filter(c => c.uid !== o.exclude && !hasKw(c, '_cantactivate') && !oppCreatureActBlocked(G_.G ?? ({ players: [] } as unknown as Game), p.id, c) && !(G_.G && G_.G.active !== p.id && hasPStatic(G_.G, [G_.G.active], 'oppsCantAct') && (isType(c, 'Artifact') || isType(c, 'Creature') || isType(c, 'Enchantment')))).flatMap(c => manaIdx(c).filter(i => !manaTag(c, i) || restrOk(manaTag(c, i)!, o.spend)).map(i => ({ c, i, units: unitsOf(c, i).map(s => tagU(symColors(p, s), manaTag(c, i))).filter(u => u.length).map(u => o.spend?.onlyColor ? (u.includes(o.spend.onlyColor) ? [o.spend.onlyColor] : []) : u).filter(u => u.length), rank: def(c).mana![i].sac ? 3 : isType(c, 'Creature') ? 2 : 1 })).filter(x => x.units.length)),
-  ];
+    ...p.pool.map((s, pi) => ({ pi, pv: ppv[pi], units: [tagU(symColors(p, s), s.split('@')[1])], rank: 0 })).filter(x => { const tg = (x.units[0] as Tagged).tag; return !tg || restrOk(tg, o.spend); }).map(x => o.spend?.onlyColor ? { ...x, units: x.units.map(u => u.includes(o.spend!.onlyColor!) ? [o.spend!.onlyColor!] : []) } : x).filter(x => x.units.some(u => u.length)),
+    ...manaSources(p).filter(c => c.uid !== o.exclude && !hasKw(c, '_cantactivate') && !oppCreatureActBlocked(G_.G ?? ({ players: [] } as unknown as Game), p.id, c) && !(G_.G && G_.G.active !== p.id && hasPStatic(G_.G, [G_.G.active], 'oppsCantAct') && (isType(c, 'Artifact') || isType(c, 'Creature') || isType(c, 'Enchantment')))).flatMap(c => manaIdx(c).filter(i => !manaTag(c, i) || restrOk(manaTag(c, i)!, o.spend)).map(i => ({ c, i, pv: provOf(c), units: unitsOf(c, i).map(s => tagU(symColors(p, s), manaTag(c, i))).filter(u => u.length).map(u => o.spend?.onlyColor ? (u.includes(o.spend.onlyColor) ? [o.spend.onlyColor] : []) : u).filter(u => u.length), rank: def(c).mana![i].sac ? 3 : isType(c, 'Creature') ? 2 : 1 })).filter(x => x.units.length)),
+  ].filter(x => ok2c(x.pv));
   if (o.convoke) for (const c of creatures(p)) if (!c.tapped && c.uid !== o.exclude && !srcs.some(s => s.c === c)) srcs.push({ c, units: [[...def(c).colors, 'C']], rank: 4 });
   if (o.improvise) for (const c of p.battlefield) if (isType(c, 'Artifact') && !c.tapped && c.uid !== o.exclude && !srcs.some(s => s.c === c)) srcs.push({ c, units: [['C']], rank: 7 });
   if (o.delve || o.spend?.spell?.delve) for (const c of p.graveyard) if (c.uid !== o.exclude && !srcs.some(s => s.c === c)) srcs.push({ c, units: [['C']], rank: 5 });
@@ -132,6 +140,7 @@ export function planPayment(p: Player, cost: Cost, o: PayOpts = {}): Payment | n
   const preferOf = (s: Src) => s.pi !== undefined ? -1 : (s.c && o.prefer?.includes(s.c.uid) ? 0 : 1);
   const flex = (s: Src) => new Set(s.units.flat()).size;
   const chosen = new Set<Src>(); const pool: string[][] = []; let life = 0;
+  const spentProv: (ManaProv | undefined)[] = [];
   const spentCols = new Set<string>();
   const record = (u: string[], want?: string[]) => {
     const cols = u.filter(x => (COLORS as readonly string[]).includes(x));
@@ -140,11 +149,15 @@ export function planPayment(p: Player, cost: Cost, o: PayOpts = {}): Payment | n
     if (pick) spentCols.add(pick);
   };
   const take = (ok: (u: string[]) => boolean, generic: boolean, remaining: number, want?: string[]) => {
-    const i = pool.findIndex(ok); if (i >= 0) { record(pool[i], want); pool.splice(i, 1); return true; }
+    const i = pool.findIndex(ok); if (i >= 0) { record(pool[i], want); if ((pool[i] as PUnit).mana) spentProv.push((pool[i] as PUnit).pv); pool.splice(i, 1); return true; }
     const cand = srcs.filter(s => !chosen.has(s) && !(s.c && [...chosen].some(x => x.c === s.c)) && s.units.some(ok))
       .sort((a, b) => preferOf(a) - preferOf(b) || a.rank - b.rank || flex(a) - flex(b) || (generic ? (remaining >= 2 ? b.units.length - a.units.length : a.units.length - b.units.length) : 0))[0];
     if (!cand) return false;
-    chosen.add(cand); const u = [...cand.units]; const j = u.findIndex(ok); record(u[j], want); u.splice(j, 1); pool.push(...u); return true;
+    chosen.add(cand); const u = [...cand.units]; const j = u.findIndex(ok); record(u[j], want);
+    // Phase 2c: real mana comes from pool units and mana sources (rank < 4); convoke, delve, improvise and channel pay without mana.
+    const isMana = cand.pi !== undefined || (!!cand.c && cand.rank < 4);
+    if (isMana) spentProv.push(cand.pv);
+    u.splice(j, 1); for (const x of u) { (x as PUnit).pv = cand.pv; (x as PUnit).mana = isMana; } pool.push(...u); return true;
   };
   const avail = (k: string) => srcs.some(s => s.units.some(u => u.includes(k)));
   const anyCol = (o.spend?.b4eAny && !!o.spend.act && !!(def(o.spend.act) as CardDef & { copyOppActs?: boolean }).copyOppActs) || p.battlefield.some(c => { const a = def(c).anyColorSpend; return a === true || (a === 'creatureAbil' && !!o.spend?.act && isType(o.spend.act, 'Creature') && ctl(o.spend.act) === p.id); });
@@ -165,7 +178,7 @@ export function planPayment(p: Player, cost: Cost, o: PayOpts = {}): Payment | n
   const all = [...chosen];
   const used = all.filter(s => s.c && s.rank < 4);
   const chN = all.filter(s => s.rank === 6).length; if (chN) life += chN;
-  return { abs: used.map(s => s.i ?? 0), tags: all.flatMap(s => s.units.map(u => (u as Tagged).tag).filter((t): t is string => !!t)), cols: [...spentCols], srcs: used.map(s => s.c!), pool: all.filter(s => s.pi !== undefined).map(s => s.pi!), life, left: pool.map(u => (u.length >= 5 ? 'ANY' : u.join('|')) + ((u as Tagged).tag ? '@' + (u as Tagged).tag : '')), conv: all.filter(s => s.rank === 4).map(s => s.c!), delve: all.filter(s => s.rank === 5).map(s => s.c!), imp: all.filter(s => s.rank === 7).map(s => s.c!), energy };
+  return { abs: used.map(s => s.i ?? 0), tags: all.flatMap(s => s.units.map(u => (u as Tagged).tag).filter((t): t is string => !!t)), cols: [...spentCols], srcs: used.map(s => s.c!), pool: all.filter(s => s.pi !== undefined).map(s => s.pi!), life, left: pool.map(u => (u.length >= 5 ? 'ANY' : u.join('|')) + ((u as Tagged).tag ? '@' + (u as Tagged).tag : '')), conv: all.filter(s => s.rank === 4).map(s => s.c!), delve: all.filter(s => s.rank === 5).map(s => s.c!), imp: all.filter(s => s.rank === 7).map(s => s.c!), energy, spentProv, leftProv: pool.map(u => (u as PUnit).mana ? (u as PUnit).pv : undefined) };
 }
 type Tagged = string[] & { tag?: string };
 /** What mana is being spent on (for "spend this mana only to …" restrictions). */
@@ -223,7 +236,9 @@ export function findPayment(p: Player, cost: Cost, exclude?: number): Card[] | n
 function payPlan(g: Game, p: Player, pl: Payment) {
   for (const c of [...pl.srcs, ...pl.conv, ...(pl.imp ?? [])]) c.tapped = true;
   for (const c of pl.delve ?? []) { if (p.graveyard.includes(c)) { p.graveyard = p.graveyard.filter(x => x !== c); p.exile.push(c); log(g, `${p.name} delves ${nm(c)}.`); emit(g, 'leaveGy', { player: p.id, from: 'graveyard' }, c); } }
-  p.pool = p.pool.filter((_, i) => !pl.pool.includes(i)); p.pool.push(...pl.left);
+  { const a = provArr(p); const idx = p.pool.map((_, i) => i).filter(i => !pl.pool.includes(i)); p.pool = idx.map(i => p.pool[i]); p.poolProv = [...idx.map(i => a[i]), ...(pl.leftProv ?? pl.left.map(() => undefined))]; }
+  p.pool.push(...pl.left);
+  p.lastSpentProv = pl.spentProv ?? [];
   if (pl.life) loseLife(g, p.id, pl.life);
   if (pl.energy) { p.energy = Math.max(0, (p.energy ?? 0) - pl.energy); log(g, `${p.name} pays ${'{E}'.repeat(pl.energy)} (${p.energy} energy left).`); }
   for (const [k, c] of pl.srcs.entries()) if (def(c).mana?.[pl.abs?.[k] ?? 0]?.sac) { log(g, `${p.name} sacrifices ${nm(c)} for mana.`); sacrifice(g, c); }
@@ -241,8 +256,8 @@ function manaTapBonuses(g: Game, p: Player, c: Card, u: string[]) {
   if (!(u.length && isType(c, 'Land'))) return;
   const wakes = p.battlefield.filter(s => (CARDS[s.id]?.statics ?? []).some(st => st.k === 'mirariWake')).length;
   const prod = [...new Set(u.flatMap(s => symColors(p, s)))];
-  for (let w = 0; w < wakes; w++) { const add = prod.length >= 5 ? 'ANY' : prod.length === 1 ? prod[0] : prod.join('|'); if (prod.length) { p.pool.push(add); log(g, `Mirari's Wake: ${p.name} adds {${add}}.`); } }
-  for (const s of p.battlefield) for (const st of CARDS[s.id]?.statics ?? []) if (st.k === 'cagedSun' && s.chosenColor && prod.includes(s.chosenColor)) { p.pool.push(s.chosenColor); log(g, `Caged Sun: ${p.name} adds an additional {${s.chosenColor}}.`); }
+  for (let w = 0; w < wakes; w++) { const add = prod.length >= 5 ? 'ANY' : prod.length === 1 ? prod[0] : prod.join('|'); if (prod.length) { const mw = p.battlefield.find(s => (CARDS[s.id]?.statics ?? []).some(st => st.k === 'mirariWake')); poolAdd(p, add, mw ?? c); log(g, `Mirari's Wake: ${p.name} adds {${add}}.`); } }
+  for (const s of p.battlefield) for (const st of CARDS[s.id]?.statics ?? []) if (st.k === 'cagedSun' && s.chosenColor && prod.includes(s.chosenColor)) { poolAdd(p, s.chosenColor, s); log(g, `Caged Sun: ${p.name} adds an additional {${s.chosenColor}}.`); }
 }
 export function pay(g: Game, p: Player, cost: Cost, o: PayOpts = {}) { const s = planPayment(p, cost, o); if (!s) return false; payPlan(g, p, s); return true; }
 /** Manually tap a mana source to add its mana to the floating pool. */
@@ -253,7 +268,7 @@ export function tapForMana(g: Game, pid: number, uid: number, ai = 0) {
   if (g.active !== pid && hasPStatic(g, [g.active], 'oppsCantAct')) { const d0 = def(c); if (d0.types.includes('Artifact') || d0.types.includes('Creature') || d0.types.includes('Enchantment')) return false; }
   if (!def(c).mana?.[ai] || !autoMana(def(c).mana![ai])) return false;
   const mb = def(c).mana![ai]; if (mb.cost && !planPayment(p, mb.cost, { exclude: c.uid })) return false; if (mb.cost && !pay(g, p, mb.cost, { exclude: c.uid })) return false;
-  c.tapped = true; const u = unitsOf(c, ai).filter(s => symColors(p, s).length); const tg = manaTag(c, ai); p.pool.push(...u.map(s => (s === 'IDENTITY' ? (p.identity.length > 1 ? p.identity.join('|') : p.identity[0] ?? 'C') : s) + (tg ? '@' + tg : '')));
+  c.tapped = true; const u = unitsOf(c, ai).filter(s => symColors(p, s).length); const tg = manaTag(c, ai); poolAdd(p, u.map(s => (s === 'IDENTITY' ? (p.identity.length > 1 ? p.identity.join('|') : p.identity[0] ?? 'C') : s) + (tg ? '@' + tg : '')), c);
   if (def(c).mana![ai].sac) sacrifice(g, c);
   if (def(c).mana![ai].pain) dealDamage(g, c.id, c, { player: pid }, def(c).mana![ai].pain!);
   if (def(c).mana![ai].skipNextUntap) c.skipUntap = pid;

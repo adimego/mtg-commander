@@ -10,6 +10,7 @@ import type { Card, Game, Target, Pending } from './engine';
 import type { CardDef, TokenSpec, Effect } from './types';
 import { nm, yes, ownerOf, pname, creaturesOf, mill, pick, choose, isHistoric, nextEnd } from './scripts/kit';
 import { retFromExile, putFromHand, tokenCopy as copyToken } from './scripts/primitives';
+import { poolAdd } from './rules/mana-prov';
 
 const all = (g: Game) => g.players.flatMap(p => p.battlefield);
 const tgt = (api: FrcApi, i = 0): Target | undefined => api.ctx.item.targets?.[i] ?? (i === 0 ? api.ctx.item.target : undefined);
@@ -168,7 +169,7 @@ export function runB4gImpl(kind: string, api: FrcApi): boolean {
       once('n', () => { const n = ((s as Card & { ashT?: number }).ashT === g.turn ? ((s as Card & { ashN?: number }).ashN ?? 0) : 0) + 1; (s as Card & { ashT?: number }).ashT = g.turn; (s as Card & { ashN?: number }).ashN = n; ctx.ans.ashN = n; });
       const n = ctx.ans.ashN as number;
       if (n === 2) once('d2', () => { for (const o of opponents(g, me)) { dealDamage(g, s.id, s, { player: o.id }, 2); for (const c of creaturesOf(g, o.id)) dealDamage(g, s.id, s, { card: c }, 2); } });
-      if (n === 3) once('m3', () => { P.pool.push('R', 'R', 'R', 'R'); log(g, `${pname(g, me)} adds {R}{R}{R}{R}.`); });
+      if (n === 3) once('m3', () => { poolAdd(P, ['R', 'R', 'R', 'R'], s); log(g, `${pname(g, me)} adds {R}{R}{R}{R}.`); });
       return true;
     }
     // Renewed Solidarity
@@ -324,7 +325,7 @@ export function runB4gImpl(kind: string, api: FrcApi): boolean {
     }
     // Runaway Steam-Kin
     case 'steamkin': { const s = src(api); if (!s) return true; once('x', () => { if (ctr(s, '+1/+1') < 3) addCounters(g, s, '+1/+1', 1); }); return true; }
-    case 'steamkinMana': { once('x', () => { P.pool.push('R', 'R', 'R'); log(g, `${pname(g, me)} adds {R}{R}{R}.`); }); return true; }
+    case 'steamkinMana': { once('x', () => { poolAdd(P, ['R', 'R', 'R'], src(api)); log(g, `${pname(g, me)} adds {R}{R}{R}.`); }); return true; }
     // Knuckles
     case 'knuckles': { once('x', () => { if (bf(g, me).filter(c => isType(c, 'Artifact')).length >= 30) winGame(g, me); }); return true; }
     // Sword of Truth and Justice
@@ -657,7 +658,7 @@ export function runB4gImpl(kind: string, api: FrcApi): boolean {
           const pa = power(g, a), pb = power(g, b);
           const before = b.damage; dealDamage(g, a.id, a, { card: b }, pa); dealDamage(g, b.id, b, { card: a }, pb);
           const lethal = Math.max(0, toughness(g, b) - before); const excess = Math.max(0, pa - lethal);
-          if (excess > 0) { for (let i = 0; i < excess; i++) P.pool.push('R'); log(g, `${pname(g, me)} adds ${excess} {R}.`); }
+          if (excess > 0) { for (let i = 0; i < excess; i++) poolAdd(P, 'R', src(api)); log(g, `${pname(g, me)} adds ${excess} {R}.`); }
         }
         P.b4gPersistRT = g.turn;
       });
@@ -702,6 +703,20 @@ export function runB4gImpl(kind: string, api: FrcApi): boolean {
       return true;
     }
     case 'massacreAgain': { once('x', () => massacreHit(g, me, item.sourceUid)); return true; }
+    // Phase 2c (Rain of Riches): the first spell you cast each turn that mana from a Treasure was spent to cast has cascade.
+    case 'rainCascade': {
+      const c = ev(api); if (!c) return true;
+      const f = P.p2cTreasFirst; if (!f || f.turn !== g.turn || f.uid !== c.uid) return true;
+      const si = g.stack.find(x => x.kind === 'spell' && x.card?.uid === c.uid);
+      const n = cmc(def(c)) + (def(c).cost.x ? (si?.x ?? c.x ?? 0) * (typeof def(c).cost.x === 'number' ? (def(c).cost.x as number) : 1) : 0);
+      const ck = 'dv'; if (!(ck in ctx.ans)) { const seen: Card[] = []; let hit: Card | undefined;
+        while (P.library.length) { const x = P.library.pop()!; if (!isType(x, 'Land') && cmc(def(x)) < n) { hit = x; P.exile.push(x); break; } seen.push(x); }
+        shuffle(g, seen); P.library.unshift(...seen); log(g, `${pname(g, me)} cascades (Rain of Riches): hits ${hit ? nm(hit) : 'nothing'}.`); ctx.ans[ck] = hit ? hit.uid : -1; }
+      const hit = P.exile.find(x => x.uid === ctx.ans[ck]);
+      const cast = !!hit && castNowStep(g, ctx, api.key + ':cast', me, hit, true);
+      if (hit && !cast && P.exile.includes(hit)) { P.exile = P.exile.filter(x => x !== hit); P.library.unshift(hit); }
+      return true;
+    }
     default: return false;
   }
 }

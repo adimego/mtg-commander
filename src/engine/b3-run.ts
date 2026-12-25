@@ -8,6 +8,7 @@ import { putStackCopy, applyCopyPlus, millCount, putInGy,
 import type { FrcApi } from './frc';
 import type { TokenSpec } from './types';
 import { nm, allBf } from './scripts/kit';
+import { poolAdd } from './rules/mana-prov';
 
 export function tgt(g: Game, ctx: FrcApi['ctx'], i = 0): Card | undefined {
   const t = ctx.item.targets?.[i] ?? (i === 0 ? ctx.item.target : undefined);
@@ -251,7 +252,7 @@ export function runB3Impl(kind: string, api: FrcApi): boolean {
       } else { const t = a ?? b; once('x', () => { if (t && findCard(g, t.uid)) addCounters(g, t, '+1/+1', 2); }); }
       break; }
     case 'impsLife': { const sid = ctx.item.targets?.[0]?.stack; const it = g.stack.find(s => s.id === sid); const mv = it?.card ? cmc(def(it.card)) : (ctx.ans['mv'] as number | undefined); once('x', () => { if (mv) loseLife(g, me, mv); }); break; }
-    case 'riteOfFlame': once('x', () => { const n = 2 + g.players.reduce((s, q) => s + q.graveyard.filter(c => nm(c) === 'Rite of Flame').length, 0); for (let i = 0; i < n; i++) P.pool.push('R'); log(g, `${P.name} adds ${'{R}'.repeat(n)}.`); }); break;
+    case 'riteOfFlame': once('x', () => { const n = 2 + g.players.reduce((s, q) => s + q.graveyard.filter(c => nm(c) === 'Rite of Flame').length, 0); for (let i = 0; i < n; i++) poolAdd(P, 'R', ctx.item.card); log(g, `${P.name} adds ${'{R}'.repeat(n)}.`); }); break;
     case 'plaguecrafter': {
       for (const q of g.players) {
         if (q.lost) continue;
@@ -544,7 +545,7 @@ export function runB3Impl(kind: string, api: FrcApi): boolean {
     case 'led': {
       once('d', () => { for (const c of [...P.hand]) discardCard(g, c); });
       const col = api.ask<string>(key, { pid: me, kind: 'color', options: ['W', 'U', 'B', 'R', 'G'], text: `${srcName}: add three mana of any one color.` });
-      once('m', () => { for (let i = 0; i < 3; i++) P.pool.push(col); });
+      once('m', () => { for (let i = 0; i < 3; i++) poolAdd(P, col, findCard(g, ctx.item.sourceUid) ?? ctx.item.card); });
       break; }
     default:
       return false;

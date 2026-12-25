@@ -7,6 +7,7 @@ import { emit,
 } from './engine';
 import type { FrcApi } from './frc';
 import { nm, srcOf as srcCard } from './scripts/kit';
+import { poolAdd } from './rules/mana-prov';
 
 const COLORS: Color[] = ['W', 'U', 'B', 'R', 'G'];
 const asColor = (v: unknown): Color => COLORS.includes(v as Color) ? v as Color : 'U';
@@ -273,7 +274,7 @@ dealDamage(g, ctx.item.sourceId, src, { player: o.id }, dmg);
     case 'extraC': {
       const mana = ctx.item.event?.mana ?? g.lastMana ?? [];
       if (mana.some(s => s.split('@')[0] === 'C')) {
-        once('c', () => { P.pool.push('C'); log(g, `${P.name} adds {C} (Forsaken Monument).`); });
+        once('c', () => { poolAdd(P, 'C', src); log(g, `${P.name} adds {C} (Forsaken Monument).`); });
       }
       return true;
     }
@@ -386,13 +387,13 @@ dealDamage(g, ctx.item.sourceId, src, { player: o.id }, dmg);
     }
     case 'qonosMana': {
       const col = asColor(ask<string>(key, { pid: me, kind: 'color', options: COLORS, text: 'Add one mana of any color. It lasts until end of turn.' }));
-      once('m', () => { P.pool.push(`${col}@keep`); P.keepT = g.turn; log(g, `${P.name} adds {${col}} (doesn't empty as steps and phases end).`); });
+      once('m', () => { poolAdd(P, `${col}@keep`, src); P.keepT = g.turn; log(g, `${P.name} adds {${col}} (doesn't empty as steps and phases end).`); });
       return true;
     }
     case 'queenDiamond': {
       const n = src ? (src.counters?.charge ?? 0) : 0;
       const col = asColor(ask<string>(key, { pid: me, kind: 'color', options: COLORS, text: `Choose a color. Add ${n} mana of that color, usable only to cast your commander.` }));
-      once('m', () => { for (let i = 0; i < n; i++) P.pool.push(`${col}@commander:`); if (n) log(g, `${P.name} adds ${n} {${col}} (spend only to cast your commander).`); });
+      once('m', () => { for (let i = 0; i < n; i++) poolAdd(P, `${col}@commander:`, src); if (n) log(g, `${P.name} adds ${n} {${col}} (spend only to cast your commander).`); });
       return true;
     }
     case 'manifestCtl': {

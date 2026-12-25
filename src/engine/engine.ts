@@ -19,6 +19,7 @@ export { chooseTriggerTarget, chooseTriggerTargets, condOk, ctlCommander, emit, 
 import { COLOR_WORD, addCounters, addPlayerCounters, applyControlAura, applyToGyRepl, becomeCopy, bloodletterMul, changeControl, createToken, dealDamage, destroy, discardCard, enter, exileCard, gainLife, leave, lifeLocked, loseLife, manifestCard, millCount, moveCard, noteDeath, protTypeHit, putInGy, sacrifice, toGraveyardOrCommand, tokEnter, tokLeave, toxicN, typalProtFrom, valgavothExile } from './rules/zones';
 export { addCounters, addPlayerCounters, applyToGyRepl, becomeCopy, changeControl, createToken, dealDamage, destroy, discardCard, dmgSrcCtlOf, dmgSrcIdCtl, enter, exileCard, flushTokens, gainLife, leave, loseLife, millCount, moveCard, noteDeath, putInGy, sacrifice, tokenDef } from './rules/zones';
 import { canTapNow, colorPips, costOf, expandManaSym, manaAvailable, manaMult, manaTag, pay, payPlan, planPayment, symColors0 } from './rules/mana';
+import { provArr } from './rules/mana-prov';
 import type { Payment } from './rules/mana';
 export { colorPips, costOf, findPayment, manaAvailable, manaSources, pay, planPayment, restrOk, symColors, tapForMana } from './rules/mana';
 import { FACE_DOWN_RULES, describeTarget, hideMorphSpell, legalTargets, protFromSrc, slotOf, slotTargets, slotsFillable, validSlot } from './rules/targeting';
@@ -400,15 +401,25 @@ function enterStep(g: Game, s: Step) {
   for (const p of g.players) {
     // firebending mana lasts until end of combat
     const before = p.pool.length;
+    // Phase 2c: keep provenance aligned with the pool while emptying it.
+    const pv0 = provArr(p); const idxAll = p.pool.map((_, k) => k);
+    const isRed = (u: string) => { const b = u.split('@')[0]; return b === 'R' || b.split('|').includes('R'); };
     const persistR = p.b4gPersistRT === g.turn || p.battlefield.some(c => (def(c).statics ?? []).some(st => st.k === 'manaPersistColor' && st.color === 'R'));
-    const persistReds = persistR ? p.pool.filter(u => { const b = u.split('@')[0]; return b === 'R' || b.split('|').includes('R'); }) : [];
+    const persistIdx = persistR ? idxAll.filter(k => isRed(p.pool[k])) : [];
+    const persistReds = persistIdx.map(k => p.pool[k]);
     const keep = ['blockers', 'firstStrike', 'damage'].includes(s) ? Math.min(p.fireMana ?? 0, p.pool.filter(u => u === 'R').length) : 0;
-    const kept = p.keepT === g.turn ? p.pool.filter(u => u.endsWith('@keep')) : [];
-    const eotKept = p.ventEot === g.turn && s !== 'cleanup' && s !== 'untap' ? p.pool.filter(u => u.endsWith('@eot')) : [];
+    const fireIdx = idxAll.filter(k => p.pool[k] === 'R').slice(0, keep);
+    const keptIdx = p.keepT === g.turn ? idxAll.filter(k => p.pool[k].endsWith('@keep')) : [];
+    const eotIdx = p.ventEot === g.turn && s !== 'cleanup' && s !== 'untap' ? idxAll.filter(k => p.pool[k].endsWith('@eot')) : [];
+    const kept = keptIdx.map(k => p.pool[k]);
+    const eotKept = eotIdx.map(k => p.pool[k]);
+    const keptSet = new Set([...fireIdx, ...keptIdx, ...eotIdx, ...persistIdx]);
+    const lostIdx = idxAll.filter(k => !keptSet.has(k));
     p.pool = Array(keep).fill('R'); if (keep) p.fireMana = keep; else delete p.fireMana; p.pool.push(...kept); p.pool.push(...eotKept);
-    if (persistReds.length) { p.pool.push(...persistReds); log(g, `${p.name} doesn't lose unspent red mana.`); }
+    p.poolProv = [...fireIdx.map(k => pv0[k]), ...keptIdx.map(k => pv0[k]), ...eotIdx.map(k => pv0[k])];
+    if (persistReds.length) { p.pool.push(...persistReds); p.poolProv.push(...persistIdx.map(k => pv0[k])); log(g, `${p.name} doesn't lose unspent red mana.`); }
     const lost = before - p.pool.length;
-    if (lost > 0 && p.battlefield.some(c => CARDS[c.id]?.statics?.some(st => st.k === 'manaPersist'))) { for (let i = 0; i < lost; i++) p.pool.push('C'); log(g, `${p.name}'s unspent mana becomes colorless.`); }
+    if (lost > 0 && p.battlefield.some(c => CARDS[c.id]?.statics?.some(st => st.k === 'manaPersist'))) { for (let i = 0; i < lost; i++) p.pool.push('C'); p.poolProv.push(...lostIdx.slice(0, lost).map(k => pv0[k]), ...Array(Math.max(0, lost - lostIdx.length)).fill(undefined)); log(g, `${p.name}'s unspent mana becomes colorless.`); }
   }
   switch (s) {
     case 'untap': return enterStep(g, 'upkeep');

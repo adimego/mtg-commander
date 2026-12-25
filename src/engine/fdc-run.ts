@@ -8,6 +8,7 @@ import { putInGy,
 import type { FrcApi } from './frc';
 import type { TokenSpec } from './types';
 import { nm, allBf, popTop, tgtPl, srcOf, tgtCard as tgt } from './scripts/kit';
+import { poolAdd } from './rules/mana-prov';
 
 const ZOMBIE: TokenSpec = { name: 'Zombie', p: 2, t: 2, colors: ['B'], types: ['Creature'], sub: ['Zombie'] };
 const SPIDER: TokenSpec = { name: 'Spider', p: 1, t: 2, colors: ['G'], types: ['Creature'], sub: ['Spider'], kws: ['reach'] };
@@ -341,7 +342,7 @@ export function runFdcLeftovers(kind: string, api: FrcApi): boolean {
         const b = ask<string>(key + ':b', { pid: me, kind: 'color', options: ['W', 'U', 'B', 'R', 'G'], text: `${srcName}: second mana.` });
         const ca = (a && a.length === 1) ? a : 'R';
         const cb = (b && b.length === 1) ? b : 'R';
-        P.pool.push(ca + '@dragon', cb + '@dragon');
+        poolAdd(P, [ca + '@dragon', cb + '@dragon'], srcOf(g, ctx));
         g.lastMana = [ca, cb];
         log(g, `${srcName} adds {${ca}}{${cb}} (Dragon only).`);
       });

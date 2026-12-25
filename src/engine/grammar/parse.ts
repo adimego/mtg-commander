@@ -103,7 +103,10 @@ export function parseInto(sc: ScryLike, d: CardDef, failures: ParseFailure[] = [
         const owner = oracleName(); const t: CardDef = { id: 'cb', name: d.name, types: d.types, sub: d.sub, cost: { generic: 0 }, colors: [], text: '' };
         const r = compile({ name: sc.name, oracle_text: body, type_line: sc.type_line }, t); setOracleName(owner);
         const bad = !r.ok || t.mana || t.spell || t.ward || t.kicker || t.etbTapped || t.statics?.some(s => s.cond) || t.triggers?.some(x => x.ifc) || t.abilities?.some(a => a.cond);
-        if (bad) { failAt(`unparsed ${prod} line`); continue; }
+        // Phase 2c: a level-gated trigger may carry its own intervening-if (Alchemist's Talent level 3); require both.
+        const mergeIfc = bad && r.ok && !t.mana && !t.spell && !t.ward && !t.kicker && !t.etbTapped && !t.statics?.some(s => s.cond) && !t.abilities?.some(a => a.cond) && !!t.triggers?.length && t.triggers.every(x => !!x.ifc);
+        if (bad && !mergeIfc) { failAt(`unparsed ${prod} line`); continue; }
+        if (mergeIfc) { for (const x2 of t.triggers ?? []) triggers.push({ ...x2, ifc: { k: 'and', or: [cond, x2.ifc!] } }); continue; }
         if (t.keywords?.length) statics.push({ k: 'kw', who: 'self', kws: t.keywords, cond });
         for (const s of t.statics ?? []) statics.push({ ...s, cond });
         for (const x2 of t.triggers ?? []) triggers.push({ ...x2, ifc: cond });

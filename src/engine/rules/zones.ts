@@ -2,6 +2,7 @@ import { CARDS, COLORS, LAND_BASIC, LAND_COLOR, aiType, amtStatic, applyReplacem
 import type { CardDef, Color, Cost, Effect, TokenSpec } from '../engine';
 import type { Card, Decision, Game, Player, ResCtx } from '../engine';
 import { recordMove, recordDiscard } from './zone-events';
+import { provIs } from './mana-prov';
 
 // ---------------- zones ----------------
 function leave(g: Game, c: Card) {
@@ -208,7 +209,7 @@ export function enter(g: Game, c: Card, pid: number, o: { tapped?: boolean; atta
   if (d.etbTappedUnless && !condOk(g, pid, d.etbTappedUnless, c)) c.tapped = true;
   for (const q of g.players) if (q.id !== pid) for (const s of q.battlefield) if ((def(s).statics ?? []).some(st => st.k === 'etbTappedOpp' && (st.spellF ? matches(g, c, st.spellF, q.id, s.uid) : isType(c, 'Creature')) && (!st.cond || condOk(g, q.id, st.cond, s)))) { c.tapped = true; break; }
   if (isType(c, 'Land') && p.battlefield.some(s => s !== c && (def(s).statics ?? []).some(st => st.k === 'landsUntapped'))) c.tapped = false;
-  for (const q of p.battlefield) for (const st of def(q).statics ?? []) if (st.k === 'etbExtra' && matches(g, c, st.f, pid, q.uid)) { const k = st.kws?.[0] ?? '+1/+1'; const n = st.p !== undefined ? amtStatic(g, st.p, q) : (st.n ?? 1); if (n > 0) (c.counters ??= {})[k] = (c.counters[k] ?? 0) + n; }
+  for (const q of p.battlefield) for (const st of def(q).statics ?? []) if (st.k === 'etbExtra' && matches(g, c, st.f, pid, q.uid)) { const k = st.kws?.[0] ?? '+1/+1'; const n = st.p2cFrom ? (c.spentProv ?? []).filter(pv => provIs(pv, st.p2cFrom!)).length : st.p !== undefined ? amtStatic(g, st.p, q) : (st.n ?? 1); if (n > 0) (c.counters ??= {})[k] = (c.counters[k] ?? 0) + n; }
   if (d.livingWeapon && !c.token) { const germ = createToken(g, pid, { name: 'Germ', p: 0, t: 0, colors: ['B'], types: ['Creature'], sub: ['Germ'] }); c.attachedTo = germ.uid; log(g, `${nm(c)} living weapon: a 0/0 Germ enters and is equipped.`); }
   for (const q of g.players) if (!q.lost && !q.blessing && q.battlefield.length >= 10 && q.battlefield.some(x => def(x).ascend)) { q.blessing = true; log(g, `${q.name} gets the city's blessing.`); }
   if ((d as CardDef & { b4gChooseNum?: boolean }).b4gChooseNum) { const opts = Array.from({ length: 10 }, (_, i) => String(i + 1)); c.chosenType = '3'; if (p.human && g.started && !g.decision) g.decision = { key: `ctype:${c.uid}`, pid, kind: 'ctype', options: opts, text: `${d.name}: choose a number between 1 and 10.`, src: c.id } as Decision; }

@@ -42,6 +42,7 @@ export function exec_zones(g: Game, ctx: ResCtx, e: Effect, key: string, env: Ex
       const ti = typeof e.who === 'string' && /^t\d+$/.test(e.who) ? +e.who.slice(1) : 0; const t = ctx.item.targets?.[ti] ?? legacyT; const s = g.stack.find(x => x.id === t?.stack); if (!s) return true;
       if (s.uncounterable || hasPStatic(g, g.players.map(q => q.id), 'noCounter') || (s.kind === 'spell' && s.card && (g.players[s.controller].uncSpellsT === g.turn || (isType(s.card, 'Creature') && g.players[s.controller].uncCreatures === g.turn) || hasPStatic(g, [s.controller], 'spellsUncounterable', (st, src) => !st.spellF || matches(g, s.card!, st.spellF, s.controller, src.uid))))) { log(g, `${s.label} can't be countered.`); return true; }
       if (s.card) ctx.ans['t0mv'] = cmc(def(s.card));
+      if (s.card) ctx.ans['p2cTgt' + ti] = s.card; // Phase 2c: last known card of a countered spell target (stack targets carry no card uid)
       (ctx as unknown as { counteredCtl?: number }).counteredCtl = s.controller; ctx.ans['@ctr'] = s.kind === 'spell' ? 0 : s.sourceUid; g.stack = g.stack.filter(x => x !== s); log(g, `${s.label} is countered.`);
       if (s.kind === 'spell') { emit(g, 'counters', { player: me }, s.card); if (s.card) { if (e.dest === 'exile') { s.awayTo = 'exile'; } spellAway(g, s); } } return true;
     }

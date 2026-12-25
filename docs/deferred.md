@@ -389,7 +389,6 @@ Exactness work inside 4f: library searches that were done by hand-written script
 - Aven Mindcensor: replaces an opponent's library search with the top four cards; search replacement isn't implemented.
 - Avatar's Wrath: airbend (exile, and the owner may cast it for {2}) isn't implemented.
 - Comet Storm: multikicker shares the X value with the printed X, so the number of targets and the damage can't both be exact.
-- Rain of Riches: needs tracking whether mana from a Treasure was spent to cast a spell; mana sources aren't tracked.
 - Ulamog, the Defiler: annihilator X (X = +1/+1 counters), enters with counters based on cards in exile, and its cast trigger makes a target opponent exile half their library; these aren't modelled exactly.
 
 ### Exactness fix: commander hand/library choice (CR 903.9b)
@@ -405,7 +404,6 @@ Exactness work inside 4g: legendary instants and sorceries can now be cast only 
 
 #### Deferred from popular Batch 4g (still Limited)
 
-- Brass's Tunnel-Grinder // Tecutlan, the Searing Rift: the front face is scripted, but Tecutlan's "whenever you cast a permanent spell using mana produced by Tecutlan" needs tracking which source produced the mana spent; mana sources aren't tracked.
 - Ardenn, Intrepid Archaeologist: "you may attach any number of Auras and Equipment you control to target permanent or player" needs moving any number of attachments, including to players; not modelled exactly.
 - Timely Ward: "you may cast this spell as though it had flash if it targets a commander" makes flash depend on the chosen target; conditional flash isn't modelled.
 - Phyrexian Obliterator: "that source's controller sacrifices that many permanents" needs the controller of each damage source, and opponents choose which permanents; source tracking and opponent choice aren't exact.
