@@ -529,7 +529,7 @@ describe('precon scripts: batch 12 (the one-offs)', () => {
     expect(g.players[0].hand.length).toBe(h + 3); expect(g.players[0].battlefield).toContain(j); expect(j.tapped).toBe(false);
   });
   it('The Thing: pay RGWU on attack to double counters', () => {
-    const g = setup(); const t = put(g, 0, pc('The Thing')); const b = put(g, 0, BEAR()); b.counters = { '+1/+1': 2 }; mana(g, 0); emit(g, 'attacks', { player: 0 }, t); flushTriggers(g); run(g, { may: true, pick: u => u }); expect(ctr(b, '+1/+1')).toBe(4);
+    const g = setup(); const t = put(g, 0, pc('The Thing')); const b = put(g, 0, BEAR()); b.counters = { '+1/+1': 2 }; mana(g, 0); emit(g, 'attacks', { player: 0 }, t); flushTriggers(g); run(g, { may: true, pick: u => u, tgt: () => [{ card: b.uid }] }); expect(ctr(b, '+1/+1')).toBe(4); // Phase 4a: "any number of target permanents" is now chosen as targets
   });
   it('Dragon Man: power = greatest MV of noncreature permanents/gy cards; castable from graveyard by discarding', () => {
     const g = setup(); const dm = put(g, 0, pc('Dragon Man, Reformed Robot')); g.players[0].graveyard.push(mk(g, 0, card('PM Big', 'Sorcery', '{5}{U}', 'Draw a card.'))); layer(g); expect(power(g, dm)).toBe(6);

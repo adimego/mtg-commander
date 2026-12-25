@@ -106,7 +106,10 @@ export function parseFilter(s0: string): FP | null {
         }
         return ws.map(typeWord);
       });
-      if (ts.some(row => !row.length || row.some(x => !x))) return null; if (ts.every(row => row.length === 1)) f.anyType = ts.map(row => row[0]!); else return null;
+      if (ts.some(row => !row.length || row.some(x => !x))) return null;
+      // Phase 4a: "Wolf or Werewolf creatures" — the last alternative carries the shared noun ("creatures").
+      if (!ts.every(row => row.length === 1) && ts.length > 1 && ts[ts.length - 1].length === 2 && ts[ts.length - 1][1] === 'Creature' && SUB.has((ts[ts.length - 1][0] ?? "").toLowerCase()) && ts.slice(0, -1).every(row => SUB.has((row[0] ?? "").toLowerCase())) && ts.slice(0, -1).every(row => row.length === 1)) { f.anyType = ts.map(row => row[0]!); f.types = [...(f.types ?? []), 'Creature']; }
+      else if (ts.every(row => row.length === 1)) f.anyType = ts.map(row => row[0]!); else return null;
       // Phase 1b: "a Bird or basic land card": "basic" qualifies only the land alternative, not the other alternative.
       if (parts.length === 2 && /^basic lands?$/.test(parts[1]) && !/^basic /.test(parts[0]) && f.basic) { delete f.basic; f.orBasicLand = true; f.anyType = [ts[0][0]!]; } if (parts.some(p => /s$/.test(p.split(' ').pop()!) && typeWord(p.split(' ').pop()!) !== p.split(' ').pop())) plural = true;
     }
@@ -149,6 +152,7 @@ function obj(s: string, cx: Cx, harm: boolean): ObjR | null {
   { const sp = /^target spell or nonland permanent( an opponent controls)?$/.exec(s); if (sp) return { ref: addSlot(cx, { who: 'spellOrPerm', f: { notTypes: ['Land'], ...(sp[1] ? { ctrl: 'opp' as const } : {}) }, harm: true }) }; }
 
   if (/^(one|two|three|\d+) target/.test(s) && !/^(one|two|three|\d+) target (creature|player|[a-z]+s\b)/.test(s)) return null;
+  if (/^any number of target /.test(s)) s = s.replace(/^any number of target /, 'up to 40 target '); // Phase 4a: "any number of target …"
   const tm = /^(?:(up to )?(one or two|one|two|three|four|five|x|\d+) )?(other |another )?target (.+)$/.exec(s);
   if (tm) {
     const oneOrTwo = tm[2] === 'one or two'; const isX = tm[2] === 'x';
@@ -829,6 +833,9 @@ const PATS: Pat[] = [
   [/^(.+?) can't block this turn$/, (m, cx) => { const o = obj(m[1], cx, true); return o ? [{ op: 'grant', who: o.ref, kw: ['_cantblock'] }] : null; }],
   [/^(.+?) can't be blocked this turn$/, (m, cx) => { const o = obj(m[1], cx, false); return o ? [{ op: 'grant', who: o.ref, kw: ['_unblockable'] }] : null; }],
   [/^(.+?) (?:fights|fight) (.+)$/, (m, cx) => { const a = obj(m[1], cx, false); const b = obj(m[2], cx, true); return a && b ? [{ op: 'fight', who: a.ref, other: b.ref }] : null; }],
+  [/^add (two|three|four|five|six|seven|eight|nine|ten) (\{[wubrgc]\})$/, (m) => [{ op: 'addMana', mana: Array(num(m[1]) as number).fill(m[2][1].toUpperCase()) }]], // Phase 4a: "Add six {R}."
+  [/^double the power and toughness of (.+?) until end of turn$/, (m, cx) => { const o = obj(m[1], cx, false); return o && !o.card ? [{ op: 'p4DoublePt', who: o.ref }] : null; }], // Phase 4a
+  [/^(?:shuffle your graveyard into your library|(each player|each opponent|target player|target opponent) shuffles (?:their|his or her) graveyard into (?:their|his or her) library)$/, (m, cx) => { const p = m[1] ? pl(m[1], cx, false) : 'you'; return p ? [{ op: 'p4ShuffleGy', pl: p }] : null; }], // Phase 4a
   [/^add (.+)$/, (m, cx) => { const r = manaAdd(m[1], cx); return r ? [{ op: 'addMana', mana: r.mana as string[], n: r.n ?? 1 }] : null; }],
   [/^goad (.+)$/, (m, cx) => { const o = obj(m[1], cx, true); return o ? [{ op: 'goad', who: o.ref }] : null; }],
   [/^~ deals (\d+) damage to the player or planeswalker that creature is attacking$/, (m) => [{ op: 'damageAtk', n: +m[1], who: 'ev' }]],
@@ -1076,6 +1083,7 @@ export function effects(text: string, cx: Cx): Effect[] | null {
   t = t.replace(/at the beginning of your next upkeep, pay ((?:\{[^}]+\})+)\. if you don't, you lose the game/, '§pact $1');
   if (/^if it's night, it becomes day\. otherwise, it becomes night$/.test(t)) return [{ op: 'toggleDayNight' }];
   // sentences
+  t = t.replace(/(?<!you may )(exile (?!the borg)[^.]+?), then (return (?:those cards|them|it|that card) to the battlefield under (?:its owner's|their owner's|their owners') control)(?=\.|$)/g, '$1. $2'); // Phase 4a: Brago, King Eternal — linked flicker written with ", then"
   const sents = t.split(/\.\s+/); let lastStart = 0;
   for (let i = 0; i < sents.length; i++) {
     const s = sents[i];
@@ -1086,7 +1094,7 @@ export function effects(text: string, cx: Cx): Effect[] | null {
       out.push({ op: 'reflex', sub: prev, rt: { label: 'when you do, ' + body, effects: rfx, tslots: rcx.slots.length ? rcx.slots : undefined } }); break; }
     lastStart = out.length;
     // flicker: "exile X. return it/that card to the battlefield under its owner's control [at the beginning of the next end step]"
-    const ret = /^return (?:it|that card|that creature|them|those cards|the exiled card|the exiled cards) to the battlefield under (?:its owner's|their owners'|your) control( at the beginning of the next end step| at the beginning of (?:that player's|its owner's|their owner's) next end step)?$/.exec(s.replace(/\.$/, ''));
+    const ret = /^return (?:it|that card|that creature|them|those cards|the exiled card|the exiled cards) to the battlefield under (?:its owner's|their owner's|their owners'|your) control( at the beginning of the next end step| at the beginning of (?:that player's|its owner's|their owner's) next end step)?$/.exec(s.replace(/\.$/, ''));
     if (ret && out.length && out[out.length - 1].op === 'exile') { const ex = out.pop()!; out.push({ op: 'flicker', who: ex.who, ret: !ret[1] ? 'now' : /next end step$/.test(ret[1]) && !/the next/.test(ret[1]) ? 'ownerEnd' : 'eot' }); continue; }
     // Phase 1c: "Create a 0/1 … Eldrazi Spawn creature token. It has \"Sacrifice this token: Add {C}.\"" — the following sentence gives the created token(s) an ability.
     const tokHas = /^(?:it|they|that token|those tokens) (?:has|have) (?:(.+?),? and )?"([^"]+)"$/.exec(s.replace(/\.$/, ''));
@@ -1226,6 +1234,8 @@ export function normalize(text: string, name: string): string {
   // MSC-style personal pronouns for the card itself
   t = t.replace(/\b(?:he|she) (gains|gets|deals|has|can't|enters|attacks|blocks|dies|was|is|connives|explores)\b/g, '~ $1').replace(/\b(on|exile|sacrifice|untap|tap|return) (him|her)\b(?! own)/g, '$1 ~').replace(/\b(his|her) (power|toughness)\b/g, "~'s $2");
   t = t.replace(/ of (?:their|his or her|your) choice/g, '').replace(/enters the battlefield/g, 'enters').replace(/enters under your control/g, 'enters under your control').replace(/ +/g, ' ').replace(/ \./g, '.');
+  // Phase 4a: "each other creature you control that's a Werewolf or a Wolf gets …" (Howlpack Alpha) → "each other werewolf or wolf creature you control gets …"
+  t = t.replace(/\b(each other |other |each )?creatures? you control that(?:'s| are) an? ([a-z-]+) or an? ([a-z-]+) (gets?|has|have)\b/g, (_m, pre: string, a1: string, b1: string, v: string) => `${pre ?? ''}${a1} or ${b1} creature${pre === 'each ' || pre === 'each other ' ? '' : 's'} you control ${v}`);
   return t;
 }
 
@@ -1235,6 +1245,10 @@ export function trigger(head: string): { defs: Partial<TriggerDef>[]; cx: Partia
   const self = (ev: string, extra: Partial<TriggerDef> = {}) => ({ defs: [{ ev, subj: 'self' as const, ...extra }], cx: { it: 'self' } });
   if (/^~ enters untapped$/.test(h)) return { defs: [{ ev: 'etb', subj: 'self', ifc: { k: 'enteredUntapped' } }], cx: { it: 'self' } };
   if (/^~ enters$/.test(h)) return self('etb');
+  // Phase 4a: "when ~ transforms into ~" (CR 701.27) — the 'transformed' event is emitted after the flip, so the new face's abilities see it.
+  if (/^~ transforms into ~$/.test(h)) return self('transformed');
+  if (/^~ enters or transforms into ~$|^~ transforms into ~ or enters$/.test(h)) return { defs: [{ ev: 'etb', subj: 'self' }, { ev: 'transformed', subj: 'self' }], cx: { it: 'self' } };
+  if (/^~ transforms into ~ or dies$|^~ dies or transforms into ~$/.test(h)) return { defs: [{ ev: 'transformed', subj: 'self' }, { ev: 'dies', subj: 'self' }], cx: { it: 'self' } };
   if (/^~ or another land you control enters$/.test(h)) return { defs: [{ ev: 'etb', subj: 'any', f: { types: ['Land'], ctrl: 'you' } }], cx: { it: 'ev' } };
   if (/^~ enters or attacks$|^~ attacks or enters$/.test(h)) return { defs: [{ ev: 'etb', subj: 'self' }, { ev: 'attacks', subj: 'self' }], cx: { it: 'self' } };
   if ((m = /^~ enters and whenever (.+)$/.exec(h))) { const a = trigger('~ enters'); const b = trigger(m[1]); if (a && b) return { defs: [...a.defs, ...b.defs], cx: a.cx }; }
