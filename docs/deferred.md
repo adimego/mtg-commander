@@ -330,8 +330,8 @@ Supported in Batch 4d (43 of 47, plus Twinning Staff since the engine cleanup Ph
 
 #### Deferred from popular Batch 4d (still Limited)
 
-- Gifts Ungiven: "target opponent chooses two of those cards" is an opponent choice (kept deferred by default).
-- Scheming Symmetry: "each of them searches their library" lets a targeted opponent choose which card goes on top of their library. That's an opponent choice (kept deferred by default).
+Gifts Ungiven and Scheming Symmetry were supported in the engine cleanup Phase 3c (shared opponent-choice prompt).
+
 - Invasion of Ikoria // Zilortha, Apex of Ikoria: Zilortha's "for each non-Human creature you control, you may have that creature assign its combat damage as though it weren't blocked" is now modelled (engine cleanup Phase 3a, per-creature choice during combat damage assignment). The card stays deferred because Siege battles are not modelled: a Siege enters with no defense counters, no opponent is chosen to protect it, it can't be attacked, and it is never defeated and cast transformed. The Siege is only fully supported if the battle rules and both faces are.
 
 Fixes shipped with 4d:
@@ -377,12 +377,9 @@ Exactness work inside 4f: library searches that were done by hand-written script
 
 #### Deferred from popular Batch 4f (still Limited)
 
+Charismatic Conqueror, Soul Shatter, Flare of Malice, Painful Quandary, and Patriarch's Bidding were supported in the engine cleanup Phase 3c (shared opponent-choice prompt).
+
 - Necromancy: it can be cast as though it had flash, is sacrificed at the next cleanup step if cast when a sorcery couldn't be cast, becomes an Aura on entering, and makes the creature's controller sacrifice it when Necromancy leaves. Flash timing plus the cleanup sacrifice and the Aura change aren't modelled exactly.
-- Charismatic Conqueror: the opponent chooses whether to tap the permanent that entered. Opponent-choice cards stay deferred (Batch 4 default).
-- Soul Shatter: each opponent chooses which of their creatures or planeswalkers with the greatest mana value to sacrifice. Opponent-choice card.
-- Flare of Malice: same opponent sacrifice choice as Soul Shatter, plus an alternative cost.
-- Painful Quandary: each opponent who casts a spell chooses to lose 5 life or discard a card. Opponent-choice card.
-- Patriarch's Bidding: each player chooses a creature type. Each-player choice, and creature-type choice isn't modelled.
 - Aven Mindcensor: replaces an opponent's library search with the top four cards; search replacement isn't implemented.
 - Avatar's Wrath: airbend (exile, and the owner may cast it for {2}) isn't implemented.
 - Comet Storm: multikicker shares the X value with the printed X, so the number of targets and the damage can't both be exact.
@@ -401,12 +398,10 @@ Exactness work inside 4g: legendary instants and sorceries can now be cast only 
 
 #### Deferred from popular Batch 4g (still Limited)
 
+Phyrexian Obliterator, Gix, Yawgmoth Praetor, Palantír of Orthanc, and Rise of the Witch-king were supported in the engine cleanup Phase 3c (shared opponent-choice prompt; the damage event now records the damage source's controller for Phyrexian Obliterator).
+
 - Ardenn, Intrepid Archaeologist: "you may attach any number of Auras and Equipment you control to target permanent or player" needs moving any number of attachments, including to players; not modelled exactly.
 - Timely Ward: "you may cast this spell as though it had flash if it targets a commander" makes flash depend on the chosen target; conditional flash isn't modelled.
-- Phyrexian Obliterator: "that source's controller sacrifices that many permanents" needs the controller of each damage source, and opponents choose which permanents; source tracking and opponent choice aren't exact.
-- Gix, Yawgmoth Praetor: "its controller may pay 1 life" is an opponent's choice. Opponent-choice cards stay deferred (Batch 4 default).
-- Palantír of Orthanc: "target opponent may have you draw a card" is an opponent's choice. Opponent-choice card.
-- Rise of the Witch-king: "each player sacrifices a creature of their choice" includes opponents' choices. Opponent-choice card.
 
 ### Engine cleanup Phase 2a: unified spell-copy pipeline
 
@@ -415,3 +410,9 @@ Exactness work inside 4g: legendary instants and sorceries can now be cast only 
 - Exactness fix: triggered copies that say "You may choose new targets for the copy" (Swarm Intelligence, Echoes of Eternity, Mirari, Riku of Two Reflections, Cosmic Crucible, and others) kept the original targets without offering new ones. They now offer new targets.
 - Newly supported through the copy grammar and conditions: Kitsa, Otterball Elite; Double Vision; Archmage of Echoes; Increasing Vengeance; Expansion // Explosion; Drafna, Founder of Lat-Nam; Stella Lee, Wild Card; plus cards using "Activate only if ~'s power is N or greater", "you've cast N or more spells this turn" and "your first instant or sorcery spell each turn".
 - Still limited, waiting on "whenever you copy a spell" triggers or other wording: Kalamax, the Stormsire; Parnesse, the Subtle Brush; The Twelfth Doctor.
+
+### Engine cleanup Phase 3c: shared opponent-choice prompt
+
+- New shared prompt `askPlayer` (`src/engine/rules/ask-player.ts`): a choice is addressed to the player who makes it, human or AI. A human chooser, including a second human sharing the screen, gets the normal decision dialog with a "<name>: your choice" label. An AI chooser uses a card-specific evaluation. Choices made from hidden information (library searches, hands) are marked hidden, and the UI shows a "Pass the device" curtain before another human sees them.
+- Damage events now record the damage source and its controller, so "that source's controller" effects are exact.
+- Newly supported: Gifts Ungiven; Intuition; Scheming Symmetry; Charismatic Conqueror; Soul Shatter; Flare of Malice; Painful Quandary; Patriarch's Bidding; Rise of the Witch-king; Palantír of Orthanc; Seize the Spotlight; Gix, Yawgmoth Praetor; Phyrexian Obliterator; plus the opponent-choice grammar cards Realms Uncharted, Elemental Teachings, Murmurs from Beyond, and Burning-Rune Demon.

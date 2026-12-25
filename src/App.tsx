@@ -14,7 +14,7 @@ import { StatusChips } from './StatusChips';
 import { sfx, soundOn, setSoundOn } from './sfx';
 import { CoachHint, nextHint, dismissHint, hintsBlocked, type HintId } from './CoachHints';
 import { needsBack, type BoardViews } from './setup/views';
-import { FaceDownBack, DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, TeamworkDialog, XDialog, ModesDialog, BlightCostDialog, WardBlightDialog, StationDialog, BroodshipDialog, PayManaDialog, PitchCostDialog, CountChoiceDialog } from './Dialogs';
+import { FaceDownBack, DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, TeamworkDialog, XDialog, ModesDialog, BlightCostDialog, WardBlightDialog, StationDialog, BroodshipDialog, PayManaDialog, PitchCostDialog, CountChoiceDialog, DiscardCostDialog, setP3cChooserLabel } from './Dialogs';
 import type { TSlot, Modes } from './engine/types';
 import { tick, waitingForHuman, shouldAutoPass, PassOpts } from './engine/controller';
 import { groupTiles, stackCaption, crowdedCardWidth, pickFromStack, type Tile } from './stacks';
@@ -37,7 +37,7 @@ const KW_HELP: Record<string, string> = {
 type AbLike = { tap?: boolean; untap?: boolean; mana?: Cost; sac?: boolean; loyalty?: number; loyX?: boolean; sacF?: { n: number }; discard?: number; life?: number; remC?: { kind: string; n: number }; exileGy?: { n: number; self?: boolean }; tapF?: { n: number } };
 const abCost = (a: AbLike) => [a.loyalty !== undefined ? (a.loyX ? '−X' : `${a.loyalty > 0 ? '+' : a.loyalty === 0 ? '±' : '−'}${Math.abs(a.loyalty)}`) : '', a.mana ? costText(a.mana) : '', a.tap ? '{T}' : '', a.untap ? '{Q}' : '', a.sac ? 'Sac' : '', a.sacF ? `Sac ${a.sacF.n}` : '', a.discard ? `Discard ${a.discard}` : '', a.life ? `${a.life} life` : '', a.remC ? `−${a.remC.n} ${a.remC.kind}` : '', a.exileGy ? (a.exileGy.self ? 'Exile from gy' : `Exile ${a.exileGy.n} from gy`) : '', a.tapF ? `Tap ${a.tapF.n}` : ''].filter(Boolean).join(', ');
 /** A cast or activation being set up: kicker → X → modes → one target per active slot. */
-type Flow = { kind: 'cast' | 'ability' | 'trigger'; uid: number; idx?: number; alt?: 'evoke' | 'web' | 'free' | 'overload' | 'omni' | 'surge' | 'exile' | 'altcost' | ''; warp?: boolean; morph?: boolean; impending?: boolean; sneak?: boolean; teamwork?: boolean; kicked?: boolean; blightPaid?: boolean; blightUids?: number[]; x?: number; modes?: number[]; orPay?: boolean; door?: number; replicate?: number; squad?: number; crew?: number[]; sacs?: number[]; gift?: number | false; fuse?: boolean; ts: (Target | undefined)[]; /** Set after the optional Pay mana sheet; empty means auto-pay. */ prefer?: number[]; payAsked?: boolean; /** Phase 3a */ p3aPitch?: number[]; p3aDefiler?: number; p3aLifePips?: number };
+type Flow = { kind: 'cast' | 'ability' | 'trigger'; uid: number; idx?: number; alt?: 'evoke' | 'web' | 'free' | 'overload' | 'omni' | 'surge' | 'exile' | 'altcost' | ''; warp?: boolean; morph?: boolean; impending?: boolean; sneak?: boolean; teamwork?: boolean; kicked?: boolean; blightPaid?: boolean; blightUids?: number[]; x?: number; modes?: number[]; orPay?: boolean; door?: number; replicate?: number; squad?: number; crew?: number[]; sacs?: number[]; gift?: number | false; fuse?: boolean; ts: (Target | undefined)[]; /** Set after the optional Pay mana sheet; empty means auto-pay. */ prefer?: number[]; payAsked?: boolean; /** Phase 3a */ p3aPitch?: number[]; p3aDefiler?: number; p3aLifePips?: number; p3cDiscards?: number[] };
 type PendingAct = Flow;
 const SAVED0 = decks.activateAll();
 const PRECONS = loadPrecons();
@@ -513,6 +513,7 @@ export default function App() {
   const pickAnim = (v: AnimLevel) => { setAnim(v); try { localStorage.setItem('ca_anim', v); } catch { /* ignore */ } };
   const pickSound = (on: boolean) => { setSoundOn(on); setSound(on); };
   const [passUntil, setPassUntil] = useState<number | null>(null);
+  const [p3cCurtain, setP3cCurtain] = useState(true);
   const [pending, setPending] = useState<PendingAct | null>(null);
   const [payArmed, setPayArmed] = useState(false);
   const [atkTarget, setAtkTarget] = useState<number | null>(null);
@@ -597,8 +598,11 @@ export default function App() {
   const myTurn = !!g && g.active === HUMAN && !me!.lost;
   const humanChoice = g?.choice && g.players[g.choice.controller].human ? g.choice : null;
   const humanDecision = g?.decision && g.players[g.decision.pid].human ? g.decision : null;
+  const p3cDecKey = g?.decision?.key;
+  useEffect(() => { setP3cCurtain(true); }, [p3cDecKey]);
   const cleanupDiscard = humanDecision?.key === 'cleanupDiscard' && humanDecision.kind === 'pick' ? humanDecision : null;
   /** a 'you may cast that card now' decision steps aside while the human runs the normal cast flow for that card */
+  setP3cChooserLabel(humanDecision && humanDecision.p3cBy !== undefined && humanDecision.pid !== HUMAN ? `${g!.players[humanDecision.pid].name}: your choice` : null);
   const blockDec = humanDecision && humanDecision.key !== 'cleanupDiscard' && !(humanDecision.kind === 'cast' && pending?.kind === 'cast' && pending.uid === humanDecision.uid) ? humanDecision : null;
   // the active flow: a human trigger needing targets/modes takes over from any half-built cast
   const flow: Flow | null = g && humanChoice ? (pending?.kind === 'trigger' && pending.uid === humanChoice.sourceUid ? pending : { kind: 'trigger', uid: humanChoice.sourceUid, ts: [] }) : pending;
@@ -611,7 +615,7 @@ export default function App() {
   const flowSlots: TSlot[] = flowModes?.repeat && flow?.modes ? flow.modes.flatMap(i => modeRange(flowModes, i).map(j => flowModes.list.flatMap(md => md.tslots ?? [])[j])) : baseSlots;
   const flowModesEff = flowModes && flow?.kind === 'cast' && g ? { ...flowModes, max: modesMax(g, HUMAN, flowModes, { teamwork: flow.teamwork }) } : flowModes;
   const flowActive = flowModes?.repeat && flow?.modes ? flowSlots.map((_, i) => i) : flowModes ? (flow?.modes ?? []).flatMap(i => modeRange(flowModes, i)) : flowSlots.map((_, i) => i);
-  const flowStage: null | 'alt' | 'or' | 'teamwork' | 'warp' | 'morph' | 'impending' | 'kicker' | 'gift' | 'blight' | 'door' | 'replicate' | 'squad' | 'x' | 'modes' | 'targets' | 'wardBlight' | 'station' | 'broodship' | 'pay' | 'p3aPitch' | 'p3aDefiler' | 'p3aLife' = !g || !flow ? null
+  const flowStage: null | 'alt' | 'or' | 'teamwork' | 'warp' | 'morph' | 'impending' | 'kicker' | 'gift' | 'blight' | 'door' | 'replicate' | 'squad' | 'x' | 'modes' | 'targets' | 'wardBlight' | 'station' | 'broodship' | 'pay' | 'p3aPitch' | 'p3aDefiler' | 'p3aLife' | 'p3cDiscard' = !g || !flow ? null
     : flow.kind === 'cast' && flowCard && flow.alt === undefined && (evokeCost(g, HUMAN, flowCard) || def(flowCard).webSling || def(flowCard).freeCmdr || def(flowCard).overload || (me!.hand.includes(flowCard) && omniOn(g, HUMAN)) || (!!def(flowCard).surge && canCast(g, HUMAN, flowCard, { surge: true }))) ? 'alt'
     : flow.kind === 'cast' && flowCard && def(flowCard).costOr && flow.orPay === undefined ? 'or'
     : flow.kind === 'cast' && flowCard && flow.warp === undefined && def(flowCard).warp && me!.hand.includes(flowCard) ? 'warp'
@@ -626,10 +630,11 @@ export default function App() {
     : flow.kind === 'cast' && flowCard && !!def(flowCard).squad && flow.squad === undefined ? 'squad'
     : flow.kind === 'ability' && flowAb?.station && flow.crew === undefined ? 'station'
     : flow.kind === 'cast' && flowCard && me!.graveyard.includes(flowCard) && broodshipCastOk(g, HUMAN, flowCard) && flow.sacs === undefined ? 'broodship'
-    : flow.x === undefined && (flow.kind === 'cast' ? !!flowCard && (!!costOf(g, flowCard, { fuse: flow.fuse }).x || !!def(flowCard).extraCost?.lifeX) : flow.kind === 'ability' ? !!flowAb?.mana?.x || !!flowAb?.loyX || !!flowAb?.sacX : false) ? 'x'
+    : flow.x === undefined && (flow.kind === 'cast' ? !!flowCard && (!!costOf(g, flowCard, { fuse: flow.fuse }).x || !!def(flowCard).extraCost?.lifeX) : flow.kind === 'ability' ? !!flowAb?.mana?.x || !!flowAb?.loyX || !!flowAb?.sacX || !!flowAb?.p3cDiscardX : false) ? 'x'
     : flow.kind === 'cast' && flowCard && def(flowCard).p3aPitch && flow.p3aPitch === undefined ? 'p3aPitch'
     : flow.kind === 'cast' && flowCard && flow.p3aDefiler === undefined && !!p3aDefilerMax(g, HUMAN, flowCard) ? 'p3aDefiler'
     : (flow.kind === 'cast' || flow.kind === 'ability') && flowCard && flow.p3aLifePips === undefined && p3aLifePipChoices(g, HUMAN, flow) > 0 ? 'p3aLife'
+    : flow.kind === 'ability' && flowCard && flowAb?.p3cDiscardX && (flow.x ?? 0) > 0 && flow.p3cDiscards === undefined ? 'p3cDiscard'
     : flowModes && !flow.modes ? 'modes'
     : flow.ts.length < flowActive.length ? 'targets'
     : flow.kind === 'cast' && flowCard && flow.blightUids === undefined && wardBlightAmounts(g, HUMAN, (() => { const full: (Target | undefined)[] = flowSlots.map(() => undefined); flowActive.forEach((i, k) => { full[i] = flow!.ts[k]; }); return full; })()).length > 0 ? 'wardBlight'
@@ -672,12 +677,13 @@ export default function App() {
     if (f.kind === 'cast' && card && f.blightUids === undefined && wardBlightAmounts(g, HUMAN, full).length) { setPending(f); return; }
     if (f.kind === 'cast' && card && ((def(card).p3aPitch && f.p3aPitch === undefined) || (f.p3aDefiler === undefined && !!p3aDefilerMax(g, HUMAN, card)))) { setPending(f); return; }
     if ((f.kind === 'cast' || f.kind === 'ability') && card && f.p3aLifePips === undefined && p3aLifePipChoices(g, HUMAN, f) > 0) { setPending(f); return; }
+    if (f.kind === 'ability' && card && abilitiesOf(g, card)[f.idx!]?.p3cDiscardX && (f.x ?? 0) > 0 && f.p3cDiscards === undefined) { setPending(f); return; }
     if (payArmed && f.kind !== 'trigger' && !f.payAsked) { setPending(f); return; }
     setPending(null);
     act(g => {
       if (f.kind === 'trigger') chooseTriggerTargets(g, full, f.modes);
       else if (f.kind === 'cast') { if (!(() => { const ok = castSpell(g, HUMAN, f.uid, { targets: full, modes: f.modes, x: f.alt === 'omni' ? 0 : f.x, kicked: f.kicked, blightPaid: f.blightPaid, blightUids: f.blightUids, free: f.alt === 'free', omni: f.alt === 'omni', surge: f.alt === 'surge', orPay: f.orPay, evoke: f.alt === 'evoke', overload: f.alt === 'overload', webSling: f.alt === 'web', warp: f.warp, morph: f.morph, impending: f.impending, sneak: f.sneak, teamwork: f.teamwork, exileAlt: f.alt === 'exile', useAlt: f.alt === 'altcost', door: f.door, replicate: f.replicate, squad: f.squad, sacs: f.sacs, gift: f.gift, fuse: f.fuse, prefer: f.prefer, p3aPitch: f.p3aPitch, p3aDefiler: f.p3aDefiler, p3aLifePips: f.p3aLifePips }); if (ok) sfx('cast'); return ok; })()) flash("Couldn't cast that (targets or mana no longer valid)."); }
-      else if (!activate(g, HUMAN, f.uid, f.idx!, { targets: full, modes: f.modes, x: f.x, crew: f.crew, prefer: f.prefer, p3aLifePips: f.p3aLifePips })) flash("Couldn't activate that.");
+      else if (!activate(g, HUMAN, f.uid, f.idx!, { targets: full, modes: f.modes, x: f.x, crew: f.crew, prefer: f.prefer, p3aLifePips: f.p3aLifePips, discards: f.p3cDiscards })) flash("Couldn't activate that.");
     });
   }
   const targetClick = (t: Target) => {
@@ -745,7 +751,7 @@ export default function App() {
       if (cs.length === 1) f.crew = [cs[0].uid];
       else { setPending(f); return; }
     }
-    if (a.mana?.x || a.loyX || a.sacX) { setPending(f); return; }
+    if (a.mana?.x || a.loyX || a.sacX || a.p3cDiscardX) { setPending(f); return; }
     advance(f);
   }
   const canTapMana = (cs: Card[]) => !!g && (g.priority === HUMAN || g.castNow?.pid === HUMAN) && (!g.decision || g.decision.kind === 'cast') && !g.choice && !g.res && cs.some(c => c.owner === HUMAN && !c.tapped && !!def(c).mana?.[0] && def(c).mana![0].tap !== false && !def(c).mana![0].cost);
@@ -1151,7 +1157,7 @@ export default function App() {
       {toast && <div className="toast">{toast}</div>}
       {g && !hintsBlocked() && hintTick >= 0 && (() => { const id = nextHint(g, declaring); return id ? <CoachHint id={id} onDismiss={d => { dismissHint(d); setHintTick(n => n + 1); }} /> : null; })()}
       {stackPick && g && <StackPicker g={g} cards={stackPick.cards} mode={stackPick.mode} defender={curAtkTarget !== undefined ? g.players[curAtkTarget]?.name : undefined} Face={CardFace} onCancel={() => setStackPick(null)} onPick={(cs, mode) => applyStackPick(cs, mode)} />}
-      {blockDec && <DecisionDialog key={blockDec.key + blockDec.kind} g={g} d={blockDec} castNow={u => { const c = g.players[HUMAN].exile.find(x => x.uid === u); if (c) startCast(c); }} answer={a => act(g => { answerDecision(g, a); })} Face={CardFace} setHover={id => setHover(id ? { id } : null)} onPeek={id => { setHover({ id }); setZoom({ id }); }} />}
+      {blockDec && p3cCurtain && blockDec.p3cHidden && blockDec.pid !== HUMAN ? <div className="modal" data-dialog="pass-device"><div className="mbox"><h3>Pass the device to {g!.players[blockDec.pid].name}</h3><p className="csub">This choice looks at hidden cards. Only {g!.players[blockDec.pid].name} should look at the screen.</p><div className="cbtns"><button className="big" data-ans="reveal-choice" onClick={() => setP3cCurtain(false)}>I'm {g!.players[blockDec.pid].name} — show my choice</button></div></div></div> : blockDec && <DecisionDialog key={blockDec.key + blockDec.kind} g={g} d={blockDec} castNow={u => { const c = g.players[HUMAN].exile.find(x => x.uid === u); if (c) startCast(c); }} answer={a => act(g => { answerDecision(g, a); })} Face={CardFace} setHover={id => setHover(id ? { id } : null)} onPeek={id => { setHover({ id }); setZoom({ id }); }} />}
       {!blockDec && flow && flowStage === 'alt' && flowCard && <AltCostDialog name={flowName} opts={[...(canCast(g, HUMAN, flowCard) ? [{ k: '', label: `Cast normally: ${costText(def(flowCard).cost)}` }] : []), ...(def(flowCard).exileAlt && canCast(g, HUMAN, flowCard, { exileAlt: true }) ? [{ k: 'exile', label: `Exile ${def(flowCard).exileAlt!.n} blue cards instead of paying its mana cost` }] : []), ...(me.hand.includes(flowCard) && omniOn(g, HUMAN) && canCast(g, HUMAN, flowCard, { omni: true }) ? [{ k: 'omni', label: 'Cast without paying its mana cost (Omniscience)' }] : []), ...(def(flowCard).surge && canCast(g, HUMAN, flowCard, { surge: true }) ? [{ k: 'surge', label: `Surge: ${costText(def(flowCard).surge!)}` }] : []), ...(def(flowCard).freeCmdr && canCast(g, HUMAN, flowCard, { free: true }) ? [{ k: 'free', label: 'Cast it free (you control a commander)' }] : []), ...(evokeCost(g, HUMAN, flowCard) && canCast(g, HUMAN, flowCard, { evoke: true }) ? [{ k: 'evoke', label: `Evoke: ${costText(evokeCost(g, HUMAN, flowCard)!)}${def(flowCard).evokeExile ? ` — exile a ${({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as const)[def(flowCard).evokeExile!]} card from your hand` : ''} — sacrificed when it enters` }] : []), ...(canCast(g, HUMAN, flowCard, { useAlt: true }) ? [{ k: 'altcost', label: altCostLabel(g, HUMAN, flowCard) }] : []), ...(def(flowCard).overload && canCast(g, HUMAN, flowCard, { overload: true }) ? [{ k: 'overload', label: `Overload: ${costText(def(flowCard).overload!.cost)} — "target" becomes "each"` }] : []), ...(def(flowCard).webSling && canCast(g, HUMAN, flowCard, { webSling: true }) ? [{ k: 'web', label: `Web-slinging: ${costText(def(flowCard).webSling!)} — return a tapped creature you control to hand` }] : [])]} cancel={() => setPending(null)} pick={k => startCast(flowCard, { alt: k as Flow['alt'] })} />}
       {!blockDec && flow && flowStage === 'or' && flowCard && <AltCostDialog name={flowName} opts={[{ k: 'sac', label: 'Sacrifice a legendary creature' }, { k: 'pay', label: `Pay {${def(flowCard).costOr!.pay}} instead` }]} cancel={() => setPending(null)} pick={k => startCast(flowCard, { ...flow, orPay: k === 'pay' })} />}
       {!blockDec && flow && flowStage === 'warp' && flowCard && <WarpDialog name={flowName} cost={costText(def(flowCard).warp!)} normal={costText(def(flowCard).cost)} cancel={() => setPending(null)} pick={w => startCast2({ ...flow, warp: w }, flowCard)} />}
@@ -1160,6 +1166,7 @@ export default function App() {
       {!blockDec && flow && flowStage === 'teamwork' && flowCard && <TeamworkDialog name={flowName} n={def(flowCard).teamwork!} cancel={() => setPending(null)} pick={t => begin2({ ...flow, teamwork: t }, flowCard)} />}
       {!blockDec && flow && flowStage === 'p3aPitch' && flowCard && <PitchCostDialog name={flowName} color={{ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[def(flowCard).p3aPitch!.color] ?? 'colored'} less={def(flowCard).p3aPitch!.less} cards={p3aPitchCands(g, HUMAN, flowCard)} cancel={() => setPending(null)} pick={uids => advance({ ...flow, p3aPitch: uids })} />}
       {!blockDec && flow && flowStage === 'p3aDefiler' && flowCard && (() => { const df = p3aDefilerMax(g, HUMAN, flowCard)!; return <CountChoiceDialog name={flowName} sub={`As an additional cost, you may pay ${df.life} life for each Defiler. This spell costs {${df.color}} less for each time you paid life this way.`} max={df.n} label={n => n ? `Pay ${df.life * n} life` : "Don't pay life"} cancel={() => setPending(null)} pick={n => advance({ ...flow, p3aDefiler: n })} />; })()}
+      {!blockDec && flow && flowStage === 'p3cDiscard' && flowCard && <DiscardCostDialog name={flowName} n={flow.x ?? 0} cards={me!.hand.filter(c => c.uid !== flowCard.uid)} pick={uids => advance({ ...flow, p3cDiscards: uids })} cancel={() => setPending(null)} />}
       {!blockDec && flow && flowStage === 'p3aLife' && flowCard && (() => { const n = p3aLifePipChoices(g, HUMAN, flow); return <CountChoiceDialog name={flowName} sub="For each colored mana symbol K'rrik lets you replace, you may pay 2 life rather than pay that mana." max={n} label={k => k ? `Pay ${2 * k} life for ${k} symbol${k > 1 ? 's' : ''}` : 'Pay with mana'} cancel={() => setPending(null)} pick={k => advance({ ...flow, p3aLifePips: k })} />; })()}
       {!blockDec && flow && flowStage === 'kicker' && flowCard && <KickerDialog name={flowName} cost={costText(def(flowCard).kicker!)} cancel={() => setPending(null)} pick={k => begin2({ ...flow, kicked: k }, flowCard)} />}
       {!blockDec && flow && flowStage === 'gift' && flowCard && <GiftDialog name={flowName} opponents={opponents(g, HUMAN).map(p => ({ id: p.id, name: p.name }))} cancel={() => setPending(null)} pick={to => begin2({ ...flow, gift: to }, flowCard)} />}
@@ -1170,7 +1177,7 @@ export default function App() {
       {!blockDec && flow && flowStage === 'door' && flowCard && def(flowCard).room && <AltCostDialog name={flowName} opts={def(flowCard).room!.doors.map((door, i) => ({ k: String(i), label: `${door.name} (${costText(door.cost)})` })).filter((_, i) => canCast(g, HUMAN, flowCard, { ...flow, door: i }))} pick={k => startCast(flowCard, { ...flow, door: +k })} cancel={() => setPending(null)} />}
       {!blockDec && flow && flowStage === 'replicate' && flowCard && <XDialog name={`${flowName}: replicate`} max={Array.from({ length: 9 }, (_, i) => i).filter(n => canCast(g, HUMAN, flowCard, { kicked: flow.kicked, warp: flow.warp, door: flow.door, x: flow.x, replicate: n })).pop() ?? 0} pick={n => begin2({ ...flow, replicate: n }, flowCard)} cancel={() => setPending(null)} />}
       {!blockDec && flow && flowStage === 'squad' && flowCard && <XDialog name={`${flowName}: squad`} max={Array.from({ length: 9 }, (_, i) => i).filter(n => canCast(g, HUMAN, flowCard, { kicked: flow.kicked, warp: flow.warp, door: flow.door, x: flow.x, replicate: flow.replicate, squad: n })).pop() ?? 0} pick={n => begin2({ ...flow, squad: n }, flowCard)} cancel={() => setPending(null)} />}
-      {!blockDec && flow && flowStage === 'x' && <XDialog name={flowName} max={flow.kind === 'ability' && flowCard && flowAb?.sacX ? g.players[HUMAN].battlefield.filter(x => x.uid !== flowCard.uid && isType(x, 'Artifact') && isTypeOrSub(def(x), 'Treasure')).length : flow.kind === 'ability' && flowCard && flowAb?.loyX ? ctr(flowCard, 'loyalty') : flow.kind === 'ability' && flowCard ? maxX(g, HUMAN, flowCard, { abil: flowAb!.mana, exclude: flowAb!.tap ? flowCard.uid : undefined }) : flowCard ? maxX(g, HUMAN, flowCard, { kicked: flow.kicked }) : 0} cancel={() => setPending(null)} pick={x => advance({ ...flow, x })} />}
+      {!blockDec && flow && flowStage === 'x' && <XDialog name={flowName} max={flow.kind === 'ability' && flowCard && flowAb?.p3cDiscardX ? g.players[HUMAN].hand.filter(x => x.uid !== flowCard.uid).length : flow.kind === 'ability' && flowCard && flowAb?.sacX ? g.players[HUMAN].battlefield.filter(x => x.uid !== flowCard.uid && isType(x, 'Artifact') && isTypeOrSub(def(x), 'Treasure')).length : flow.kind === 'ability' && flowCard && flowAb?.loyX ? ctr(flowCard, 'loyalty') : flow.kind === 'ability' && flowCard ? maxX(g, HUMAN, flowCard, { abil: flowAb!.mana, exclude: flowAb!.tap ? flowCard.uid : undefined }) : flowCard ? maxX(g, HUMAN, flowCard, { kicked: flow.kicked }) : 0} cancel={() => setPending(null)} pick={x => advance({ ...flow, x })} />}
       {!blockDec && flow && flowStage === 'modes' && flowModes && <ModesDialog key={flow.uid} name={flowName} m={flowModesEff!} avail={flowModes.list.map((md, mi) => (flow.kind !== 'trigger' || !flowModes.unchosen || (p2dAvailModes(g, g.choice!) ?? [])[mi] !== false) && (md.tslots ?? []).every(sl => sl.opt || [...g.players.map(q => ({ player: q.id })), ...g.players.flatMap(q => [...q.battlefield, ...q.graveyard].map(c => ({ card: c.uid }))), ...g.stack.map(it => ({ stack: it.id }))].some(t => validSlot(g, HUMAN, sl, t, tctx))))} cancel={flow.kind === 'trigger' ? undefined : () => setPending(null)} pick={ms => advance({ ...flow, modes: ms })} />}
       {!blockDec && flow && flowStage === 'pay' && flowCard && (() => {
         const d = flowDef!;

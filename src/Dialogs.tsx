@@ -4,12 +4,15 @@ import { Game, Card, Decision, def, CARDS, power, locate, exileHiddenFrom } from
 import type { Modes } from './engine/types';
 
 type Face = (p: { d: ReturnType<typeof def> }) => React.ReactElement;
+/** Phase 3c: set by App while another human player answers a shared opponent-choice prompt. */
+export let p3cChooserLabel: string | null = null;
+export const setP3cChooserLabel = (s: string | null) => { p3cChooserLabel = s; };
 const COLOR_NAME: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 
 /** A tavern action sheet that floats over the table without hiding it completely. */
 function Box({ title, sub, children, wide, banner }: { title: string; sub?: string; children: React.ReactNode; wide?: boolean; banner?: boolean }) {
   return <div className={`modal choice actionsheet${banner ? ' maybanner' : ''}`}><div className={`mbox ${wide ? 'wide' : ''}`} data-dialog={title} data-sheet="1">
-    <h2>{title}</h2>{sub && <p className="csub">{sub}</p>}{children}
+    <h2>{title}</h2>{p3cChooserLabel && <p className="csub p3c-chooser" data-chooser>{p3cChooserLabel}</p>}{sub && <p className="csub">{sub}</p>}{children}
   </div></div>;
 }
 /** Face-down card back for cards the viewer may not look at. */
@@ -262,6 +265,19 @@ export function CountChoiceDialog({ name, sub, max, label, pick, cancel }: { nam
   return <Box title={name} sub={sub}>
     <div className="cbtns">
       {Array.from({ length: max + 1 }, (_, n) => <button key={n} className={n ? 'big' : 'sec'} data-ans={`n-${n}`} onClick={() => pick(n)}>{label(n)}</button>)}
+      <button className="sec" onClick={cancel}>Cancel</button>
+    </div>
+  </Box>;
+}
+
+/** Phase 3c: choose exactly `n` cards from hand to discard as an activation cost (Gix, Yawgmoth Praetor). */
+export function DiscardCostDialog({ name, cards, n, pick, cancel }: { name: string; cards: Card[]; n: number; pick: (uids: number[]) => void; cancel: () => void }) {
+  const [sel, setSel] = useState<number[]>([]);
+  const toggle = (u: number) => setSel(s => s.includes(u) ? s.filter(x => x !== u) : s.length < n ? [...s, u] : s);
+  return <Box title={name} sub={`Discard ${n} card${n === 1 ? '' : 's'} as a cost.`}>
+    <div className="cbtns">{cards.map(c => <button key={c.uid} className={sel.includes(c.uid) ? 'big' : 'sec'} data-ans={`discard-${c.uid}`} onClick={() => toggle(c.uid)}>{def(c).name}</button>)}</div>
+    <div className="cbtns">
+      <button className="big" data-ans="discard" disabled={sel.length !== n} onClick={() => pick(sel)}>Discard {sel.length}/{n}</button>
       <button className="sec" onClick={cancel}>Cancel</button>
     </div>
   </Box>;

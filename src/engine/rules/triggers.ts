@@ -33,6 +33,7 @@ function trigMatches(g: Game, src: Card, t: TriggerDef, type: string, ev: GameEv
     if (t.mvGE !== undefined && (ev.mv ?? 0) < t.mvGE) return false;
     if (t.once && onceTrigUsed(src, t, g.turn)) return false;
     if (t.ifc && !condOk(g, me, t.ifc, src, ev, subj)) return false;
+    if (t.p3cUntapped && (!subj || subj.etbWasTapped)) return false; // Phase 3c: "enters untapped"
     return true;
   }
   switch (t.on) {
