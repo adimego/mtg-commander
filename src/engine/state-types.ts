@@ -116,7 +116,7 @@ export interface Game { /** Phase 4b (Avatar's Wrath): players whose opponents c
   /** Temporary “this turn” replacement effects. */ tempRepls?: { id: string; r: import('./types').Replacement; by: number; srcUid?: number; turn: number; until?: 'eot' }[];
   /** CR 903.9a: for each commander, the graveyard/exile zone it sat in when state-based actions were last checked (null = elsewhere). */
   cmdSeen?: Record<number, 'graveyard' | 'exile' | null>;
-  /** CR 903.9b: last zone seen for each commander, and arrivals in hand/library waiting for the owner's choice */ /** Batch 4g: zone/battlefield snapshots and per-turn counters */ b4g?: import('./b4g-run').B4gState;
+  /** CR 903.9b: last zone seen for each commander, and arrivals in hand/library waiting for the owner's choice */ /** Batch 4g: zone/battlefield snapshots and per-turn counters */ b4g?: import('./scripts/support/b4g-run').B4gState;
   cmdHLSeen?: Record<number, string>; cmdHLPend?: { uid: number; zone: 'hand' | 'library' }[];
   /** Test hook: choose among 616-bucket replacements (index into the label list). */ pickRepl?: (labels: string[], ev: import('./replacements').ReplEvt) => number;
 }
