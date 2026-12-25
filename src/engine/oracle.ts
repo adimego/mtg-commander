@@ -657,6 +657,13 @@ const PATS: Pat[] = [
     const ex = parseCopyExcept(m[2] ? 'except ' + m[2] : undefined); if (ex === 'fail') return null;
     return [{ op: 'becomesCopy', who: 'self', other: o.ref, eot: true, except: ex }];
   }],
+  // Phase 2d (Silent Hallcreeper): "~ becomes a copy of another target creature you control"
+  [/^~ becomes a copy of another target (.+?)(?:, except (.+))?$/, (m, cx) => {
+    const o = obj('target ' + m[1], cx, false); if (!o) return null;
+    const ex = parseCopyExcept(m[2] ? 'except ' + m[2] : undefined); if (ex === 'fail') return null;
+    const sl = cx.slots[cx.slots.length - 1]; if (sl) sl.f = { ...(sl.f ?? {}), other: true };
+    return [{ op: 'becomesCopy', who: 'self', other: o.ref, except: ex }];
+  }],
   [/^~ becomes a copy of target (.+?)(?:, except (.+))?$/, (m, cx) => {
     const o = obj('target ' + m[1], cx, false); if (!o) return null;
     const ex = parseCopyExcept(m[2] ? 'except ' + m[2] : undefined); if (ex === 'fail') return null;
@@ -955,6 +962,8 @@ function clause(s: string, cx: Cx): Effect[] | null {
     if (ta) { s = / for each /.test(ta[2]) ? ta[1] + ta[2].replace(/ for each /, " that's tapped and attacking for each ") : ta[1] + ta[2] + " that's tapped and attacking"; } }
   if (!s) return [];
   let m: RegExpExecArray | null;
+  // Phase 2d: standalone "you may pay {cost}" (followed by a reflexive "when you do, ...").
+  if ((m = /^you may pay (\{[^}]+\}(?:\{[^}]+\})*)$/.exec(s))) { const c = parseCost(m[1].toUpperCase()); if (!c || c.x) return null; /* {X} needs a choice of X kept on existing scripts */ return [{ op: 'may', text: `pay ${m[1].toUpperCase()}`, ifPaid: c, sub: [] }]; }
   if ((m = /^if (.+?), (.+)$/.exec(s))) { const c = cond(m[1], cx); const sub = c && clause(m[2], cx); if (c && sub) return [{ op: 'if', cond: c, sub }]; }
   if ((m = /^for each ([^,]+), (.+)$/.exec(s)) && !/ for each /.test(m[2])) { const save = cx.slots.length; const r = clause(`${m[2]} for each ${m[1]}`, cx); if (r) return r; cx.slots.length = save; }
   if ((m = /^(.+?) §gainlost$/.exec(s))) { const a = clause(m[1], cx); return a ? [...a, { op: 'gain', n: { lostWay: true }, pl: 'you' }] : null; }
@@ -1567,14 +1576,23 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
       const im = /^if (.+?), (.+)$/s.exec(body);
       if (im) { const c = cond(im[1], cx); if (c) { ifc = c; body = im[2]; } }
       const md = /^choose (one|two|one or both|one or more|up to one) —\n?(.*)$/s.exec(body);
+      // Phase 2d (Silent Hallcreeper): "choose one that hasn't been chosen [this turn] —" is a modal trigger whose mode is chosen as it goes on the stack.
+      const mu = md ? null : /^choose one that hasn't been chosen( this turn)? —\n(.*)$/s.exec(body);
       let fx: Effect[] | null = null; let modes: Modes | undefined;
       if (md) { modes = parseModes(md[1], md[2], cx) ?? undefined; if (!modes) { fail(raw); continue; } fx = []; }
+      else if (mu) { modes = parseModes('one', mu[2], cx) ?? undefined; if (!modes) { fail(raw); continue; } modes.unchosen = mu[1] ? 'turn' : 'ever'; fx = []; }
       else fx = effects(body, cx);
       if (!fx) {
         const eoc = /^(.*) at end of combat$/.exec(body);
         if (eoc) { fx = effects(eoc[1], cx); if (fx) fx = [{ op: 'delayEoc', sub: fx }]; }
       }
       if (!fx) { fail(raw); continue; }
+      // Phase 2d (Rodolf Duskbringer): "mana value X or less, where X is the amount of life you gained this turn" compares against life gained, not a chosen X.
+      if (/where x is the amount of life you(?:'ve)? gained this turn/i.test(raw)) {
+        const mark = (fxs: Effect[] | undefined) => { for (const e of fxs ?? []) { for (const sl of ((e as Effect & { rt?: { tslots?: TSlot[] } }).rt?.tslots ?? [])) if (sl.f?.mvLEX || sl.mvLEX) { sl.p2dLifeGained = true; sl.mvLEX = true; } mark(e.sub); mark(e.else); } };
+        for (const sl of cx.slots) if (sl.f?.mvLEX || sl.mvLEX) { sl.p2dLifeGained = true; sl.mvLEX = true; }
+        mark(fx);
+      }
       for (const t of tr.defs) triggers.push({ on: 'x', label: shortLabel(raw), effects: fx, tslots: cx.slots.length && !modes ? cx.slots : undefined, modes, ifc, once: once || undefined, ...t, pl: t.pl ? pl2[t.pl] ?? t.pl : undefined } as TriggerDef);
       continue;
     }

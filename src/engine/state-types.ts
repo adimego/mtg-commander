@@ -16,6 +16,7 @@ export interface Card { /** Phase 1b: this object has activated its power-up abi
   /** Serra's Emissary: you and creatures you control have protection from this card type */ protType?: string; /** Windcrag Siege mode */ siege?: 'mardu' | 'jeskai'; /** Isshin-style extra attack trigger while chosen */ atkTwice?: boolean;
   /** combat damage dealt to this player during the current damage step */ hitVs?: number; /** Nissa: resolutions of her landfall this turn */ nissaR?: number;
   /** 'choose one that hasn't been chosen' (Kimoyo Beads) */ chosenModes?: number[];
+  /** Phase 2d: modes chosen by this object's "choose one that hasn't been chosen [this turn]" triggers (recorded as the trigger goes on the stack) */ p2dModes?: number[]; p2dModesTurn?: number;
   /** vow counter: can't attack this player */ vowVs?: number; /** must attack this player each combat until turn t */ mustAtk?: { pid: number; t: number };
   /** source uid -> turn it last dealt damage to this */ dmgBy?: Record<number, number>; /** turn this was last dealt damage */ dmgT?: number;
   evoked?: boolean; discarded?: number; webSlung?: boolean; earthbent?: boolean;

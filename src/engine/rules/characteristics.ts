@@ -1,4 +1,5 @@
 import { CARDS, COLORS, G_, LAND_TYPES, amt, cmc, colorPips, condOk, creatures, ctr, def, findCard, hasKw, hooksReady, isCommander, isGoaded, isType, isTypeOrSub, liveSources, locate, log, onBf, sharesCreatureType, subtypes, symColors0, toxicN } from '../engine';
+import { registerLayerEffect, runLayerEffects } from './layer-registry';
 import type { ActAbility, Amt, CEFx, Card, CardDef, Color, Cond, Filter, Game, ManaSym } from '../engine';
 
 // ---------------- characteristics & static abilities ----------------
@@ -315,10 +316,7 @@ export function layer(g: Game) {
     if (p.graveyard.some(c => def(c).gyHaste) && p.battlefield.some(c => isTypeOrSub(def(c), 'Mountain'))) for (const c of creatures(p)) (c.skw ??= []).push('haste');
     if (!p.lost && !p.blessing && p.battlefield.length >= 10 && p.battlefield.some(x => def(x).ascend)) { p.blessing = true; log(g, `${p.name} gets the city's blessing.`); }
   }
-  // Wonder: in your graveyard while you control an Island, creatures you control have flying.
-  for (const p of g.players) if (p.graveyard.some(c => (CARDS[c.id]?.statics ?? []).some(st => st.k === 'gyWonder')) && p.battlefield.some(c => isType(c, 'Land') && subtypes(def(c)).includes('Island'))) for (const c of creatures(p)) (c.skw ??= []).push('flying');
-  // Coat of Arms: each creature gets +1/+1 for each other creature that shares a creature type with it.
-  { const coats = all.filter(s => (def(s).statics ?? []).some(st => st.k === 'coatOfArms')).length; if (coats) { const crs = all.filter(c => isType(c, 'Creature')); for (const c of crs) { const k = crs.filter(o => o !== c && sharesCreatureType(def(c), def(o))).length; c.sp = (c.sp ?? 0) + k * coats; c.st = (c.st ?? 0) + k * coats; } } }
+  runLayerEffects(g, 'a'); // Phase 2d registry: Wonder, Coat of Arms
   for (const c of all) { const m = def(c).mana?.[0]; if (m?.n !== undefined) c.manaN = Math.max(0, amtStatic(g, m.n, c)); }
   if (g.highTide === g.turn) for (const c of all) if (isType(c, 'Land') && subtypes(def(c)).includes('Island')) (c.manaX ??= []).push('U');
   for (const c of all) if (c.loseSrc !== undefined && !findCard(g, c.loseSrc)) delete c.loseSrc;
@@ -330,16 +328,7 @@ export function layer(g: Game) {
     p.mineCols = [...mc];
     const lc = new Set<string>(); for (const c of p.battlefield) if (def(c).legendary) for (const k of def(c).colors) lc.add(k); p.legCols = COLORS.filter(k => lc.has(k));
   }
-  // Mirror Box: each nontoken creature you control gets +1/+1 for each other creature you control with the same name.
-  for (const src of liveSources(g)) if ((def(src).statics ?? []).some(st => (st.k as string) === 'mirrorNames')) {
-    const mine = g.players[ctl(src)].battlefield;
-    for (const c of mine) if (!c.token && isType(c, 'Creature')) { const k = mine.filter(o => o !== c && isType(o, 'Creature') && def(o).name === def(c).name).length; c.sp = (c.sp ?? 0) + k; c.st = (c.st ?? 0) + k; }
-  }
-  // Frostcliff Siege, Temur: creatures you control get +1/+0 and have trample and haste.
-  for (const src of all) if (def(src).name === 'Frostcliff Siege' && src.siegeMode === 'temur') for (const c of g.players[ctl(src)].battlefield) if (isType(c, 'Creature')) { c.sp = (c.sp ?? 0) + 1; c.skw = [...(c.skw ?? []), 'trample', 'haste']; }
-  applyEocLayers(g);
-  applyFdcLayers(g);
-  hooksReady().onLayer(g);
+  runLayerEffects(g, 'b'); // Phase 2d registry: Mirror Box, Frostcliff Siege, applyEocLayers, applyFdcLayers, Batch 4g hook
 }
 function totalCtrsOf(c: Card): number { return Object.values(c.counters ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0); }
 function applyEocLayers(g: Game) {
@@ -392,3 +381,31 @@ export {
   LAND_BASIC, LAND_COLOR, amtStatic, devotionTo, findAny, staticApplies,
 };
 
+// ---- Phase 2d: continuous effects registered in the single layer registry (moved verbatim from layer()) ----
+registerLayerEffect({ name: 'Wonder (graveyard)', layer: 6, phase: 'a', apply: (g) => {
+  const all = g.players.flatMap(p => p.battlefield); void all;
+  // Wonder: in your graveyard while you control an Island, creatures you control have flying.
+  // Phase 2d: Wonder's script marks it with a graveyard noop trigger, not a 'gyWonder' static, so match it by name too.
+  for (const p of g.players) if (p.graveyard.some(c => def(c).name === 'Wonder' || (CARDS[c.id]?.statics ?? []).some(st => st.k === 'gyWonder')) && p.battlefield.some(c => isType(c, 'Land') && subtypes(def(c)).includes('Island'))) for (const c of creatures(p)) (c.skw ??= []).push('flying');
+} });
+registerLayerEffect({ name: 'Coat of Arms', layer: '7c', phase: 'a', apply: (g) => {
+  const all = g.players.flatMap(p => p.battlefield);
+  // Coat of Arms: each creature gets +1/+1 for each other creature that shares a creature type with it.
+  { const coats = all.filter(s => (def(s).statics ?? []).some(st => st.k === 'coatOfArms')).length; if (coats) { const crs = all.filter(c => isType(c, 'Creature')); for (const c of crs) { const k = crs.filter(o => o !== c && sharesCreatureType(def(c), def(o))).length; c.sp = (c.sp ?? 0) + k * coats; c.st = (c.st ?? 0) + k * coats; } } }
+} });
+registerLayerEffect({ name: 'Mirror Box', layer: '7c', phase: 'b', apply: (g) => {
+  const all = g.players.flatMap(p => p.battlefield); void all;
+  // Mirror Box: each nontoken creature you control gets +1/+1 for each other creature you control with the same name.
+  for (const src of liveSources(g)) if ((def(src).statics ?? []).some(st => (st.k as string) === 'mirrorNames')) {
+    const mine = g.players[ctl(src)].battlefield;
+    for (const c of mine) if (!c.token && isType(c, 'Creature')) { const k = mine.filter(o => o !== c && isType(o, 'Creature') && def(o).name === def(c).name).length; c.sp = (c.sp ?? 0) + k; c.st = (c.st ?? 0) + k; }
+  }
+} });
+registerLayerEffect({ name: 'Frostcliff Siege (Temur)', layer: '7c', phase: 'b', apply: (g) => {
+  const all = g.players.flatMap(p => p.battlefield);
+  // Frostcliff Siege, Temur: creatures you control get +1/+0 and have trample and haste.
+  for (const src of all) if (def(src).name === 'Frostcliff Siege' && src.siegeMode === 'temur') for (const c of g.players[ctl(src)].battlefield) if (isType(c, 'Creature')) { c.sp = (c.sp ?? 0) + 1; c.skw = [...(c.skw ?? []), 'trample', 'haste']; }
+} });
+registerLayerEffect({ name: 'Moraug / Gavel of the Righteous / Multani', layer: '7c', phase: 'b', apply: applyEocLayers });
+registerLayerEffect({ name: 'Duplicant', layer: '7b', phase: 'b', apply: applyFdcLayers });
+registerLayerEffect({ name: 'Batch 4g layer hook', layer: '7c', phase: 'b', apply: (g) => hooksReady().onLayer(g) });

@@ -52,8 +52,8 @@ const mana = (g: Game, pid: number, colors: string[]) => { for (const c of color
 const NAMES: string[] = ["Sakashima of a Thousand Faces", "Thousand-Year Storm", "Rings of Brighthearth", "Silent Hallcreeper", "Phantasmal Image", "Feldon of the Third Path", "Illusionist's Bracers", "Twinning Staff", "The Scarab God", "Molten Duplication", "Jaxis, the Troublemaker", "Vaultborn Tyrant", "Jin-Gitaxias, Progress Tyrant", "Delina, Wild Mage", "Lithoform Engine", "Lazotep Quarry", "For the Common Good", "Auton Soldier", "Krosan Verge", "Mishra's Bauble", "Recruiter of the Guard", "Twilight Prophet", "Dark Confidant", "Scapeshift", "Wandering Archaic // Explore the Vastlands", "Genesis Wave", "Bonehoard Dracosaur", "Waterlogged Teachings // Inundated Archive", "Grisly Salvage", "Coiling Oracle", "Gifts Ungiven", "Invasion of Ikoria // Zilortha, Apex of Ikoria", "Fauna Shaman", "Planar Genesis", "Fomori Vault", "Consuming Aberration", "Traverse the Outlands", "Moonsilver Key", "Praetor's Grasp", "Hoarding Broodlord", "Shigeki, Jukai Visionary", "Scheming Symmetry", "Circuitous Route", "Demonic Counsel", "Monster Manual // Zoological Study", "Wild Magic Surge", "Party Thrasher"];
 
 describe('popular batch 4d', () => {
-  it('all 4d fixture cards classify except the four deferred', () => {
-    const deferred = new Set(['Silent Hallcreeper', 'Gifts Ungiven', 'Invasion of Ikoria // Zilortha, Apex of Ikoria', 'Scheming Symmetry']);
+  it('all 4d fixture cards classify except the three deferred', () => {
+    const deferred = new Set(['Gifts Ungiven', 'Invasion of Ikoria // Zilortha, Apex of Ikoria', 'Scheming Symmetry']);
     for (const nm0 of NAMES) { const c = (officialB4d as ScryCard[]).find(x => x.name === nm0)!; const r = classify(c); const ok = r.support === 'auto' || r.support === 'builtin'; expect(ok, nm0 + ' ' + (r.reason ?? '')).toBe(!deferred.has(nm0)); }
   });
   it('Demonic Counsel searches once', () => {

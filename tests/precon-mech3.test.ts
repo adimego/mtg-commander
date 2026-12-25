@@ -310,9 +310,13 @@ describe('precon scripts: batch 4 (attack restrictions, graveyard triggers, one-
   });
   it('Kimoyo Beads: each end step picks an unchosen mode; Prime Bead blinks and resets', () => {
     const g = setup(); put(g, 0, pc('Kimoyo Beads')); lib(g, 0, ROCK()); H(g); const l = g.players[0].life;
-    emit(g, 'endStep', { player: 0 }); flushTriggers(g); run(g, { color: 'AV Bead — draw a card' }); expect(g.players[0].hand.length).toBe(1);
-    emit(g, 'endStep', { player: 0 }); flushTriggers(g); run(g, { color: 'Prime Bead — gain 3 life, blink' }); expect(g.players[0].life).toBe(l + 3);
-    const kb = g.players[0].battlefield.find(c => def(c).name === 'Kimoyo Beads')!; expect(kb.chosenModes ?? []).toEqual([]);
+    // Phase 2d: the mode is chosen as the trigger goes on the stack (CR 603.3c).
+    emit(g, 'endStep', { player: 0 }); flushTriggers(g); expect(g.choice?.needModes).toBe(true);
+    expect(chooseTriggerTargets(g, [], [])).toBe(false); // a mode must be chosen
+    expect(chooseTriggerTargets(g, [], [0])).toBe(true); run(g); expect(g.players[0].hand.length).toBe(1);
+    emit(g, 'endStep', { player: 0 }); flushTriggers(g); expect(chooseTriggerTargets(g, [], [0])).toBe(false); // already chosen
+    expect(chooseTriggerTargets(g, [], [2])).toBe(true); run(g); expect(g.players[0].life).toBe(l + 3);
+    const kb = g.players[0].battlefield.find(c => def(c).name === 'Kimoyo Beads')!; expect(kb.p2dModes ?? []).toEqual([]);
   });
   it('Tragic Arrogance: each player keeps one of each chosen type', () => {
     const g = setup(); const a = put(g, 1, BEAR()); const b = put(g, 1, BEAR()); const r = put(g, 1, ROCK()); const r2 = put(g, 1, ROCK()); const f = put(g, 1, FOREST());

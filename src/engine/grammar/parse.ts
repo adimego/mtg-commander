@@ -177,10 +177,19 @@ export function parseInto(sc: ScryLike, d: CardDef, failures: ParseFailure[] = [
       const im = /^if (.+?), (.+)$/s.exec(body);
       if (im) { const c = cond(im[1], cx); if (c) { ifc = c; body = im[2]; } }
       const md = /^choose (one|two|one or both|one or more|up to one) —\n?(.*)$/s.exec(body);
+      // Phase 2d (Silent Hallcreeper): "choose one that hasn't been chosen [this turn] —"
+      const mu = md ? null : /^choose one that hasn't been chosen( this turn)? —\n(.*)$/s.exec(body);
       let fx: Effect[] | null = null; let modes: Modes | undefined;
       if (md) { modes = parseModes(md[1], md[2], cx) ?? undefined; if (!modes) { failAt(`unparsed ${prod} line`); continue; } fx = []; }
+      else if (mu) { modes = parseModes('one', mu[2], cx) ?? undefined; if (!modes) { failAt(`unparsed ${prod} line`); continue; } modes.unchosen = mu[1] ? 'turn' : 'ever'; fx = []; }
       else fx = effects(body, cx);
       if (!fx) { failAt(`unparsed ${prod} line`); continue; }
+      // Phase 2d (Rodolf Duskbringer): "mana value X or less, where X is the amount of life you gained this turn".
+      if (/where x is the amount of life you(?:'ve)? gained this turn/i.test(raw)) {
+        const mark = (fxs: Effect[] | undefined) => { for (const e of fxs ?? []) { for (const sl of ((e as Effect & { rt?: { tslots?: TSlot[] } }).rt?.tslots ?? [])) if (sl.f?.mvLEX || sl.mvLEX) { sl.p2dLifeGained = true; sl.mvLEX = true; } mark(e.sub); mark(e.else); } };
+        for (const sl of cx.slots) if (sl.f?.mvLEX || sl.mvLEX) { sl.p2dLifeGained = true; sl.mvLEX = true; }
+        mark(fx);
+      }
       for (const t of tr.defs) triggers.push({ on: 'x', label: shortLabel(raw), effects: fx, tslots: cx.slots.length && !modes ? cx.slots : undefined, modes, ifc, once: once || undefined, ...t, pl: t.pl ? pl2[t.pl] ?? t.pl : undefined } as TriggerDef);
       continue;
     }

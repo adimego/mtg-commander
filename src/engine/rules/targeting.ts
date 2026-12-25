@@ -46,7 +46,7 @@ export function validSlot(g: Game, pid: number, slot: TSlot, t: Target | undefin
   // 115.3: one object can't be chosen twice for the same word 'target', but different 'target' words may pick the same object
   if (t.card !== undefined && (slot.mvLEX || slot.distinctMv)) {
     const tc = findCard(g, t.card) ?? locate(g, t.card)?.c;
-    if (slot.mvLEX) { const sc = x.srcUid !== undefined ? findCard(g, x.srcUid) : undefined; const xv = x.xVal ?? (x.srcUid !== undefined ? g.stack.find(si => si.sourceUid === x.srcUid && si.kind === 'spell')?.x : undefined) ?? sc?.x ?? 0; if (!tc || cmc(def(tc)) > xv) return false; }
+    if (slot.mvLEX) { const sc = x.srcUid !== undefined ? findCard(g, x.srcUid) : undefined; const xv = (slot as TSlot & { p2dLifeGained?: boolean }).p2dLifeGained ? (g.players[pid]?.gained ?? 0) : x.xVal ?? (x.srcUid !== undefined ? g.stack.find(si => si.sourceUid === x.srcUid && si.kind === 'spell')?.x : undefined) ?? sc?.x ?? 0; if (!tc || cmc(def(tc)) > xv) return false; }
     if (slot.distinctMv && tc && x.taken?.some((o, j) => o?.card !== undefined && x.takenSlots?.[j]?.grp === slot.grp && cmc(def(findCard(g, o.card!) ?? locate(g, o.card!)?.c ?? tc)) === cmc(def(tc)))) return false;
   }
   if (slot.diffCtl && t.card !== undefined && x.taken?.some(o => { if (o?.card === undefined) return false; const a = findCard(g, o.card), b = findCard(g, t.card!); return !!a && !!b && ctl(a) === ctl(b); })) return false;
