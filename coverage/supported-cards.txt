@@ -1,4 +1,4 @@
-# supported 18744/32318; top 1000 992/1000; top 2000 1959/2000; top 3000 2501/3000; top 5000 3519/5000
+# supported 18758/32318; top 1000 992/1000; top 2000 1963/2000; top 3000 2506/3000; top 5000 3526/5000
 0006faf6-7a61-426c-9034-579f2cfcfa83	Sensory Deprivation	auto
 0007c283-5b7a-4c00-9ca1-b455c8dff8c3	Road of Return	auto
 000d5588-5a4c-434e-988d-396632ade42c	Storm Crow	auto
@@ -532,6 +532,7 @@
 06905dfb-b2df-4849-8848-fd3c964aa8c9	Malamet Brawler	auto
 0695af85-7405-4512-bb97-42517a532ada	Workshop Warchief	auto
 069be6a0-9545-4fdc-ad40-957fe307db7a	Shivan Hellkite	auto
+069c3c87-81a8-4d2a-ad2f-8d3243d0e3db	Indomitable Might	auto
 069c8fa1-fa04-4620-9356-a618158dad3e	Beast Hunt	auto
 069f6530-e65c-4d52-85f3-e0a2acd148c5	Avacyn's Pilgrim	auto
 06a158c6-7e36-49f8-a8e0-a7b7df5fd7ed	Phantasmal Forces	auto
@@ -756,6 +757,7 @@
 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb	Staunch Shieldmate	auto
 0a1b0910-3b0c-4aa3-b47f-8eb069122743	Wrecking Ball	auto
 0a1d817d-dce8-4e83-a380-909f7c9eee46	Bant Panorama	auto
+0a1dc797-7531-4494-afe6-add6ac3f74c0	Defiler of Vigor	auto
 0a2075b5-9609-433d-bcd2-e0a637456cf8	Maja, Bretagard Protector	auto
 0a25a72e-5603-4b50-ac20-36b286cc1a2b	Wildest Dreams	auto
 0a27bd77-ec13-4e8d-acad-9aa9c66b3b73	Metastatic Evangel	auto
@@ -1036,6 +1038,7 @@
 0e2f8758-7457-4b54-ae61-a9c68cea4a23	Chrome Cat	auto
 0e3099ca-ac2b-4163-bef7-e62a84567744	Order of the Sacred Bell	auto
 0e381b7e-2d32-4a9a-a327-e9dd1236dc1b	Eiganjo Free-Riders	auto
+0e3ac581-3d78-4879-9afb-3db69c5c47a5	Archon of Absolution	auto
 0e3ac78c-8a98-4786-b86c-ecfe61e13c83	Vodalian Soldiers	auto
 0e471b6d-4ba4-46aa-a802-81e401cbfa56	Sadistic Slash	auto
 0e49ec18-f979-4168-b7df-7728f3fe442e	War-Wing Siren	auto
@@ -4258,6 +4261,7 @@
 3ac01298-e45b-4ea0-8379-2074279716a4	Citywide Bust	auto
 3ac276ca-91d5-4c7d-a355-e56c67ac3ba9	Duergar Mine-Captain	auto
 3ac94b28-4b0a-4121-99b9-9cd7dff7948c	Rough Rhino Cavalry	auto
+3ad002de-8be3-48d2-a0e0-865538144789	Defiler of Flesh	auto
 3ad5af12-1741-427d-92c4-6a730cd4faa2	Lightning Visionary	auto
 3ad69bfb-2e51-4fe9-8d2f-7d071a4f1c69	Okina, Temple to the Grandfathers	auto
 3ad6e495-d0e6-4b07-8f91-fe057e173975	Ethereal Usher	auto
@@ -6426,6 +6430,7 @@
 58f83528-9110-4895-b5ea-51b90af30a8d	Seize the Spoils	auto
 58fa33fd-02a4-4ec9-9226-82594cfec363	Thundermare	auto
 58fd5a3c-83ca-4f6a-99db-21d5e03f2345	Rustrazor Butcher	auto
+590137df-af61-4e93-b6f1-3a2e438b8037	Defiler of Instinct	auto
 5905c55a-f1d1-4021-a9af-f85b02ae21f3	Audacious Thief	auto
 5906b378-c7a7-44fd-a63b-55a347d97854	Scrapwork Mutt	auto
 590c2455-90f7-4ff6-a6cf-5d0d25575cda	Temur Runemark	auto
@@ -7650,6 +7655,7 @@
 69a3de91-bb18-4e37-975e-0f4becafa34f	Ronin Houndmaster	auto
 69a68dec-4b01-4528-81fc-a3c5f5097f72	Insatiable Skittermaw	auto
 69a72414-d02f-4a5c-b5c9-8941bb181f61	Aven Fisher	auto
+69aa6809-5468-413a-94c9-562e6de93957	Baird, Steward of Argive	auto
 69ae765d-03c9-46d9-bdad-8e5936df9616	Wilt-Leaf Cavaliers	auto
 69af7bff-fb8c-4f59-88a1-6bfa87ba400a	Prophetic Ravings	auto
 69b1b0ec-9db0-48d1-a7b5-71281aca16fe	Aerial Responder	builtin
@@ -7992,6 +7998,7 @@
 6e5f908a-f4f1-4718-ac39-34176e401756	Boneyard Wurm	auto
 6e5fd8b4-d81a-4ed6-b389-21445351bb43	Rotting Legion	auto
 6e61ae7b-f2e8-421c-870b-a48c08d07503	Elaborate Firecannon	auto
+6e638332-fba1-4e91-9237-fdff23826640	March of Wretched Sorrow	auto
 6e64f1e0-ddd6-4ee7-8797-086e234b02e8	Steel Hellkite	auto
 6e67551b-1f6e-4ef4-9baf-520607b8cb61	Dream Stalker	auto
 6e6f9269-c72b-4449-9c2d-a720b9bd6f06	Vildin-Pack Outcast // Dronepack Kindred	auto
@@ -9933,6 +9940,7 @@
 889d26d6-9e6c-4cc0-8e8e-dd932f705a20	Temur Tawnyback	auto
 88aa032d-dc11-4cae-81f3-ce66353963e0	Affectionate Indrik	auto
 88aa710c-26ed-490d-9a4b-4a2b48df1733	Zephid	auto
+88ac2d09-7993-4bce-8aae-b2683c5c25a5	Defiler of Faith	auto
 88b076a4-46ff-4a41-95a5-2821f4d8944d	Twin Blades	auto
 88b1e06c-5899-4e83-8204-e2c32c0c6aff	Subjugator Angel	auto
 88b50194-bc39-47a6-968b-983553d89cf9	Cursed Minotaur	builtin
@@ -11181,6 +11189,7 @@
 9a1622a5-c982-407b-a158-7b8ad9238aac	Searing Barb	auto
 9a17452d-3adb-42ec-99f8-0083740cefa0	Arborea Pegasus	auto
 9a18fb98-796a-43b1-8157-e3afca53a1c0	Eject	auto
+9a1fbe72-4a17-42be-8e23-d7d30a5e59c1	Norn's Annex	auto
 9a28d53e-c789-47de-8f3e-a251843ac596	Su-Chi	auto
 9a294cbd-df18-4ee0-acaa-e31390a7f508	Tweeze	auto
 9a2bc266-4076-4923-b201-5898b18cbad9	Passwall Adept	auto
@@ -11428,6 +11437,7 @@
 9d49cef5-8f9c-46cd-aa5e-7861fc1dcaa4	Scion of Glaciers	auto
 9d4b34cc-0452-42a4-90e4-2a48e7ffadc0	Barrow Witches	auto
 9d4d3682-e904-412d-b8ae-734962865dfb	Type-2 Phaser	auto
+9d4ec5e5-5520-45c3-8071-53191811117d	Defiler of Dreams	auto
 9d57cda6-9042-44bd-9785-38de9487ff85	Wind Strider	auto
 9d581188-ce80-494e-bd38-f411e1f4efb5	Bridgeworks Battle // Tanglespan Bridgeworks	auto
 9d5917d5-4fb3-4f37-9278-e08c1f73aae5	Forensic Gadgeteer	auto
@@ -14785,6 +14795,7 @@ cad63b31-667b-4518-bc49-be4ffb82bc63	Vraska, Soul of Stone	auto
 cada2a1c-5db2-4702-9a57-cbe7da1bf208	Tome of Legends	auto
 cada3481-cc2b-4412-b9b5-0436af53aad2	Ranger-Captain of Eos	auto
 cade8b94-2998-4d23-87bb-9fbdddd19dea	Elfhame Palace	auto
+cadf7be1-4a74-4163-bb2f-6bfbbb557973	Siege Behemoth	auto
 cae166de-e681-40a0-83a8-3c17cf40e2fc	Commander's Plate	auto
 cae3ec72-436d-4086-9dcb-17b3d92ad5c4	Valgavoth, Terror Eater	auto
 cae60cf8-cd64-4595-a4dd-946694cf2bb1	Felidar Cub	auto
@@ -14870,6 +14881,7 @@ cbd76b22-d04e-48e7-bcab-c7f5466d67d8	Lux Artillery	auto
 cbdbf18f-0180-4ade-a79e-1e644dd42d6f	Rip Apart	auto
 cbde4b9d-1549-4892-b8ca-38256a6ac1ba	Phantasmal Dreadmaw	auto
 cbe1c80a-db82-460a-b6e9-d0e429628aa1	Heavenly Qilin	auto
+cbe3a4e7-5dbe-4f58-8ee6-a1762b65acfd	K'rrik, Son of Yawgmoth	auto
 cbe5c74b-1006-4c63-8b46-e06b61e6fe02	Thermal Glider	auto
 cbef6ad5-717f-4b02-9c62-e5deba407ad1	Dwarven Ruins	auto
 cbf2b19e-32a3-489f-9979-ba2748c52845	Leyline of Vitality	auto
@@ -16266,6 +16278,7 @@ dea0f359-19a5-4aef-8c96-574eaa748a31	Windrider Patrol	auto
 dea9741a-3360-4a17-aeea-a854e2174d25	Night Scythe	auto
 deb26a1b-2b83-4da2-a2e5-31c17a57eb1e	Assembly Specialist	auto
 debbbdd8-c8e2-4384-bcac-dbdfb18b54fa	Tajuru Blightblade	auto
+debc69ea-372a-4720-838a-16856cd50b07	March of Swirling Mist	auto
 debce64a-18bd-42f5-9e85-158c2242e9e9	Deepglow Skate	auto
 debdfab7-454f-4fec-9ee8-aa5b570ea7fb	Agatha's Champion	auto
 dec20b18-afe6-405e-b47d-a757a5645c63	Clarion Spirit	auto
@@ -17340,6 +17353,7 @@ ecf808fd-4828-497e-b84b-1cb018a9924b	Siani, Eye of the Storm	auto
 ecfc81df-1271-47ca-9184-49bf5798e195	War Dance	auto
 ed04f170-a4d9-4151-b4ae-1200d523dc6b	Bloodsky Berserker	auto
 ed06b85a-e85f-47c4-ba90-1664e69a338f	Brilliant Wings	auto
+ed06e421-480c-40c8-8c3e-1e466e5327b2	March of Otherworldly Light	auto
 ed076c39-9bfc-424a-8ce8-8572f7c0de73	Rabid Wolverines	auto
 ed0fc294-de9b-4c64-b97d-e3a41fd2f46a	O'aka, Traveling Merchant	auto
 ed10bb4c-f7ef-4046-8dde-465041b55078	Artificer's Epiphany	auto

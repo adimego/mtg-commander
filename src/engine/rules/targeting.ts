@@ -94,6 +94,7 @@ export function validSlot(g: Game, pid: number, slot: TSlot, t: Target | undefin
     if (x.srcId && typalProtFrom(c, CARDS[x.srcId])) return false;
     if (x.srcId && isType(c, 'Creature') && protTypeHit(g, ctl(c), CARDS[x.srcId], true)) return false;
     if (slot.who === 'any' && !isType(c, 'Creature') && !isType(c, 'Planeswalker') && !isType(c, 'Battle')) return false;
+    if (slot.p3aPwOnly && !isType(c, 'Planeswalker')) return false;
     if (slot.oppIdx !== undefined && ctl(c) !== opponents(g, pid)[slot.oppIdx]?.id) return false;
     return matches(g, c, slot.f, pid, x.srcUid);
   }

@@ -5,7 +5,7 @@ import type { ScryCard } from './import/scryfall';
 import * as decks from './import/deck';
 import { createPortal } from 'react-dom';
 import { DragEvent, type ReactElement, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { p2dAvailModes, foretoldSrc, exileConvoke, exileHiddenFrom } from './engine/engine';
+import { p3aDefilerMax, p3aLifePipChoices, p3aPitchCands, p2dAvailModes, foretoldSrc, exileConvoke, exileHiddenFrom } from './engine/engine';
 import type { Filter } from './engine/types';
 import { backCastable, flipFace, frontFace, fusedDef, canForetell, foretell, canNinjutsu, ninjutsu, sneakRets, emblemsOf, teamworkPick, modesMax, spellSlotsGift, spellSlotsCast, sorceryTiming, Game, Card, CardDef, Target, TargetSpec, StackItem, Cost, newGame, layer, startGame, mulligan, def, isType, isTypeOrSub, hasKw, power, toughness, costOf, canCast, canPlayLand, castSpell, playLand, validTarget, canAttack, declareAttackers, declareBlockers, attackers, canBlock, opponents, findCard, locate, COLORS, STEPS, DECKS, CARDS, manaAvailable, pass, activate, canActivate, chooseTriggerTargets, describeTarget, validSlot, spellSlots, abilitySlots, trigSlots, answerDecision, maxX, modeRange, castZone, tapForMana, ctr, costText, defenders, isCommander, blockReason, menaceShort, registerCards, omniOn, topLook, topCastable, faceCommanders, visibleSpell, log, checkState, abilitiesOf, canUnlockDoor, unlockDoor, spellReplicate , evokeCost, wardBlightAmounts, payBlight, crewCands, broodshipCastOk, broodshipLandCands, manaSources, planPayment} from './engine/engine';
 import { AI_RANDOM, buildAiPool, normalizeAiPicks, resolveAiDecks } from './setup/aiDecks';
@@ -14,7 +14,7 @@ import { StatusChips } from './StatusChips';
 import { sfx, soundOn, setSoundOn } from './sfx';
 import { CoachHint, nextHint, dismissHint, hintsBlocked, type HintId } from './CoachHints';
 import { needsBack, type BoardViews } from './setup/views';
-import { FaceDownBack, DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, TeamworkDialog, XDialog, ModesDialog, BlightCostDialog, WardBlightDialog, StationDialog, BroodshipDialog, PayManaDialog } from './Dialogs';
+import { FaceDownBack, DecisionDialog, KickerDialog, GiftDialog, WarpDialog, AltCostDialog, TeamworkDialog, XDialog, ModesDialog, BlightCostDialog, WardBlightDialog, StationDialog, BroodshipDialog, PayManaDialog, PitchCostDialog, CountChoiceDialog } from './Dialogs';
 import type { TSlot, Modes } from './engine/types';
 import { tick, waitingForHuman, shouldAutoPass, PassOpts } from './engine/controller';
 import { groupTiles, stackCaption, crowdedCardWidth, pickFromStack, type Tile } from './stacks';
@@ -37,7 +37,7 @@ const KW_HELP: Record<string, string> = {
 type AbLike = { tap?: boolean; untap?: boolean; mana?: Cost; sac?: boolean; loyalty?: number; loyX?: boolean; sacF?: { n: number }; discard?: number; life?: number; remC?: { kind: string; n: number }; exileGy?: { n: number; self?: boolean }; tapF?: { n: number } };
 const abCost = (a: AbLike) => [a.loyalty !== undefined ? (a.loyX ? '−X' : `${a.loyalty > 0 ? '+' : a.loyalty === 0 ? '±' : '−'}${Math.abs(a.loyalty)}`) : '', a.mana ? costText(a.mana) : '', a.tap ? '{T}' : '', a.untap ? '{Q}' : '', a.sac ? 'Sac' : '', a.sacF ? `Sac ${a.sacF.n}` : '', a.discard ? `Discard ${a.discard}` : '', a.life ? `${a.life} life` : '', a.remC ? `−${a.remC.n} ${a.remC.kind}` : '', a.exileGy ? (a.exileGy.self ? 'Exile from gy' : `Exile ${a.exileGy.n} from gy`) : '', a.tapF ? `Tap ${a.tapF.n}` : ''].filter(Boolean).join(', ');
 /** A cast or activation being set up: kicker → X → modes → one target per active slot. */
-type Flow = { kind: 'cast' | 'ability' | 'trigger'; uid: number; idx?: number; alt?: 'evoke' | 'web' | 'free' | 'overload' | 'omni' | 'surge' | 'exile' | 'altcost' | ''; warp?: boolean; morph?: boolean; impending?: boolean; sneak?: boolean; teamwork?: boolean; kicked?: boolean; blightPaid?: boolean; blightUids?: number[]; x?: number; modes?: number[]; orPay?: boolean; door?: number; replicate?: number; squad?: number; crew?: number[]; sacs?: number[]; gift?: number | false; fuse?: boolean; ts: (Target | undefined)[]; /** Set after the optional Pay mana sheet; empty means auto-pay. */ prefer?: number[]; payAsked?: boolean };
+type Flow = { kind: 'cast' | 'ability' | 'trigger'; uid: number; idx?: number; alt?: 'evoke' | 'web' | 'free' | 'overload' | 'omni' | 'surge' | 'exile' | 'altcost' | ''; warp?: boolean; morph?: boolean; impending?: boolean; sneak?: boolean; teamwork?: boolean; kicked?: boolean; blightPaid?: boolean; blightUids?: number[]; x?: number; modes?: number[]; orPay?: boolean; door?: number; replicate?: number; squad?: number; crew?: number[]; sacs?: number[]; gift?: number | false; fuse?: boolean; ts: (Target | undefined)[]; /** Set after the optional Pay mana sheet; empty means auto-pay. */ prefer?: number[]; payAsked?: boolean; /** Phase 3a */ p3aPitch?: number[]; p3aDefiler?: number; p3aLifePips?: number };
 type PendingAct = Flow;
 const SAVED0 = decks.activateAll();
 const PRECONS = loadPrecons();
@@ -611,7 +611,7 @@ export default function App() {
   const flowSlots: TSlot[] = flowModes?.repeat && flow?.modes ? flow.modes.flatMap(i => modeRange(flowModes, i).map(j => flowModes.list.flatMap(md => md.tslots ?? [])[j])) : baseSlots;
   const flowModesEff = flowModes && flow?.kind === 'cast' && g ? { ...flowModes, max: modesMax(g, HUMAN, flowModes, { teamwork: flow.teamwork }) } : flowModes;
   const flowActive = flowModes?.repeat && flow?.modes ? flowSlots.map((_, i) => i) : flowModes ? (flow?.modes ?? []).flatMap(i => modeRange(flowModes, i)) : flowSlots.map((_, i) => i);
-  const flowStage: null | 'alt' | 'or' | 'teamwork' | 'warp' | 'morph' | 'impending' | 'kicker' | 'gift' | 'blight' | 'door' | 'replicate' | 'squad' | 'x' | 'modes' | 'targets' | 'wardBlight' | 'station' | 'broodship' | 'pay' = !g || !flow ? null
+  const flowStage: null | 'alt' | 'or' | 'teamwork' | 'warp' | 'morph' | 'impending' | 'kicker' | 'gift' | 'blight' | 'door' | 'replicate' | 'squad' | 'x' | 'modes' | 'targets' | 'wardBlight' | 'station' | 'broodship' | 'pay' | 'p3aPitch' | 'p3aDefiler' | 'p3aLife' = !g || !flow ? null
     : flow.kind === 'cast' && flowCard && flow.alt === undefined && (evokeCost(g, HUMAN, flowCard) || def(flowCard).webSling || def(flowCard).freeCmdr || def(flowCard).overload || (me!.hand.includes(flowCard) && omniOn(g, HUMAN)) || (!!def(flowCard).surge && canCast(g, HUMAN, flowCard, { surge: true }))) ? 'alt'
     : flow.kind === 'cast' && flowCard && def(flowCard).costOr && flow.orPay === undefined ? 'or'
     : flow.kind === 'cast' && flowCard && flow.warp === undefined && def(flowCard).warp && me!.hand.includes(flowCard) ? 'warp'
@@ -627,6 +627,9 @@ export default function App() {
     : flow.kind === 'ability' && flowAb?.station && flow.crew === undefined ? 'station'
     : flow.kind === 'cast' && flowCard && me!.graveyard.includes(flowCard) && broodshipCastOk(g, HUMAN, flowCard) && flow.sacs === undefined ? 'broodship'
     : flow.x === undefined && (flow.kind === 'cast' ? !!flowCard && (!!costOf(g, flowCard, { fuse: flow.fuse }).x || !!def(flowCard).extraCost?.lifeX) : flow.kind === 'ability' ? !!flowAb?.mana?.x || !!flowAb?.loyX || !!flowAb?.sacX : false) ? 'x'
+    : flow.kind === 'cast' && flowCard && def(flowCard).p3aPitch && flow.p3aPitch === undefined ? 'p3aPitch'
+    : flow.kind === 'cast' && flowCard && flow.p3aDefiler === undefined && !!p3aDefilerMax(g, HUMAN, flowCard) ? 'p3aDefiler'
+    : (flow.kind === 'cast' || flow.kind === 'ability') && flowCard && flow.p3aLifePips === undefined && p3aLifePipChoices(g, HUMAN, flow) > 0 ? 'p3aLife'
     : flowModes && !flow.modes ? 'modes'
     : flow.ts.length < flowActive.length ? 'targets'
     : flow.kind === 'cast' && flowCard && flow.blightUids === undefined && wardBlightAmounts(g, HUMAN, (() => { const full: (Target | undefined)[] = flowSlots.map(() => undefined); flowActive.forEach((i, k) => { full[i] = flow!.ts[k]; }); return full; })()).length > 0 ? 'wardBlight'
@@ -667,12 +670,14 @@ export default function App() {
     if (f.ts.length < active.length) { setPending(f); return; }
     const full: (Target | undefined)[] = repeat ? f.ts : slots.map(() => undefined); if (!repeat) active.forEach((i, k) => (full[i] = f.ts[k]));
     if (f.kind === 'cast' && card && f.blightUids === undefined && wardBlightAmounts(g, HUMAN, full).length) { setPending(f); return; }
+    if (f.kind === 'cast' && card && ((def(card).p3aPitch && f.p3aPitch === undefined) || (f.p3aDefiler === undefined && !!p3aDefilerMax(g, HUMAN, card)))) { setPending(f); return; }
+    if ((f.kind === 'cast' || f.kind === 'ability') && card && f.p3aLifePips === undefined && p3aLifePipChoices(g, HUMAN, f) > 0) { setPending(f); return; }
     if (payArmed && f.kind !== 'trigger' && !f.payAsked) { setPending(f); return; }
     setPending(null);
     act(g => {
       if (f.kind === 'trigger') chooseTriggerTargets(g, full, f.modes);
-      else if (f.kind === 'cast') { if (!(() => { const ok = castSpell(g, HUMAN, f.uid, { targets: full, modes: f.modes, x: f.alt === 'omni' ? 0 : f.x, kicked: f.kicked, blightPaid: f.blightPaid, blightUids: f.blightUids, free: f.alt === 'free', omni: f.alt === 'omni', surge: f.alt === 'surge', orPay: f.orPay, evoke: f.alt === 'evoke', overload: f.alt === 'overload', webSling: f.alt === 'web', warp: f.warp, morph: f.morph, impending: f.impending, sneak: f.sneak, teamwork: f.teamwork, exileAlt: f.alt === 'exile', useAlt: f.alt === 'altcost', door: f.door, replicate: f.replicate, squad: f.squad, sacs: f.sacs, gift: f.gift, fuse: f.fuse, prefer: f.prefer }); if (ok) sfx('cast'); return ok; })()) flash("Couldn't cast that (targets or mana no longer valid)."); }
-      else if (!activate(g, HUMAN, f.uid, f.idx!, { targets: full, modes: f.modes, x: f.x, crew: f.crew, prefer: f.prefer })) flash("Couldn't activate that.");
+      else if (f.kind === 'cast') { if (!(() => { const ok = castSpell(g, HUMAN, f.uid, { targets: full, modes: f.modes, x: f.alt === 'omni' ? 0 : f.x, kicked: f.kicked, blightPaid: f.blightPaid, blightUids: f.blightUids, free: f.alt === 'free', omni: f.alt === 'omni', surge: f.alt === 'surge', orPay: f.orPay, evoke: f.alt === 'evoke', overload: f.alt === 'overload', webSling: f.alt === 'web', warp: f.warp, morph: f.morph, impending: f.impending, sneak: f.sneak, teamwork: f.teamwork, exileAlt: f.alt === 'exile', useAlt: f.alt === 'altcost', door: f.door, replicate: f.replicate, squad: f.squad, sacs: f.sacs, gift: f.gift, fuse: f.fuse, prefer: f.prefer, p3aPitch: f.p3aPitch, p3aDefiler: f.p3aDefiler, p3aLifePips: f.p3aLifePips }); if (ok) sfx('cast'); return ok; })()) flash("Couldn't cast that (targets or mana no longer valid)."); }
+      else if (!activate(g, HUMAN, f.uid, f.idx!, { targets: full, modes: f.modes, x: f.x, crew: f.crew, prefer: f.prefer, p3aLifePips: f.p3aLifePips })) flash("Couldn't activate that.");
     });
   }
   const targetClick = (t: Target) => {
@@ -1153,6 +1158,9 @@ export default function App() {
       {!blockDec && flow && flowStage === 'morph' && flowCard && <WarpDialog name={flowName} cost="{3}" normal={costText(def(flowCard).cost)} yes="Cast face down" blurb="Cast it face down as a 2/2 colorless creature for {3}? You can turn it face up later by paying its morph cost." cancel={() => setPending(null)} pick={w => startCast(flowCard, { ...flow, morph: w })} />}
       {!blockDec && flow && flowStage === 'impending' && flowCard && def(flowCard).impending && <WarpDialog name={flowName} cost={costText(def(flowCard).impending!.cost)} normal={costText(def(flowCard).cost)} yes="Impending" blurb={`Cast it for its impending cost? It enters with ${def(flowCard).impending!.n} time counters and isn't a creature until the last one is removed.`} cancel={() => setPending(null)} pick={w => startCast(flowCard, { ...flow, impending: w })} />}
       {!blockDec && flow && flowStage === 'teamwork' && flowCard && <TeamworkDialog name={flowName} n={def(flowCard).teamwork!} cancel={() => setPending(null)} pick={t => begin2({ ...flow, teamwork: t }, flowCard)} />}
+      {!blockDec && flow && flowStage === 'p3aPitch' && flowCard && <PitchCostDialog name={flowName} color={{ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[def(flowCard).p3aPitch!.color] ?? 'colored'} less={def(flowCard).p3aPitch!.less} cards={p3aPitchCands(g, HUMAN, flowCard)} cancel={() => setPending(null)} pick={uids => advance({ ...flow, p3aPitch: uids })} />}
+      {!blockDec && flow && flowStage === 'p3aDefiler' && flowCard && (() => { const df = p3aDefilerMax(g, HUMAN, flowCard)!; return <CountChoiceDialog name={flowName} sub={`As an additional cost, you may pay ${df.life} life for each Defiler. This spell costs {${df.color}} less for each time you paid life this way.`} max={df.n} label={n => n ? `Pay ${df.life * n} life` : "Don't pay life"} cancel={() => setPending(null)} pick={n => advance({ ...flow, p3aDefiler: n })} />; })()}
+      {!blockDec && flow && flowStage === 'p3aLife' && flowCard && (() => { const n = p3aLifePipChoices(g, HUMAN, flow); return <CountChoiceDialog name={flowName} sub="For each colored mana symbol K'rrik lets you replace, you may pay 2 life rather than pay that mana." max={n} label={k => k ? `Pay ${2 * k} life for ${k} symbol${k > 1 ? 's' : ''}` : 'Pay with mana'} cancel={() => setPending(null)} pick={k => advance({ ...flow, p3aLifePips: k })} />; })()}
       {!blockDec && flow && flowStage === 'kicker' && flowCard && <KickerDialog name={flowName} cost={costText(def(flowCard).kicker!)} cancel={() => setPending(null)} pick={k => begin2({ ...flow, kicked: k }, flowCard)} />}
       {!blockDec && flow && flowStage === 'gift' && flowCard && <GiftDialog name={flowName} opponents={opponents(g, HUMAN).map(p => ({ id: p.id, name: p.name }))} cancel={() => setPending(null)} pick={to => begin2({ ...flow, gift: to }, flowCard)} />}
       {!blockDec && flow && flowStage === 'blight' && flowCard && <BlightCostDialog name={flowName} n={def(flowCard).optBlight!} creatures={me.battlefield.filter(c => def(c).types.includes('Creature'))} cancel={() => setPending(null)} pick={(paid, uid) => begin2({ ...flow, blightPaid: paid, blightUids: uid !== undefined ? [uid] : [] }, flowCard)} />}

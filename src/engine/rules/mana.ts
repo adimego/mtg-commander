@@ -119,6 +119,22 @@ function costOf0(g: Game, c: Card, o: { kicked?: boolean; flashback?: boolean; x
 export interface Payment { /** which mana ability of each src */ abs?: number[]; /** restriction tags of mana used */ tags?: string[]; /** unique colors of mana actually spent (converge) */ cols?: string[]; srcs: Card[]; pool: number[]; life: number; left: string[]; conv: Card[]; delve?: Card[]; imp?: Card[]; energy?: number; /** Phase 2c: provenance of each mana unit actually spent (not convoke/delve/improvise/life) */ spentProv?: (ManaProv | undefined)[]; /** Phase 2c: provenance of each leftover unit returned to the pool */ leftProv?: (ManaProv | undefined)[] }
 /** Mana abilities don't use the stack: choose floating mana and sources (lands, rocks, dorks) that pay the cost. */
 export function planPayment(p: Player, cost: Cost, o: PayOpts = {}): Payment | null {
+  // Phase 3a (K'rrik): "For each {B} in a cost, you may pay 2 life rather than pay that mana."
+  const lp = G_.G ? p.battlefield.find(s => ctl(s) === p.id && !!def(s).p3aLifePip) : undefined;
+  const lpCol = lp ? def(lp).p3aLifePip : undefined;
+  const pips = lpCol ? ((cost as unknown as Record<string, number>)[lpCol] ?? 0) : 0;
+  if (lpCol && pips > 0 && !p.teferi && !o.p3aNoLifePip) {
+    const attempt = (k: number) => {
+      if (k > 0 && p.life < 2 * k + (cost.life ?? 0)) return null; // paying life equal to your life total is legal
+      const c2 = { ...cost, life: (cost.life ?? 0) + 2 * k } as Cost; (c2 as unknown as Record<string, number>)[lpCol] = pips - k;
+      return planPayment(p, c2, { ...o, p3aNoLifePip: true });
+    };
+    if (o.p3aLifePips !== undefined) return attempt(Math.max(0, Math.min(pips, o.p3aLifePips)));
+    const base = planPayment(p, cost, { ...o, p3aNoLifePip: true });
+    if (base) return base;
+    for (let k = 1; k <= pips; k++) { const r = attempt(k); if (r) return r; }
+    return null;
+  }
   if ((cost.E ?? 0) > (p.energy ?? 0)) return null;
   type Src = { c?: Card; i?: number; pi?: number; units: string[][]; rank: number; /** Phase 2c */ pv?: ManaProv };
   type PUnit = string[] & { tag?: string; pv?: ManaProv; mana?: boolean };
@@ -183,7 +199,7 @@ export function planPayment(p: Player, cost: Cost, o: PayOpts = {}): Payment | n
 type Tagged = string[] & { tag?: string };
 /** What mana is being spent on (for "spend this mana only to …" restrictions). */
 export interface Spend { b4eAny?: boolean; spell?: CardDef; act?: Card; commander?: boolean; /** Throne of Eldraine draw ability: spend only mana of this color */ onlyColor?: string }
-export interface PayOpts { exclude?: number; convoke?: boolean; improvise?: boolean; wb?: number; spend?: Spend; delve?: boolean; channel?: boolean; /** Prefer these sources when several can pay (lands, convoke, delve, improvise). Pool is still spent first. */ prefer?: number[] }
+export interface PayOpts { /** Phase 3a: colored pips paid with life (K'rrik) */ p3aLifePips?: number; p3aNoLifePip?: boolean; exclude?: number; convoke?: boolean; improvise?: boolean; wb?: number; spend?: Spend; delve?: boolean; channel?: boolean; /** Prefer these sources when several can pay (lands, convoke, delve, improvise). Pool is still spent first. */ prefer?: number[] }
 /** Restriction tag of a mana source's mana: '<code>:<chosen type>'. */
 const manaTag = (c: Card, i = 0) => { const m = def(c).mana?.[i]; if (!m?.only && !m?.uncounter) return undefined; const base = m.only === 'monoChosen' ? `monoChosen:${c.chosenColor ?? ''}` : `${m.only ?? 'any'}:${c.chosenType ?? ''}`; return m.uncounter ? base + '*Unc' : base; };
 /** May mana with this restriction tag be spent this way? */
