@@ -371,6 +371,7 @@ function beginTurn(g: Game, pid: number) {
   for (const q of g.players) for (const c of q.battlefield) { if (c.nx?.by === pid) delete c.nx; if (c.kardurBy === pid) delete c.kardurBy; }
   if (g.ces) g.ces = g.ces.filter(x => !(x.until === 'yourNext' && x.by === pid));
   if (g.watch) g.watch = g.watch.filter(w => !(w.until === 'yourNext' && w.by === pid));
+  if (g.p4bHandsOnly) g.p4bHandsOnly = g.p4bHandsOnly.filter(by => by !== pid); // Phase 4b: Avatar's Wrath ends as its controller's next turn begins
   for (const c of g.players[pid].battlefield) if (c.tapped) c.preTapT = g.turn + 1;
   const p = g.players[pid]; p.landPlayed = false; p.landsPlayed = 0; if (p.muldrothaTypes?.turn !== g.turn) p.muldrothaTypes = { turn: g.turn, types: [] };
   for (const q of g.players) { q.gained = 0; q.lostLife = 0; delete q.dmgThisTurn; delete q.isMaxMv; delete q.freerunT; }

@@ -1,4 +1,4 @@
-# supported 18848/32318; top 1000 996/1000; top 2000 1982/2000; top 3000 2529/3000; top 5000 3557/5000
+# supported 18862/32318; top 1000 996/1000; top 2000 1985/2000; top 3000 2534/3000; top 5000 3567/5000
 0006faf6-7a61-426c-9034-579f2cfcfa83	Sensory Deprivation	auto
 0007c283-5b7a-4c00-9ca1-b455c8dff8c3	Road of Return	auto
 000d5588-5a4c-434e-988d-396632ade42c	Storm Crow	auto
@@ -307,6 +307,7 @@
 03ad624e-71f6-4f72-8ce0-7700e83458d9	Barbtooth Wurm	auto
 03af9d24-2df6-4318-82f2-8abdd22206f1	Mindful Biomancer	auto
 03bf7a90-78c1-4e83-8553-e22d85e49876	Spider-Punk	auto
+03c141ca-11e4-4927-a6bd-980ee1203c73	Appa, Steadfast Guardian	auto
 03c1e376-1410-4321-90fe-a6997e8db85a	Terisiare's Devastation	auto
 03c35670-84ac-4825-b395-cefb76ceb89a	Baffling End	auto
 03c47f1c-02a7-428c-a126-9e85325ebc71	Heroic Sacrifice	auto
@@ -5475,6 +5476,7 @@
 4b1befff-48fa-47a3-832e-bdaf43495c02	Ram Through	auto
 4b1bf05e-753e-4350-a913-894cf3cecc0c	Fleshbag Marauder	auto
 4b1c5278-76a9-4c96-b13a-0737aefb79d9	Cyclone Sire	auto
+4b1da9aa-a30c-44b8-a10e-f9dc3fe70b6f	Urabrask // The Great Work	auto
 4b1f68a2-b606-4c64-bd44-a9714808316d	Tangled Islet	auto
 4b22be3a-8ce1-47d1-b82e-6c3ccfb0548b	Underground Sea	auto
 4b2831f5-70e3-4f4f-8393-4cd141c9da34	Atarka Pummeler	auto
@@ -7322,6 +7324,7 @@
 64df560a-905f-45d1-bc70-14d99e3112d3	Windcrag Siege	auto
 64e0c580-0e55-4f42-8594-11ccb584d633	Waterkin Shaman	auto
 64e29bfc-9313-4e8c-808c-bc27f6b018a6	Bloodfell Caves	auto
+64e3791b-de99-4eed-af49-cbec218c28aa	Airbender's Reversal	auto
 64e39ec9-358a-4aa0-a7e9-164e8aa0b236	Cetacean Ops	auto
 64e413c9-96e5-43c3-a182-84d53fef4327	The Unspeakable	auto
 64e7ef06-ba30-4b19-9d44-ca77944cc930	Rank Rat	auto
@@ -8194,6 +8197,7 @@
 7054c42b-48dd-4887-b878-69c005259d27	Thistledown Players	auto
 705509e9-a034-4a5a-9c65-66f58748b8a2	Harrow	auto
 705531b3-77cc-4d1f-851b-45e03c029991	Hysterical Blindness	auto
+70564c3a-858f-498e-8b92-acb3ca54ae7e	Aang, the Last Airbender	auto
 70570170-be76-4c56-9151-c4b6e253f462	Vigilance	auto
 7058e7c3-b704-47f6-85f8-ee584f76a1fe	Clinging Anemones	auto
 705b4da3-d463-4808-b79c-dc0c1830945a	Primal Frenzy	auto
@@ -9473,6 +9477,7 @@
 8226f31d-6f51-49c3-87f7-0c68f7f4f9ce	Make Your Move	auto
 82284fe4-ecb3-4b27-bb03-27290ad15b17	Tempting Witch	auto
 822cecd9-f93e-4fd4-a496-9bec653b4099	Tornado Elemental	auto
+823006a8-098c-457a-8546-77ae2457c459	Glider Staff	auto
 82333385-631f-4abf-b159-bb367f1c6fd9	Abandon Attachments	auto
 82344b5b-7cd9-460d-9966-f09432ed8e59	Bog Elemental	auto
 8239c63d-097a-449a-953a-cd480e594aa8	Watchful Giant	auto
@@ -11985,6 +11990,7 @@ a4364218-f746-42ff-8495-bf8ca69c3b62	Dogpile	auto
 a43ecf8b-5dc9-4ac4-ae1f-b663aa8c9d7b	Repudiate // Replicate	auto
 a440a4f7-843f-4186-8ca9-df99f6aa321e	Elder Druid	auto
 a4441c7d-e22a-4e19-8365-34d52da9fe86	Gilder Bairn	auto
+a4477852-66eb-4a54-b4c1-760cbf624f82	Whirlwind Technique	auto
 a450ef56-8511-43e0-bdca-0c25f54ba338	Wild-Magic Sorcerer	auto
 a4555bd2-be42-442a-8ead-3398318e91c5	Citanul Woodreaders	auto
 a45762af-4aac-40b3-a983-ea441b04c5ee	Purifying Dragon	auto
@@ -14417,6 +14423,7 @@ c4ce96d8-3ce4-4ed2-9ad3-73119aa79fbe	Board the Weatherlight	auto
 c4d05f64-d1bb-4725-81ba-baf737f3066c	Vengeful Regrowth	auto
 c4d1a78f-0cca-4042-862c-8f322ee25d50	Jukai Naturalist	auto
 c4d2c804-1448-4639-b41b-0a86bac083b9	Spiteful Sliver	auto
+c4d2fdf9-637d-4e97-ae33-45f2d27bf8cd	Airbender Ascension	auto
 c4d36522-3ace-4bfb-bf2d-1a366f458698	Suture Priest	auto
 c4d384d7-f294-4b2d-9971-a4689c150255	Claws of Gix	auto
 c4d49ecc-8650-4e91-9a39-a4a25213a5f7	Battle Strain	auto
@@ -14566,6 +14573,7 @@ c6db2ea4-954c-443b-9603-c41596555c31	Teferi's Veil	auto
 c6de0ee9-785d-4cd8-8a7f-5bb715763131	Nantuko Monastery	auto
 c6e0574c-3e2b-4c40-b17a-05bce3d49309	Wastewood Verge	auto
 c6e17443-2379-419d-8c32-13ea9bf52993	Rafiq of the Many	auto
+c6e28cf0-81c7-4f52-a29b-988cc6fd31ee	Appa, Loyal Sky Bison	auto
 c6e4a5c6-3c9b-49d5-8288-1be46be657dc	Earthlink	auto
 c6e87760-4cd0-4281-82d4-7a377ea960ad	Roiling Canopy	auto
 c6e92911-a100-43eb-ab4b-3778b0db1918	Dawnhart Rejuvenator	auto
@@ -14956,6 +14964,7 @@ cbe1c80a-db82-460a-b6e9-d0e429628aa1	Heavenly Qilin	auto
 cbe3a4e7-5dbe-4f58-8ee6-a1762b65acfd	K'rrik, Son of Yawgmoth	auto
 cbe5c74b-1006-4c63-8b46-e06b61e6fe02	Thermal Glider	auto
 cbef6ad5-717f-4b02-9c62-e5deba407ad1	Dwarven Ruins	auto
+cbf09050-39d0-463b-96db-9e22011ae0d8	Aang, Swift Savior // Aang and La, Ocean's Fury	auto
 cbf2b19e-32a3-489f-9979-ba2748c52845	Leyline of Vitality	auto
 cbf743a5-123f-4747-826d-7f8bb929a52c	Root Snare	auto
 cbf767d4-9be4-417a-bbf7-0c72ede727b4	Headstone	auto
@@ -15968,6 +15977,7 @@ d9410a82-1b7f-4f3a-a0fd-53099d7594ec	Dragonstalker	auto
 d94144b0-8967-4904-bb6b-44b0022d1f19	Goliath Truck	auto
 d94a6e12-0197-4125-9a8c-431e42edb1da	Gloryscale Viashino	auto
 d94ff0b8-5499-4eeb-80f0-20c7fbf07499	Voja, Jaws of the Conclave	auto
+d9517c5d-66d0-4178-96fb-a8c04f311ad8	Aven Mindcensor	auto
 d95aeeb0-b722-4f70-85fc-6866be4854bd	Havoc	auto
 d95d0b24-2e6f-4f61-8668-26effeaaf2fb	Howling Wolf	auto
 d95fc2cb-5e49-4a22-a93e-d21cf64dcd84	Lunar Frenzy	auto
@@ -16531,6 +16541,7 @@ e0f44bb8-f07b-416c-b767-87b9fe6461aa	Chasm Drake	auto
 e0f676ab-f859-4d4f-abe0-d033ffd3c396	Steadfast Sentry	auto
 e0fefaf0-da20-4d58-8db7-019dba16c780	Scathe Zombies	auto
 e10065ba-fe24-4974-a500-d4151397a4d9	Trail of Evidence	auto
+e101b744-9175-4aa5-bf80-d6944359e538	Airbending Lesson	auto
 e101edcd-34d8-4bcd-8ba6-d5941584f9fa	First-Sphere Gargantua	auto
 e1087ce2-e3c2-4ab1-bd08-1dc9ab70f12f	Siege Rhino	auto
 e1096a98-a631-43f5-97d8-325001d608b3	Quicksilver Amulet	auto
@@ -16702,6 +16713,7 @@ e3367ed8-16a3-4b04-bc6a-e0a3c794e6d3	Ghor-Clan Bloodscale	auto
 e3390776-66cc-4e0a-a034-701793b05db8	Shed Weakness	auto
 e339c6cb-c75d-4dd4-8c1a-78f844983242	Shattered Angel	auto
 e341478e-c3f8-45d9-9430-abe3a58fa2fc	Deadly Riposte	auto
+e3431dae-969c-4896-9f9e-a80e7bec4bdf	Avatar's Wrath	auto
 e3444fcf-70ed-4d6e-aea9-030af15cad56	Throes of Chaos	auto
 e3474632-6d81-43a8-9329-4c7e0c631755	Fissure Wizard	auto
 e3483dd4-0118-4143-9b55-51078a6f274a	Epitaph Golem	auto
@@ -17893,6 +17905,7 @@ f30a084c-5705-40f5-8e0d-2083d33973c7	Curse-Marred Demon	auto
 f30aa897-7027-47e7-ae58-73cbc448c1f0	Environmental Scientist	auto
 f30e9371-2c12-496a-80e1-40c3408defed	Spell Syphon	auto
 f30f17f0-bd2d-4f10-9739-111917acc100	Glissa's Scorn	auto
+f3176779-74f7-4136-a701-438feeead7a0	Aang, Airbending Master	auto
 f3179c3c-7e53-44d2-b579-b9e677efe9d9	Castle	auto
 f31bb2b4-061c-4ba6-9f91-374f40fe6b05	Thoughtbind	auto
 f3229980-994e-4492-be98-267b781614c1	Kei Takahashi	auto
@@ -18819,6 +18832,7 @@ ff8db8aa-1d5a-42f8-8056-8da0da9846bc	Jace's Projection	auto
 ff8f5a4b-112a-425e-b489-7ee26d1d9fb3	Voracious Hydra	auto
 ff8fae94-3a34-4bc6-aaa2-7ab7d2e2d0dd	Flare	auto
 ff8fb796-af5d-4d64-ab3c-7f2469dfa6bf	Wildheart Invoker	auto
+ff92fa60-f0fe-496e-8155-d9d6f5af651b	Monk Gyatso	auto
 ff959f1f-0982-4761-a6b0-3044dff1d617	Lu Bu, Master-at-Arms	auto
 ff99337e-410c-43af-9475-7995d690bcef	Volrath's Gardens	auto
 ff9f3d23-a12f-428b-8001-90dafac0c6d7	Giant Space Amoeba	auto

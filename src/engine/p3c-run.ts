@@ -8,6 +8,7 @@ import type { FrcApi } from './core/registry';
 import type { TokenSpec } from './types';
 import { askPlayer } from './rules/ask-player';
 import { nm } from './scripts/kit';
+import { p4bSearchPool } from './rules/p4b';
 
 const TREASURE: TokenSpec = { name: 'Treasure', colors: [], types: ['Artifact'], preset: 'Treasure' };
 const VAMPIRE: TokenSpec = { name: 'Vampire', p: 1, t: 1, colors: ['W'], types: ['Creature'], sub: ['Vampire'], kws: ['lifelink'] };
@@ -27,7 +28,7 @@ function searchLib(api: FrcApi, k: string, pid: number, pred: (c: Card) => boole
   const { g } = api; const p = g.players[pid];
   if (!canSearch(g, pid)) { log(g, `${p.name} can't search their library.`); return []; }
   const sk = `searched:${api.key}:${k}:${pid}`; if (!(sk in api.ctx.ans)) { api.ctx.ans[sk] = true; emit(g, 'searchLib', { player: pid }); }
-  const pool = p.library.filter(pred);
+  const pool = p4bSearchPool(g, pid, pid, p.library.filter(pred), api.ctx.ans, api.key + k);
   const m = Math.min(max, pool.length);
   let chosen: Card[] = [];
   if (m > 0) {

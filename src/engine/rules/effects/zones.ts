@@ -1,4 +1,5 @@
 import { recordMove } from '../zone-events';
+import { p4bSearchPool } from '../p4b';
 import { addCounters, addDelayed, alive, amt, applyToGyRepl, ask, castNowStep, cmc, copyModId, createToken, ctl, def, discardCard, draw, emit, enter, exec, exileCard, fX, findCard, frontFace, gainLife, hasPStatic, isCommander, isType, layer, locate, log, matches, millCount, moveCard, nm, onBf, oppIds, power, putInGy, refPlayers, runSub, sacrifice, searchBasicAuto, shuffle, spellAway, toughness, valgavothExile } from '../resolve';
 import type { Card, Effect, ExecEnv, Game, ResCtx, Player } from '../resolve';
 // Effect executor cases: zones (moved out of execBody in rules/resolve.ts, unchanged).
@@ -136,7 +137,7 @@ export function exec_zones(g: Game, ctx: ResCtx, e: Effect, key: string, env: Ex
       const sp = e.pl ? refPlayers(g, ctx, e.pl)[0] : me; if (sp === undefined || g.players[sp].lost) return true;
       if (sp !== me) { exec(g, { ...ctx, item: { ...ctx.item, controller: sp } }, { ...e, pl: undefined }, key); return true; }
       if (hasPStatic(g, oppIds(g, me), 'noSearch')) { log(g, `${P.name} can't search their library.`); return true; }
-      const lib = P.library.filter(c => matches(g, c, fX(g, ctx, e.f), me)); const k = Math.min(n(), lib.length);
+      const lib = p4bSearchPool(g, me, me, P.library.filter(c => matches(g, c, fX(g, ctx, e.f), me)), ctx.ans, key); const k = Math.min(n(), lib.length); // Phase 4b: Aven Mindcensor
       const pick = ask<number[]>(g, ctx, key, { pid: me, kind: 'pick', cards: lib, min: 0, max: k, zone: 'library', text: `Search your library: choose up to ${k} ${e.text ?? 'card'}${k > 1 ? 's' : ''} (${e.dest === 'battlefield' ? `onto the battlefield${e.tapped ? ' tapped' : ''}` : e.dest === 'exile' ? 'to exile' : e.dest === 'top' ? 'on top of your library' : 'into your hand'}).` });
       const cs = pick.map(u => P.library.find(c => c.uid === u)).filter((c): c is Card => !!c).slice(0, k);
       for (const c of cs) { P.library = P.library.filter(x => x !== c); ctx.chosen.push(c); }

@@ -1,4 +1,5 @@
 /** Runtime bodies for Popular Batch 4g scripts (kinds prefixed 'b4g:'). Replay-safe via api.once / api.ask. */
+import { p4bSearchPool } from './rules/p4b';
 import type { FrcApi } from './frc';
 import {
   CARDS, addCounters, addDelayed, changeControl, checkState, cmc, createToken, ctr, ctl, dealDamage, def, destroy, discardCard,
@@ -737,7 +738,7 @@ function runScry(api: FrcApi, n: number) {
 }
 function searchBasic(api: FrcApi, k: string, pid: number) {
   const { g } = api; const p = g.players[pid];
-  const pool = p.library.filter(c => def(c).basic && isType(c, 'Land'));
+  const pool = p4bSearchPool(g, pid, pid, p.library.filter(c => def(c).basic && isType(c, 'Land')), api.ctx.ans, api.key + k);
   if (!pool.length) { shuffle(g, p.library); return; }
   emit(g, 'searchLib', { player: pid });
   const c = pick(api, k, pid, pool, 0, 1, 'library', `Search your library for a basic land card.`)[0];

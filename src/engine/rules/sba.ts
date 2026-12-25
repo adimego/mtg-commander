@@ -32,7 +32,7 @@ function cmdZoneOf(g: Game, uid: number): 'graveyard' | 'exile' | null {
 function cmdToCommand(g: Game, c: Card, zone: 'graveyard' | 'exile') {
   const loc = locate(g, c.uid); if (!loc) return;
   const arr = loc.p[zone] as Card[]; arr.splice(arr.indexOf(c), 1);
-  g.players[c.owner].command.push(c);
+  g.players[c.owner].command.push(c); delete c.p4bAirbend;
   if (zone === 'graveyard') emit(g, 'leaveGy', { player: loc.p.id, from: 'graveyard' }, c);
   log(g, `${g.players[c.owner].name} puts ${nm(c)} into the command zone.`);
 }

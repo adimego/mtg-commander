@@ -7,6 +7,7 @@ import type { FrcApi } from './frc';
 import type { CardDef, Effect, TriggerDef } from './types';
 import { milled, pickCards, tgt } from './b3-run';
 import { nm, allBf, yes } from './scripts/kit';
+import { p4bSearchPool } from './rules/p4b';
 
 const TREASURE = { preset: 'Treasure', name: 'Treasure', colors: [], types: ['Artifact'] } as never;
 
@@ -56,7 +57,8 @@ function searchZones(api: FrcApi, k: string, pid: number, pred: (c: Card) => boo
   const { g } = api; const p = g.players[pid];
   if (!canSearch(g, pid)) { log(g, `${p.name} can't search their library.`); if (!gy) return []; }
   { const sk = `searched:${api.key}:${pid}`; if (!(sk in api.ctx.ans)) { api.ctx.ans[sk] = true; emit(g, 'searchLib', { player: pid }); } } // one search per resolution (Krosan Verge searches once for two cards)
-  const pool = [...(canSearch(g, pid) ? p.library : []), ...(gy ? p.graveyard : [])].filter(pred);
+  const snapK = String(api.e.kind ?? '').includes('krosanVerge') || /Gate cards/.test(text) ? 'p4bOneSearch' : api.key + k;
+  const pool = [...(canSearch(g, pid) ? p4bSearchPool(g, api.me, pid, p.library, api.ctx.ans, snapK) : []), ...(gy ? p.graveyard : [])].filter(pred);
   const cs = pickCards(api, k, pid, pool, 0, Math.min(n, pool.length), 'library', text);
   return cs.map(c => ({ c, from: p.graveyard.includes(c) ? 'graveyard' as const : 'library' as const })).map(x => { const z = g.players[pid][x.from]; g.players[pid][x.from] = z.filter(y => y !== x.c); return x; });
 }

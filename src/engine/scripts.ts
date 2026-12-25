@@ -1,5 +1,6 @@
 import { P3C_SCRIPTS } from './p3c-scripts';
 import { P3D_SCRIPTS } from './p3d-scripts';
+import { P4B_SCRIPTS } from './p4b-scripts';
 import './scripts/register';
 // Card scripts: hand-written rules for exact Oracle lines the generic compiler can't express.
 // Each entry is keyed by card name, then by the exact normalized line the compiler reported as unparsed
@@ -408,6 +409,7 @@ Object.assign(SCRIPTS, B3_SCRIPTS);
 Object.assign(SCRIPTS, B4_SCRIPTS);
 Object.assign(SCRIPTS, P3C_SCRIPTS);
 Object.assign(SCRIPTS, P3D_SCRIPTS);
+Object.assign(SCRIPTS, P4B_SCRIPTS);
 
 /** Apply scripts for lines the compiler couldn't parse; covered lines are removed from `unparsed`. */
 export function applyScripts(name: string, d: CardDef, unparsed: string[], oracleId?: string) {

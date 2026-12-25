@@ -1,4 +1,5 @@
 /** Engine cleanup Phase 3d: small mechanics (Curses / enchant player, boast, bestow, conditional flash, attach any number). Runtime bodies (kinds prefixed 'p3d:'). */
+import { p4bSearchPool } from './rules/p4b';
 import type { Card, Game } from './engine';
 import { addCounters, becomeCopy, cmc, createToken, def, pay, ctl, dealDamage, draw, emit, enter, findCard, gainLife, hasKw, hasPStatic, isType, locate, log, loseLife, moveCard, opponents, planPayment, protFromSrc, sacrifice, shuffle, subtypes } from './engine';
 import { validSlot } from './rules/targeting';
@@ -141,8 +142,8 @@ export function runP3dImpl(kind: string, api: FrcApi): boolean {
         emit(g, 'searchLib', { player: tp });
         let c: Card | undefined;
         if (p.library.length) {
-          const best = [...p.library].sort((a, b) => cmc(def(b)) - cmc(def(a)))[0];
-          const a = askPlayer<number[]>(api, ':s', { pid: tp, kind: 'pick', cards: [...p.library], min: 0, max: 1, zone: 'library', text: `${srcName}: search your library for a card to put on top.` }, () => [best.uid], true);
+          const best = [...p4bSearchPool(g, tp, tp, p.library, ctx.ans, api.key)].sort((a, b) => cmc(def(b)) - cmc(def(a)))[0];
+          const a = askPlayer<number[]>(api, ':s', { pid: tp, kind: 'pick', cards: p4bSearchPool(g, tp, tp, [...p.library], ctx.ans, api.key), min: 0, max: 1, zone: 'library', text: `${srcName}: search your library for a card to put on top.` }, () => [best.uid], true);
           c = p.library.find(x => x.uid === a[0]);
         }
         shuffle(g, p.library);

@@ -1,3 +1,4 @@
+import { p4bSearchPool } from './p4b';
 import { exec_life } from './effects/life';
 import { exec_damage } from './effects/damage';
 import { exec_zones } from './effects/zones';
@@ -73,6 +74,7 @@ function spellAway(g: Game, it: StackItem, resolved = false) { if (!it.card) ret
     return; }
   if (resolved && it.awayTo === 'bottom') { g.players[it.card.owner].library.unshift(it.card); log(g, `${nm(it.card)} is put on the bottom of its owner's library.`); return; }
   if (it.awayTo === 'exile') { g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled.`); return; }
+  if (it.card.p4bGyExile) { delete it.card.p4bGyExile; g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled instead of being put into a graveyard.`); return; }
   if (it.card.exileAfter) { delete it.card.exileAfter; g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled instead.`); return; }
   if (it.buyback) { g.players[it.card.owner].hand.push(it.card); log(g, `${nm(it.card)} is returned to its owner's hand (buyback).`); }
   else if (it.flashback) { g.players[it.card.owner].exile.push(it.card); log(g, `${nm(it.card)} is exiled (flashback).`); } else toGraveyardOrCommand(g, it.card, it.controller); }
@@ -698,7 +700,7 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
     }); break;
     case 'finale': once('x', () => {
       const x = ctx.item.x ?? 0;
-      const cands = [...P.library, ...P.graveyard].filter(c => isType(c, 'Creature') && cmc(def(c)) <= x);
+      const cands = [...p4bSearchPool(g, me, me, P.library, ctx.ans, key), ...P.graveyard].filter(c => isType(c, 'Creature') && cmc(def(c)) <= x);
       if (cands.length) {
         const a = cands.length === 1 ? [cands[0].uid] : ask<number[]>(g, ctx, key, { pid: me, kind: 'pick', cards: cands, min: 1, max: 1, zone: 'library', text: `${srcName}: search your library and/or graveyard for a creature card with mana value ${x} or less.` });
         const c = cands.find(q => q.uid === a[0]);
@@ -758,7 +760,7 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
     }); break;
     case 'entish': once('x', () => {
       const n = creatures(P).some(c => power(g, c) >= 4) ? 3 : 2;
-      const cands = P.library.filter(c => isType(c, 'Land') && def(c).basic);
+      const cands = p4bSearchPool(g, me, me, P.library.filter(c => isType(c, 'Land') && def(c).basic), ctx.ans, key);
       const pick = cands.slice(0, n);
       // let the player pick
       const a = P.human && cands.length > n ? ask<number[]>(g, ctx, key, { pid: me, kind: 'pick', cards: cands, min: 0, max: n, zone: 'library', text: `${srcName}: search for up to ${n} basic land cards.` }) : pick.map(c => c.uid);
@@ -993,7 +995,7 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       const src = locate(g, ctx.item.sourceUid)?.c ?? ctx.item.card;
       if (!src) break;
       const mv = cmc(def(src));
-      const lib = P.library.filter(x => cmc(def(x)) === mv);
+      const lib = p4bSearchPool(g, me, me, P.library.filter(x => cmc(def(x)) === mv), ctx.ans, key);
       emit(g, 'searchLib', { player: me });
       if (!lib.length) { shuffle(g, P.library); log(g, `${P.name} transmutes ${nm(src)} but finds nothing.`); break; }
       const u = P.human && lib.length > 1 ? ask<number[]>(g, ctx, key, { pid: me, kind: 'pick', cards: lib, min: 1, max: 1, zone: 'library', text: `Transmute — search for a card with mana value ${mv}` })[0] : lib.sort((a,b)=>cmc(def(b))-cmc(def(a)))[0].uid;
@@ -1009,7 +1011,7 @@ function scriptOp(g: Game, ctx: ResCtx, e: Effect, key: string): void {
       const yes = !Q.human ? true : ask<boolean>(g, ctx, key, { pid, kind: 'may', text: `Search your library for a card named ${name}?` });
       if (!yes) break;
       emit(g, 'searchLib', { player: pid });
-      const found = Q.library.find(x => def(x).name === name);
+      const found = p4bSearchPool(g, pid, pid, Q.library, ctx.ans, key).find(x => def(x).name === name);
       if (found) { Q.library = Q.library.filter(x => x !== found); Q.hand.push(found); log(g, `${Q.name} finds ${name}.`); }
       else log(g, `${Q.name} doesn't find ${name}.`);
       shuffle(g, Q.library);
@@ -1308,7 +1310,7 @@ export function castNowStep(g: Game, ctx: ResCtx, key: string, pid: number, c: C
 function bannerCounters(g: Game, c: Card) { const ty = c.chosenType; if (!ty) return; const n = g.players[ctl(c)].battlefield.filter(x => isType(x, 'Creature') && isTypeOrSub(def(x), ty)).length; if (n > 0) (c.counters ??= {}).fellowship = ((c.counters ?? {}).fellowship ?? 0) + n; log(g, `${nm(c)} enters with ${n} fellowship counter${n === 1 ? '' : 's'}.`); }
 function searchBasicAuto(g: Game, pid: number, toHand = false) {
   emit(g, 'searchLib', { player: pid });
-  const p = g.players[pid]; const l = p.library.find(c => def(c).basic && def(c).mana?.[0]?.add.some(s => p.identity.includes(s as Color)));
+  const p = g.players[pid]; const l = p4bSearchPool(g, pid, pid, p.library).find(c => def(c).basic && def(c).mana?.[0]?.add.some(s => p.identity.includes(s as Color)));
   if (!l) return; p.library = p.library.filter(x => x !== l);
   if (toHand) p.hand.push(l); else enter(g, l, pid, { tapped: true });
   shuffle(g, p.library); log(g, `${p.name} puts ${nm(l)} ${toHand ? 'into their hand' : 'onto the battlefield tapped'}.`);

@@ -1,4 +1,5 @@
 import { p3aApplyCastChoices, p3aDefilerMax } from './cast-choices';
+import { p4bAnyGyOk, p4bAirbendOk, p4bHandsOnly } from './p4b';
 import type { P3aPlan } from './cast-choices';
 import { AI, CARDS, COLORS, FACE_DOWN_RULES, acted, addCounters, amt, answerDecision, anyFlash, attackers, canTapNow, cmc, condOk, continueRes, costOf, creatures, ctl, ctlCommander, ctr, def, describeTarget, discardCard, emit, emitTargeted, enter, exileCard, findCard, flashSpellOk, flipFace, frontDef, frontFace, hasKw, hasPStatic, hideMorphSpell, hooksReady, isCommander, isPermanentCard, isType, isTypeOrSub, layer, liveSources, locate, log, loseLife, matches, moveCard, nm, oppIds, opponents, overloadId, pathScry, pay, payPlan, planPayment, power, putInGy, sacrifice, slotOf, slotTargets, slotsFillable, subtypes, toughness, validSlot, withFused } from '../engine';
 import { recordMove } from './zone-events';
@@ -76,7 +77,7 @@ export function escapeOf(g: Game, c: Card): { cost: Cost; n: number } | undefine
   if (g.players[owner].battlefield.some(s => def(s).gyEscape)) return { cost: { ...d.cost }, n: 3 };
   return undefined;
 }
-export function castZone(g: Game, pid: number, c: Card): 'hand' | 'command' | 'flashback' | 'exile' | 'graveyard' | 'mayhem' | 'library' | null {
+export function castZone(g: Game, pid: number, c: Card, p4bGy = false): 'hand' | 'command' | 'flashback' | 'exile' | 'graveyard' | 'mayhem' | 'library' | null {
   const p = g.players[pid];
   if (p.hand.includes(c)) return 'hand'; if (p.command.includes(c)) return 'command';
   if (topCastable(g, pid, c)) return 'library';
@@ -84,11 +85,14 @@ export function castZone(g: Game, pid: number, c: Card): 'hand' | 'command' | 'f
   if (c.mayPlay && c.mayPlay >= g.turn && p.exile.includes(c) && !(c.warpAfter !== undefined && c.warpAfter >= g.turn)) return 'exile';
   if (evendoPlayOk(g, pid, c)) return 'exile';
   if (valgavothPlayOk(g, pid, c)) return 'exile';
+  if (p4bAirbendOk(g, pid, c)) return 'exile'; // Phase 4b: airbend
   if (p.graveyard.includes(c) && def(c).gyDiscard && !c.mayPlay && p.hand.length) return 'graveyard';
-  if (p.graveyard.includes(c)) return def(c).flashback || def(c).harmonize || def(c).jumpStart || (c.fbT === g.turn && !def(c).noMana) ? 'flashback' : def(c).mayhem && c.discarded === g.turn ? 'mayhem' : (def(c).aftermath || hasRetrace(g, pid, c, def(c)) || def(c).escape || escapeOf(g, c) || c.mayPlay || muldrothaCastOk(g, pid, c) || broodshipCastOk(g, pid, c) || chainerCastOk(g, pid, c) || p.gyCastT === g.turn || (def(c).gyCast === 'zombie' && p.battlefield.some(x => isTypeOrSub(def(x), 'Zombie')))) ? 'graveyard' : null;
+  if (!p.graveyard.includes(c) && p4bAnyGyOk(g, pid, c)) return 'graveyard'; // Phase 4b: The Great Work — any graveyard
+  if (p4bGy && p.graveyard.includes(c) && p4bAnyGyOk(g, pid, c)) return 'graveyard'; // Phase 4b: choose The Great Work's permission over flashback etc.
+  if (p.graveyard.includes(c)) return def(c).flashback || def(c).harmonize || def(c).jumpStart || (c.fbT === g.turn && !def(c).noMana) ? 'flashback' : def(c).mayhem && c.discarded === g.turn ? 'mayhem' : (def(c).aftermath || hasRetrace(g, pid, c, def(c)) || def(c).escape || escapeOf(g, c) || c.mayPlay || muldrothaCastOk(g, pid, c) || broodshipCastOk(g, pid, c) || chainerCastOk(g, pid, c) || p.gyCastT === g.turn || (def(c).gyCast === 'zombie' && p.battlefield.some(x => isTypeOrSub(def(x), 'Zombie'))) || p4bAnyGyOk(g, pid, c)) ? 'graveyard' : null;
   return null;
 }
-export interface CastOpts { /** Phase 3d: pay the extra cost to cast with conditional flash */ p3dFlashPay?: boolean; /** Phase 3a: hand cards exiled to the pitch additional cost (March cycle); omitted = auto */ p3aPitch?: number[]; /** Phase 3a: Defiler life payments; omitted = auto */ p3aDefiler?: number; /** Phase 3a: colored pips paid with 2 life each (K'rrik); omitted = auto */ p3aLifePips?: number; dash?: boolean; offspring?: boolean; buyback?: boolean; madness?: boolean; miracle?: boolean; entwine?: boolean; spectacle?: boolean; blitz?: boolean; freerunning?: boolean; emerge?: boolean; bargain?: boolean; casualty?: number; conspire?: number[]; splice?: number[]; /** Gift a card: false = don't promise; number = opponent who receives it */ gift?: number | false;  /** cast face down for {3} */ morph?: boolean; plot?: boolean; awaken?: boolean; prototype?: boolean; /** cast for its impending cost */ impending?: boolean; /** cast for its overload cost */ overload?: boolean; /** cast without paying its mana cost (if you control a commander) */ free?: boolean; /** Omniscience: cast from hand without paying its mana cost */ omni?: boolean; /** cast for its surge cost */ surge?: boolean; /** Louisoix's Sacrifice: pay {2} instead of sacrificing */ orPay?: boolean; evoke?: boolean; webSling?: boolean; webRet?: number; harmTap?: number; /** cast the back face (modal DFC, Adventure, split half, or aftermath) */ back?: boolean; /** Fuse: cast both halves of a split card from hand */ fuse?: boolean; sneak?: boolean; sneakRet?: number; teamwork?: boolean | number[]; warp?: boolean; sacs?: number[]; discards?: number[]; targets?: (Target | undefined)[]; modes?: number[]; x?: number; kicked?: boolean; blightPaid?: boolean; blightUids?: number[]; flashback?: boolean; /** exile cards from hand rather than pay mana (Commandeer) */ exileAlt?: boolean; /** pay the card's alternative cost rather than its mana cost */ useAlt?: boolean; door?: number; replicate?: number; squad?: number; bestow?: boolean; /** Prefer these mana sources when paying this spell. */ prefer?: number[] }
+export interface CastOpts { /** Phase 4b: cast from your graveyard with The Great Work's permission (mana cost) instead of flashback or another graveyard permission */ p4bGy?: boolean; /** Phase 3d: pay the extra cost to cast with conditional flash */ p3dFlashPay?: boolean; /** Phase 3a: hand cards exiled to the pitch additional cost (March cycle); omitted = auto */ p3aPitch?: number[]; /** Phase 3a: Defiler life payments; omitted = auto */ p3aDefiler?: number; /** Phase 3a: colored pips paid with 2 life each (K'rrik); omitted = auto */ p3aLifePips?: number; dash?: boolean; offspring?: boolean; buyback?: boolean; madness?: boolean; miracle?: boolean; entwine?: boolean; spectacle?: boolean; blitz?: boolean; freerunning?: boolean; emerge?: boolean; bargain?: boolean; casualty?: number; conspire?: number[]; splice?: number[]; /** Gift a card: false = don't promise; number = opponent who receives it */ gift?: number | false;  /** cast face down for {3} */ morph?: boolean; plot?: boolean; awaken?: boolean; prototype?: boolean; /** cast for its impending cost */ impending?: boolean; /** cast for its overload cost */ overload?: boolean; /** cast without paying its mana cost (if you control a commander) */ free?: boolean; /** Omniscience: cast from hand without paying its mana cost */ omni?: boolean; /** cast for its surge cost */ surge?: boolean; /** Louisoix's Sacrifice: pay {2} instead of sacrificing */ orPay?: boolean; evoke?: boolean; webSling?: boolean; webRet?: number; harmTap?: number; /** cast the back face (modal DFC, Adventure, split half, or aftermath) */ back?: boolean; /** Fuse: cast both halves of a split card from hand */ fuse?: boolean; sneak?: boolean; sneakRet?: number; teamwork?: boolean | number[]; warp?: boolean; sacs?: number[]; discards?: number[]; targets?: (Target | undefined)[]; modes?: number[]; x?: number; kicked?: boolean; blightPaid?: boolean; blightUids?: number[]; flashback?: boolean; /** exile cards from hand rather than pay mana (Commandeer) */ exileAlt?: boolean; /** pay the card's alternative cost rather than its mana cost */ useAlt?: boolean; door?: number; replicate?: number; squad?: number; bestow?: boolean; /** Prefer these mana sources when paying this spell. */ prefer?: number[] }
 const isTarget = (o: unknown): o is Target => !!o && typeof o === 'object' && ('player' in o || 'card' in o || 'stack' in o);
 function modesOk(g: Game, pid: number, m: Modes, x: TCtx) { const n = m.list.filter(md => slotsFillable(g, pid, md.tslots, x)).length; return m.repeat ? n >= 1 : n >= m.min; }
 const wardCost = (g: Game, pid: number, ts: (Target | undefined)[]) => ts.reduce((s, t) => { const c = t?.card !== undefined ? findCard(g, t.card) : undefined; return s + (c && ctl(c) !== pid ? def(c).ward ?? 0 : 0); }, 0);
@@ -259,7 +263,8 @@ export function canCast(g: Game, pid: number, c: Card, o: CastOpts = {}): boolea
   const p = g.players[pid]; const d = def(c); const now = isCastNow(g, pid, c);
   if ((!now && !hasPriority(g, pid)) || p.lost || isType(c, 'Land')) return false;
   if (!now && g.stack.some(it => it.kind === 'spell' && (it.card ? def(it.card).splitSecond : CARDS[it.sourceId]?.splitSecond))) return false;
-  const z = castZone(g, pid, c) ?? (now && p.exile.includes(c) ? 'exile' : null); if (!z) return false;
+  const z = castZone(g, pid, c, !!o.p4bGy) ?? (now && p.exile.includes(c) ? 'exile' : null); if (!z) return false;
+  if (o.p4bGy && !(z === 'graveyard' && p4bAnyGyOk(g, pid, c))) return false;
   const sneakOk = !!o.sneak && !!d.sneak && z === 'hand' && sneakRets(g, pid).length > 0; if (o.sneak && !sneakOk) return false;
   if (d.noCastTurns && g.turn <= d.noCastTurns && g.active === pid) return false;
   if (d.castOnly === 'declareAttackers') { if (g.step !== 'attackers' || g.awaiting === 'attack') return false; if (!attackers(g).some(a => a.attacking === pid)) return false; }
@@ -274,7 +279,8 @@ export function canCast(g: Game, pid: number, c: Card, o: CastOpts = {}): boolea
   if (!now && g.active !== pid && hasPStatic(g, [g.active], 'oppsCantCast')) return false;
   if (opponents(g, pid).some(o => o.silenceT === g.turn)) return false;
   if (cmc(d) % 2 === 0 && opponents(g, pid).some(o => o.battlefield.some(x => (def(x).statics ?? []).some(st => st.k === 'oppNoEvenCast')))) return false;
-  { const z0 = castZone(g, pid, c) ?? (now && p.exile.includes(c) ? 'exile' : null); if (z0 && z0 !== 'hand' && opponents(g, pid).some(o => o.battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'oppCantCastNotHand')))) return false; }
+  { const z0 = castZone(g, pid, c, !!o.p4bGy) ?? (now && p.exile.includes(c) ? 'exile' : null); if (z0 && z0 !== 'hand' && opponents(g, pid).some(o => o.battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'oppCantCastNotHand')))) return false; }
+  { const z0 = castZone(g, pid, c, !!o.p4bGy) ?? (now && p.exile.includes(c) ? 'exile' : null); if (z0 && z0 !== 'hand' && p4bHandsOnly(g, pid)) return false; } // Phase 4b: Avatar's Wrath
   if (p.ncLockT === g.turn && !d.types.includes('Creature') && !d.types.includes('Land')) return false;
   if (!now && !sorceryTiming(g, pid) && hasPStatic(g, oppIds(g, pid), 'oppsSorcery')) return false;
   const x: TCtx = { srcId: c.id };
@@ -443,11 +449,12 @@ function actLessCut(g: Game, pid: number, c: Card, a: ActAbility, cost: Cost): n
 }
 export function castSpell(g: Game, pid: number, uid: number, opt?: Target | CastOpts): boolean {
   const o: CastOpts = isTarget(opt) ? { targets: [opt] } : opt ?? {};
-  const p = g.players[pid]; const c = [...p.hand, ...p.command, ...p.graveyard, ...p.exile, ...(p.library.length && topCastable(g, pid, p.library[p.library.length - 1]) ? [p.library[p.library.length - 1]] : [])].find(x => x.uid === uid); if (!c) return false;
+  const p = g.players[pid]; const c = [...p.hand, ...p.command, ...p.graveyard, ...p.exile, ...opponents(g, pid).flatMap(q => q.graveyard).filter(x => p4bAnyGyOk(g, pid, x)), ...(p.library.length && topCastable(g, pid, p.library[p.library.length - 1]) ? [p.library[p.library.length - 1]] : [])].find(x => x.uid === uid); if (!c) return false;
   if (o.overload) { const oid = overloadId(c.id); if (!oid) return false; const id0 = c.id; c.id = oid; c.face = id0; const ok = castSpell(g, pid, uid, { ...o, overload: false }); if (!ok) { c.id = id0; delete c.face; } else log(g, `(${nm(c)} was cast for its overload cost.)`); return ok; }
   if (o.back) { if (!backCastable(g, pid, c)) return false; flipFace(c); const ok = castSpell(g, pid, uid, { ...o, back: false }); if (!ok) frontFace(c); return ok; }
   if (o.fuse) { const f = frontDef(c); if (!f?.fuse || !f.back || c.face || c.onAdv || castZone(g, pid, c) !== 'hand') return false; const ok = withFused(c, () => castSpell(g, pid, uid, { ...o, fuse: false })); if (ok) { const it = g.stack[g.stack.length - 1]; if (it?.card === c) { it.sourceId = f.id; it.label = `${f.name} (fused)`; } } return ok; }
-  const now = isCastNow(g, pid, c); const z = castZone(g, pid, c); const fb = z === 'flashback'; if (z) c.castFrom = z; if (z === 'graveyard' && escapeOf(g, c)) c.escaped = true;
+  const now = isCastNow(g, pid, c); const z = castZone(g, pid, c, !!o.p4bGy); const fb = z === 'flashback'; if (z) c.castFrom = z;
+  const p4bGy = !!o.p4bGy && z === 'graveyard' && p4bAnyGyOk(g, pid, c) || z === 'graveyard' && p4bAnyGyOk(g, pid, c) && !p.graveyard.includes(c) || z === 'graveyard' && p4bAnyGyOk(g, pid, c) && !(def(c).flashback || def(c).harmonize || def(c).jumpStart || def(c).mayhem || def(c).aftermath || c.mayPlay || p.gyCastT === g.turn); if (z === 'graveyard' && escapeOf(g, c)) c.escaped = true;
   if (!canCast(g, pid, c, { kicked: o.kicked, dash: o.dash, offspring: o.offspring, buyback: o.buyback, madness: o.madness, miracle: o.miracle, entwine: o.entwine, spectacle: o.spectacle, blitz: o.blitz, freerunning: o.freerunning, emerge: o.emerge, x: o.x, warp: o.warp, morph: o.morph, impending: o.impending, sneak: o.sneak, evoke: o.evoke, webSling: o.webSling, free: o.free, omni: o.omni, surge: o.surge, orPay: o.orPay, exileAlt: o.exileAlt, useAlt: o.useAlt, door: o.door, replicate: o.replicate, squad: o.squad, bestow: o.bestow, p3dFlashPay: o.p3dFlashPay, plot: o.plot, awaken: o.awaken, prototype: o.prototype, targets: o.targets })) return false;
   const sneakRet = o.sneak ? (sneakRets(g, pid).find(q => q.uid === o.sneakRet) ?? sneakRets(g, pid).sort((a, b) => valueOf(g, a) - valueOf(g, b))[0]) : undefined;
   const d = def(c); let slots = o.bestow && d.bestow ? [P3D_BESTOW_SLOT] : spellSlotsCast(d, !!d.gift && o.gift !== false && o.gift !== undefined ? true : !!d.gift && o.gift === undefined && opponents(g, pid).length > 0, !!o.kicked); const ts0 = o.targets ?? [];
@@ -611,7 +618,9 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
     const list = [...pick, ...cands.filter(q => !pick.includes(q)).sort((a, b) => valueOf(g, a) - valueOf(g, b))].slice(0, orCost.sacF.n);
     for (const q of list) { log(g, `${p.name} sacrifices ${nm(q)} (additional cost).`); sacrifice(g, q); }
   }
+  if (p4bGy) c.p4bGyExile = true; else delete c.p4bGyExile;
   for (const z2 of ['hand', 'command', 'graveyard', 'exile', 'library'] as const) p[z2] = p[z2].filter(x => x !== c);
+  for (const q of g.players) if (q !== p && q.graveyard.includes(c)) { q.graveyard = q.graveyard.filter(x => x !== c); emit(g, 'leaveGy', { player: q.id, from: 'graveyard' }, c); } // Phase 4b: cast from another player's graveyard
   delete c.mayPlay; delete c.warpAfter; if (o.warp) { c.warpCast = true; g.warpTurn = g.turn; } else delete c.warpCast;
   c.morphCast = o.morph || undefined; c.impendCast = o.impending || undefined;
   if (o.door !== undefined) c.doorCast = o.door;
@@ -747,6 +756,7 @@ export function canActivate(g: Game, pid: number, c: Card, i: number) {
   if (!(hasPriority(g, pid) || (a.manaAb && g.priority === pid && !g.decision && !g.choice && !g.res && g.started))) return false;
   if (a.forecast && (g.step !== 'upkeep' || g.active !== pid)) return false;
   if (!a.manaAb && g.stack.some(it => it.kind === 'spell' && (it.card ? def(it.card).splitSecond : CARDS[it.sourceId]?.splitSecond))) return false;
+  if (a.p4bMinIS !== undefined && !(p.spells?.turn === g.turn && (p.spells.ins ?? 0) >= a.p4bMinIS)) return false; // Phase 4b: Urabrask
   if (((a.sorcery && a.loyalty === undefined) || (a.loyalty !== undefined && !pwInstant(g, c))) && !sorceryTiming(g, pid) && !(a.equip && a.sorcery && g.active === pid && p.battlefield.some(s => (def(s).statics ?? []).some(st => st.k === 'equipInstant')))) return false;
   if (a.loyalty !== undefined && (c.usedLoyalty === g.turn || (a.loyalty < 0 && ctr(c, 'loyalty') < -a.loyalty))) return false;
   if (a.loyalty !== undefined && !p.battlefield.includes(c)) return false;
