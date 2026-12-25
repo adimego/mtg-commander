@@ -147,12 +147,18 @@ export function checkState(g: Game) {
         if ((c.damage >= toughness(g, c) || c.deathtouched) && !hasKw(c, 'indestructible')) { const before = p.battlefield.includes(c); destroy(g, c); if (before && !p.battlefield.includes(c)) changed = true; else { c.deathtouched = false; } continue; }
       }
       if (isType(c, 'Planeswalker') && !isType(c, 'Creature') && ctr(c, 'loyalty') <= 0) { moveCard(g, c, 'graveyard', { quiet: true }); log(g, `${nm(c)} has no loyalty left.`); emit(g, 'dies', { player: c.owner }, c); changed = true; continue; }
-      if (c.attachedTo !== undefined) {
+      if (def(c).p3dPlayer && subtypes(def(c)).includes('Aura') && !c.p3dBestowed) { // Phase 3d: Aura enchanting a player
+        if (c.encP === undefined || g.players[c.encP]?.lost) { moveCard(g, c, 'graveyard', { quiet: true }); log(g, `${nm(c)} falls off (no player to enchant).`); changed = true; continue; }
+      } else if (c.attachedTo !== undefined) {
         const h = findCard(g, c.attachedTo);
+        if (c.p3dNecro && (!h || h.uid !== c.p3dNecroUid)) { moveCard(g, c, 'graveyard', { quiet: true }); log(g, `${nm(c)} falls off (not enchanting the creature put onto the battlefield with it).`); changed = true; continue; } // Phase 3d
         if (subtypes(def(c)).includes('Aura') && (!h || (def(c).aura && !validSlot(g, ctl(c), { ...def(c).aura!, f: { ...def(c).aura!.f, ctrl: undefined } }, { card: h.uid })))) { moveCard(g, c, 'graveyard', { quiet: true }); log(g, `${nm(c)} falls off (nothing to enchant).`); changed = true; continue; }
+        if (c.p3dBestowed && (!h || !isType(h, 'Creature'))) { delete c.attachedTo; delete c.p3dBestowed; delete c.asEnch; log(g, `${nm(c)} is no longer bestowed and is a creature again.`); changed = true; continue; } // CR 702.103f
         if (h && !subtypes(def(c)).includes('Aura') && subtypes(def(c)).includes('Equipment') && protFromSrc(g, h, c.id)) { delete c.attachedTo; log(g, `${nm(c)} becomes unattached (protection).`); }
         if (!h || (!subtypes(def(c)).includes('Aura') && !isType(h, 'Creature'))) delete c.attachedTo;
-      } else if (subtypes(def(c)).includes('Aura') && def(c).aura) { moveCard(g, c, 'graveyard', { quiet: true }); changed = true; continue; }
+      } else if (c.p3dBestowed) { delete c.p3dBestowed; delete c.asEnch; log(g, `${nm(c)} is no longer bestowed and is a creature again.`); changed = true; continue; } // CR 702.103f
+      else if (c.p3dNecro) { moveCard(g, c, 'graveyard', { quiet: true }); changed = true; continue; } // Phase 3d
+      else if (subtypes(def(c)).includes('Aura') && def(c).aura && !(def(c).p3dPlayer && c.encP !== undefined)) { moveCard(g, c, 'graveyard', { quiet: true }); changed = true; continue; }
       if (def(c).sacIfNo && !p.battlefield.some(x => x !== c && matches(g, x, def(c).sacIfNo!, p.id))) { log(g, `${nm(c)} is sacrificed (you control no matching permanents).`); sacrifice(g, c); changed = true; continue; }
     }
     // legend rule (keep the newest)

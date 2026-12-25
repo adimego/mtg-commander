@@ -86,6 +86,7 @@ function staticApplies(g: Game, s: { who: string; f?: Filter; cond?: Cond; door?
   switch (s.who) {
     case 'self': return c === src;
     case 'attached': return src.attachedTo === c.uid;
+    case 'p3dEnc': return src.encP !== undefined && ctl(c) === src.encP && matches(g, c, s.f, ctl(src), src.uid); // Phase 3d: 'creatures enchanted player controls'
     case 'others': return c !== src && matches(g, c, s.f, ctl(src), src.uid);
     default: return matches(g, c, s.f, ctl(src), src.uid);
   }

@@ -51,6 +51,8 @@ export const instantSpeed = (d: CardDef) => d.types.includes('Instant') || !!d.k
 export function spellSlotsGift(d: CardDef, gift: boolean): TSlot[] { const s = spellSlots(d); return gift && d.giftTslots ? d.giftTslots : s; }
 /** Batch 4g: slots for a cast, honoring gift and kicker-dependent targets. */
 export function spellSlotsCast(d: CardDef, gift: boolean, kicked: boolean): TSlot[] { return kicked && d.kickerTslots ? d.kickerTslots : spellSlotsGift(d, gift); }
+/** Phase 3d: a bestowed spell is an Aura spell with enchant creature. */
+export const P3D_BESTOW_SLOT: TSlot = { who: 'perm', f: { types: ['Creature'] } };
 export function spellSlots(d: CardDef): TSlot[] { if (d.spell?.modes) return d.spell.modes.list.flatMap(m => m.tslots ?? []); if (d.aura && isPermanentCard(d)) return [d.aura]; return d.spell?.tslots ?? (d.spell?.target ? [slotOf(d.spell.target)] : []); }
 export function modeRange(m: Modes, i: number): number[] { let o = 0; for (let j = 0; j < i; j++) o += m.list[j].tslots?.length ?? 0; return Array.from({ length: m.list[i].tslots?.length ?? 0 }, (_, k) => o + k); }
 /** Where a card can be cast from right now. */
@@ -86,7 +88,7 @@ export function castZone(g: Game, pid: number, c: Card): 'hand' | 'command' | 'f
   if (p.graveyard.includes(c)) return def(c).flashback || def(c).harmonize || def(c).jumpStart || (c.fbT === g.turn && !def(c).noMana) ? 'flashback' : def(c).mayhem && c.discarded === g.turn ? 'mayhem' : (def(c).aftermath || hasRetrace(g, pid, c, def(c)) || def(c).escape || escapeOf(g, c) || c.mayPlay || muldrothaCastOk(g, pid, c) || broodshipCastOk(g, pid, c) || chainerCastOk(g, pid, c) || p.gyCastT === g.turn || (def(c).gyCast === 'zombie' && p.battlefield.some(x => isTypeOrSub(def(x), 'Zombie')))) ? 'graveyard' : null;
   return null;
 }
-export interface CastOpts { /** Phase 3a: hand cards exiled to the pitch additional cost (March cycle); omitted = auto */ p3aPitch?: number[]; /** Phase 3a: Defiler life payments; omitted = auto */ p3aDefiler?: number; /** Phase 3a: colored pips paid with 2 life each (K'rrik); omitted = auto */ p3aLifePips?: number; dash?: boolean; offspring?: boolean; buyback?: boolean; madness?: boolean; miracle?: boolean; entwine?: boolean; spectacle?: boolean; blitz?: boolean; freerunning?: boolean; emerge?: boolean; bargain?: boolean; casualty?: number; conspire?: number[]; splice?: number[]; /** Gift a card: false = don't promise; number = opponent who receives it */ gift?: number | false;  /** cast face down for {3} */ morph?: boolean; plot?: boolean; awaken?: boolean; prototype?: boolean; /** cast for its impending cost */ impending?: boolean; /** cast for its overload cost */ overload?: boolean; /** cast without paying its mana cost (if you control a commander) */ free?: boolean; /** Omniscience: cast from hand without paying its mana cost */ omni?: boolean; /** cast for its surge cost */ surge?: boolean; /** Louisoix's Sacrifice: pay {2} instead of sacrificing */ orPay?: boolean; evoke?: boolean; webSling?: boolean; webRet?: number; harmTap?: number; /** cast the back face (modal DFC, Adventure, split half, or aftermath) */ back?: boolean; /** Fuse: cast both halves of a split card from hand */ fuse?: boolean; sneak?: boolean; sneakRet?: number; teamwork?: boolean | number[]; warp?: boolean; sacs?: number[]; discards?: number[]; targets?: (Target | undefined)[]; modes?: number[]; x?: number; kicked?: boolean; blightPaid?: boolean; blightUids?: number[]; flashback?: boolean; /** exile cards from hand rather than pay mana (Commandeer) */ exileAlt?: boolean; /** pay the card's alternative cost rather than its mana cost */ useAlt?: boolean; door?: number; replicate?: number; squad?: number; bestow?: boolean; /** Prefer these mana sources when paying this spell. */ prefer?: number[] }
+export interface CastOpts { /** Phase 3d: pay the extra cost to cast with conditional flash */ p3dFlashPay?: boolean; /** Phase 3a: hand cards exiled to the pitch additional cost (March cycle); omitted = auto */ p3aPitch?: number[]; /** Phase 3a: Defiler life payments; omitted = auto */ p3aDefiler?: number; /** Phase 3a: colored pips paid with 2 life each (K'rrik); omitted = auto */ p3aLifePips?: number; dash?: boolean; offspring?: boolean; buyback?: boolean; madness?: boolean; miracle?: boolean; entwine?: boolean; spectacle?: boolean; blitz?: boolean; freerunning?: boolean; emerge?: boolean; bargain?: boolean; casualty?: number; conspire?: number[]; splice?: number[]; /** Gift a card: false = don't promise; number = opponent who receives it */ gift?: number | false;  /** cast face down for {3} */ morph?: boolean; plot?: boolean; awaken?: boolean; prototype?: boolean; /** cast for its impending cost */ impending?: boolean; /** cast for its overload cost */ overload?: boolean; /** cast without paying its mana cost (if you control a commander) */ free?: boolean; /** Omniscience: cast from hand without paying its mana cost */ omni?: boolean; /** cast for its surge cost */ surge?: boolean; /** Louisoix's Sacrifice: pay {2} instead of sacrificing */ orPay?: boolean; evoke?: boolean; webSling?: boolean; webRet?: number; harmTap?: number; /** cast the back face (modal DFC, Adventure, split half, or aftermath) */ back?: boolean; /** Fuse: cast both halves of a split card from hand */ fuse?: boolean; sneak?: boolean; sneakRet?: number; teamwork?: boolean | number[]; warp?: boolean; sacs?: number[]; discards?: number[]; targets?: (Target | undefined)[]; modes?: number[]; x?: number; kicked?: boolean; blightPaid?: boolean; blightUids?: number[]; flashback?: boolean; /** exile cards from hand rather than pay mana (Commandeer) */ exileAlt?: boolean; /** pay the card's alternative cost rather than its mana cost */ useAlt?: boolean; door?: number; replicate?: number; squad?: number; bestow?: boolean; /** Prefer these mana sources when paying this spell. */ prefer?: number[] }
 const isTarget = (o: unknown): o is Target => !!o && typeof o === 'object' && ('player' in o || 'card' in o || 'stack' in o);
 function modesOk(g: Game, pid: number, m: Modes, x: TCtx) { const n = m.list.filter(md => slotsFillable(g, pid, md.tslots, x)).length; return m.repeat ? n >= 1 : n >= m.min; }
 const wardCost = (g: Game, pid: number, ts: (Target | undefined)[]) => ts.reduce((s, t) => { const c = t?.card !== undefined ? findCard(g, t.card) : undefined; return s + (c && ctl(c) !== pid ? def(c).ward ?? 0 : 0); }, 0);
@@ -264,7 +266,7 @@ export function canCast(g: Game, pid: number, c: Card, o: CastOpts = {}): boolea
   if (d.castOnly === 'afterOppUpkeep') { if (g.active === pid || g.step === 'untap' || g.step === 'upkeep') return false; }
   const plottedCast = c.plotted !== undefined && c.plotted < g.turn && z === 'exile';
   if (plottedCast && !now && !sorceryTiming(g, pid)) return false;
-  if (!plottedCast && !now && !sneakOk && !instantSpeed(d) && !(p.flashSorc && d.types.includes('Sorcery')) && !sorceryTiming(g, pid) && !anyFlash(g, pid) && !flashSpellOk(g, pid, d) && !(p.flashT?.turn === g.turn && subtypes(d).includes(p.flashT.type))) return false;
+  if (!plottedCast && !now && !sneakOk && !instantSpeed(d) && !p3dFlashOk(g, pid, c, d, o) && !(p.flashSorc && d.types.includes('Sorcery')) && !sorceryTiming(g, pid) && !anyFlash(g, pid) && !flashSpellOk(g, pid, d) && !(p.flashT?.turn === g.turn && subtypes(d).includes(p.flashT.type))) return false;
   if (!now && p.noCastT === g.turn) return false;
   if (!now && p.b4gCantCastT === g.turn) return false; // Orim's Chant
   if (!now && d.legendary && (d.types.includes('Instant') || d.types.includes('Sorcery')) && !p.battlefield.some(x => def(x).legendary && (isType(x, 'Creature') || isType(x, 'Planeswalker')))) return false; // CR 205.4h legendary instant/sorcery
@@ -301,6 +303,8 @@ export function canCast(g: Game, pid: number, c: Card, o: CastOpts = {}): boolea
   if (o.prototype && !d.prototype) return false;
   if (o.awaken && d.awaken && !slotsFillable(g, pid, [{ who: 'perm', f: { types: ['Land'], ctrl: 'you' } }], x)) return false;
   if (o.impending && !d.impending) return false;
+  if (o.p3dFlashPay && !d.p3dFlashPay) return false;
+  if (o.bestow && (!d.bestow || !slotsFillable(g, pid, [P3D_BESTOW_SLOT], {}))) return false; // Phase 3d: bestow needs a creature to enchant
   if (o.evoke && !evokeCost(g, pid, c)) return false;
   if (o.evoke && d.evokeExile && !p.hand.some(q => q !== c && def(q).colors.includes(d.evokeExile!))) return false;
   if (o.blightPaid && (d.optBlight ?? 0) > 0 && !creatures(p).length) return false;
@@ -325,6 +329,7 @@ export function canCast(g: Game, pid: number, c: Card, o: CastOpts = {}): boolea
   if (z === 'library' && p.battlefield.some(s => def(s).citadelLife)) { const mv = cmc(d) + (o.x ?? 0); cost.generic = 0; for (const k of ['W','U','B','R','G'] as const) delete (cost as Cost)[k]; cost.life = (cost.life ?? 0) + mv; }
   if (d.costLessTgtTapped && !(o.targets ?? []).length && g.players.some(q => q.battlefield.some(x => isType(x, 'Creature') && x.tapped))) cost.generic = Math.max(0, cost.generic - d.costLessTgtTapped);
   if (d.costOr && o.orPay) cost.generic += d.costOr.pay;
+  if (d.p3dFlashPay && !sorceryTiming(g, pid) && !instantSpeed(d) && !anyFlash(g, pid) && !flashSpellOk(g, pid, d)) { const fc = d.p3dFlashPay; cost.generic = (cost.generic ?? 0) + (fc.generic ?? 0); for (const k of ['W','U','B','R','G','C'] as const) if (fc[k]) cost[k] = (cost[k] ?? 0) + fc[k]!; } // Phase 3d
   const conv = !!d.convoke || (d.types.includes('Creature') && hasPStatic(g, [pid], 'convokeSpells')) || exileConvoke(g, pid, c, d); const imp = !!d.improvise || hasPStatic(g, [pid], 'improviseSpells') || g.players[pid].nextImproviseT === g.turn;
   if (d.p3aPitch || p3aDefilerMax(g, pid, c)) { const cc = { ...cost }; const r = p3aApplyCastChoices(g, pid, c, cc, o, { convoke: conv, improvise: imp, spend: { spell: d, commander: isCommander(g, c) } }); if (!r.ok) return false; Object.assign(cost, cc); if (r.defilerLife) cost.life = (cost.life ?? 0) + r.defilerLife; }
   if (d.costOrLife) { const mana = { ...cost, generic: cost.generic + d.costOrLife.pay }; const life = { ...cost, life: (cost.life ?? 0) + d.costOrLife.life }; if (o.orPay) return !!planPayment(p, mana, { convoke: conv, improvise: imp, spend: { spell: d, commander: isCommander(g, c) } }); return !!planPayment(p, life, { convoke: conv, improvise: imp, spend: { spell: d, commander: isCommander(g, c) } }) || !!planPayment(p, mana, { convoke: conv, improvise: imp, spend: { spell: d, commander: isCommander(g, c) } }); }
@@ -443,9 +448,9 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
   if (o.back) { if (!backCastable(g, pid, c)) return false; flipFace(c); const ok = castSpell(g, pid, uid, { ...o, back: false }); if (!ok) frontFace(c); return ok; }
   if (o.fuse) { const f = frontDef(c); if (!f?.fuse || !f.back || c.face || c.onAdv || castZone(g, pid, c) !== 'hand') return false; const ok = withFused(c, () => castSpell(g, pid, uid, { ...o, fuse: false })); if (ok) { const it = g.stack[g.stack.length - 1]; if (it?.card === c) { it.sourceId = f.id; it.label = `${f.name} (fused)`; } } return ok; }
   const now = isCastNow(g, pid, c); const z = castZone(g, pid, c); const fb = z === 'flashback'; if (z) c.castFrom = z; if (z === 'graveyard' && escapeOf(g, c)) c.escaped = true;
-  if (!canCast(g, pid, c, { kicked: o.kicked, dash: o.dash, offspring: o.offspring, buyback: o.buyback, madness: o.madness, miracle: o.miracle, entwine: o.entwine, spectacle: o.spectacle, blitz: o.blitz, freerunning: o.freerunning, emerge: o.emerge, x: o.x, warp: o.warp, morph: o.morph, impending: o.impending, sneak: o.sneak, evoke: o.evoke, webSling: o.webSling, free: o.free, omni: o.omni, surge: o.surge, orPay: o.orPay, exileAlt: o.exileAlt, useAlt: o.useAlt, door: o.door, replicate: o.replicate, squad: o.squad, bestow: o.bestow, plot: o.plot, awaken: o.awaken, prototype: o.prototype, targets: o.targets })) return false;
+  if (!canCast(g, pid, c, { kicked: o.kicked, dash: o.dash, offspring: o.offspring, buyback: o.buyback, madness: o.madness, miracle: o.miracle, entwine: o.entwine, spectacle: o.spectacle, blitz: o.blitz, freerunning: o.freerunning, emerge: o.emerge, x: o.x, warp: o.warp, morph: o.morph, impending: o.impending, sneak: o.sneak, evoke: o.evoke, webSling: o.webSling, free: o.free, omni: o.omni, surge: o.surge, orPay: o.orPay, exileAlt: o.exileAlt, useAlt: o.useAlt, door: o.door, replicate: o.replicate, squad: o.squad, bestow: o.bestow, p3dFlashPay: o.p3dFlashPay, plot: o.plot, awaken: o.awaken, prototype: o.prototype, targets: o.targets })) return false;
   const sneakRet = o.sneak ? (sneakRets(g, pid).find(q => q.uid === o.sneakRet) ?? sneakRets(g, pid).sort((a, b) => valueOf(g, a) - valueOf(g, b))[0]) : undefined;
-  const d = def(c); let slots = spellSlotsCast(d, !!d.gift && o.gift !== false && o.gift !== undefined ? true : !!d.gift && o.gift === undefined && opponents(g, pid).length > 0, !!o.kicked); const ts0 = o.targets ?? [];
+  const d = def(c); let slots = o.bestow && d.bestow ? [P3D_BESTOW_SLOT] : spellSlotsCast(d, !!d.gift && o.gift !== false && o.gift !== undefined ? true : !!d.gift && o.gift === undefined && opponents(g, pid).length > 0, !!o.kicked); const ts0 = o.targets ?? [];
   let modes: number[] | undefined; let active = slots.map((_, i) => i); let repFx: Effect[] | undefined;
   if (d.spell?.modes) {
     modes = o.modes ?? []; const m = d.spell.modes; if (m.paw) modes = [...modes].sort((x0, y0) => x0 - y0);
@@ -460,10 +465,13 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
   const ts = d.spell?.modes?.repeat ? ts0 : ts0;
   if (o.awaken && d.awaken) { slots = [...slots, { who: 'perm', f: { types: ['Land'], ctrl: 'you' }, harm: false }]; active = [...active, slots.length - 1]; }
   if (!checkTargets(g, pid, slots, ts, active, { srcId: c.id, srcUid: c.uid, xVal: o.x ?? 0 })) return false;
+  if (d.p3dFlashIf && !now && !sorceryTiming(g, pid) && !anyFlash(g, pid) && !flashSpellOk(g, pid, d) && !p3dFlashTargetOk(g, pid, d, ts[active[0]])) return false; // Phase 3d: conditional flash depends on the chosen target
+  const p3dFlashPaid = !!d.p3dFlashPay && !sorceryTiming(g, pid) && !instantSpeed(d) && !anyFlash(g, pid) && !flashSpellOk(g, pid, d);
   const cost = costOf(g, c, { kicked: o.kicked, dash: o.dash, offspring: o.offspring, buyback: o.buyback, madness: o.madness, miracle: o.miracle, entwine: o.entwine, spectacle: o.spectacle, blitz: o.blitz, freerunning: o.freerunning, emerge: o.emerge, emergeMv: o.emerge ? cmc(def((o.sacs?.[0] !== undefined ? findCard(g, o.sacs[0]) : undefined) ?? creatures(p).slice().sort((a,b)=>cmc(def(b))-cmc(def(a)))[0] ?? c)) : undefined, flashback: fb, mayhem: z === 'mayhem', x: o.omni ? 0 : o.x ?? 0, warp: o.warp, sneak: o.sneak, evoke: o.evoke, webSling: o.webSling, free: o.free, omni: o.omni, surge: o.surge, morph: o.morph, impending: o.impending, door: o.door, replicate: o.replicate, squad: o.squad, bestow: o.bestow, modes: o.modes, plot: !!(c.plotted !== undefined && z === 'exile'), awaken: o.awaken, prototype: o.prototype, targets: o.targets });
   if (z === 'exile' && valgavothPlayOk(g, pid, c)) { const mv = cmc(d) + (o.x ?? 0); cost.generic = 0; for (const k of ['W','U','B','R','G'] as const) delete (cost as Cost)[k]; cost.life = (cost.life ?? 0) + mv; }
   if (z === 'library' && p.battlefield.some(s => def(s).citadelLife)) { const mv = cmc(d) + (o.x ?? 0); cost.generic = 0; for (const k of ['W','U','B','R','G'] as const) delete (cost as Cost)[k]; cost.life = (cost.life ?? 0) + mv; }
   cost.generic += wardCost(g, pid, active.map(i => ts[i])) + merfolkTax(g, pid, active.map(i => ts[i]), 'taxSpell'); cost.life = (cost.life ?? 0) + wardLifeCost(g, pid, active.map(i => ts[i])); cost.life = (cost.life ?? 0) + [...new Set(active.map(i => ts[i]?.card))].reduce((s: number, u) => { const c = u !== undefined ? findCard(g, u) : undefined; return s + (c && ctl(c) !== pid && (def(c).statics ?? []).some(st => st.k === 'terrorTax') ? 3 : 0); }, 0);
+  if (p3dFlashPaid) { const fc = d.p3dFlashPay!; cost.generic = (cost.generic ?? 0) + (fc.generic ?? 0); for (const k of ['W','U','B','R','G','C'] as const) if (fc[k]) cost[k] = (cost[k] ?? 0) + fc[k]!; } // Phase 3d: pay more to cast with flash
   let payInstead = !!o.orPay; const orCost = d.costOr; if (orCost && (payInstead || !p.battlefield.some(q => q !== c && matches(g, q, orCost.sacF.f, pid)))) { cost.generic += orCost.pay; payInstead = true; }
   if (d.costOrLife && (o.orPay || p.teferi || p.life < d.costOrLife.life)) cost.generic += d.costOrLife.pay; else if (d.costOrLife) cost.life = (cost.life ?? 0) + d.costOrLife.life;
   const altUsed = !!(o.useAlt && (d.altCost || foretoldSrc(g, pid, c, o.x)));
@@ -622,7 +630,7 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
   const targets = slots.map((_, i) => (active.includes(i) ? ts[i] : undefined));
   if (o.morph) hideMorphSpell(c);
   const pub = o.morph ? FACE_DOWN_RULES : d;
-  const item: StackItem = { costSacs: extraSac ? [extraSac] : undefined, id: g.nextUid++, kind: 'spell', controller: pid, sourceId: c.id, sourceUid: c.uid, card: c, effects, targetSpec: d.spell?.target, target: targets.find(Boolean), targets, tslots: slots, modes: o.entwine && d.spell?.modes ? d.spell.modes.list.map((_, i) => i) : modes, modeDef: d.spell?.modes, x: o.x ?? 0, kicked: !!o.kicked || !!o.blightPaid, blightPaid: !!o.blightPaid || undefined, flashback: fb || undefined, rebound: z === 'hand' && !!d.rebound && !prepSrc || undefined, label: o.morph ? 'Face-down creature' : d.name, uncounterable: o.morph ? undefined : (d.uncounterable || plan.tags?.some(tg => tg.includes('*Unc')) || (p.nextUncT === g.turn) || undefined), faceDown: o.morph || undefined, evCard: extraSac, spentCols: (plan.cols ?? (['W','U','B','R','G'] as const).filter(k => (cost[k] ?? 0) > 0)).length }; item.spentColors = plan.cols ?? (['W','U','B','R','G'] as const).filter(k => (cost[k] ?? 0) > 0);
+  const item: StackItem = { p3dBestow: !!(o.bestow && d.bestow) || undefined, costSacs: extraSac ? [extraSac] : undefined, id: g.nextUid++, kind: 'spell', controller: pid, sourceId: c.id, sourceUid: c.uid, card: c, effects, targetSpec: d.spell?.target, target: targets.find(Boolean), targets, tslots: slots, modes: o.entwine && d.spell?.modes ? d.spell.modes.list.map((_, i) => i) : modes, modeDef: d.spell?.modes, x: o.x ?? 0, kicked: !!o.kicked || !!o.blightPaid, blightPaid: !!o.blightPaid || undefined, flashback: fb || undefined, rebound: z === 'hand' && !!d.rebound && !prepSrc || undefined, label: o.morph ? 'Face-down creature' : d.name, uncounterable: o.morph ? undefined : (d.uncounterable || plan.tags?.some(tg => tg.includes('*Unc')) || (p.nextUncT === g.turn) || undefined), faceDown: o.morph || undefined, evCard: extraSac, spentCols: (plan.cols ?? (['W','U','B','R','G'] as const).filter(k => (cost[k] ?? 0) > 0)).length }; item.spentColors = plan.cols ?? (['W','U','B','R','G'] as const).filter(k => (cost[k] ?? 0) > 0);
   delete c.onAdv; delete c.foretold; delete c.plotted; c.kicked = !!o.kicked; c.dashed = !!o.dash; c.offspringPaid = !!o.offspring; c.blitzed = !!o.blitz; c.bargained = !!o.bargain || !!c.bargained; c.protoCast = !!o.prototype || undefined; c.x = o.x ?? 0; item.buyback = !!o.buyback; c.teamwork = !!team; item.teamwork = !!team; item.event = { player: pid, spent };
   if (d.aftermath) item.awayTo = 'exile';
   g.stack.push(item); if (p.b4gFenrirT === g.turn && d.types.includes('Creature')) { delete p.b4gFenrirT; c.b4gFenrirC = true; } emitTargeted(g, item); c.spentCols = item.spentCols; c.spentColors = item.spentColors; item.spentProv = prov2c; c.spentProv = prov2c; if (p.solarGrantT === g.turn && isType(c, 'Artifact')) { c.gainedSunburst = true; delete p.solarGrantT; log(g, `${nm(c)} gains sunburst.`); }
@@ -638,6 +646,7 @@ export function castSpell(g: Game, pid: number, uid: number, opt?: Target | Cast
   // Phase 2a: "your first instant or sorcery / instant / sorcery spell each turn"
   if (pub.types.includes('Instant')) p.spells.insI = (p.spells.insI ?? 0) + 1;
   if (pub.types.includes('Sorcery')) p.spells.insS = (p.spells.insS ?? 0) + 1;
+  if (d.name === 'Necromancy') { if (!sorceryTiming(g, pid)) c.p3dNecroFlash = true; else delete c.p3dNecroFlash; } // Phase 3d
   emit(g, 'cast', { player: pid, mv: cmc(pub), spent, nth: { ...p.spells, 'ins:instantorsorcery': p.spells.ins, 'ins:instant': p.spells.insI ?? 0, 'ins:sorcery': p.spells.insS ?? 0 } }, c);
   { const Q = p as Player & { b4gMv?: { turn: number; list: { uid: number; mv: number }[] } }; if (Q.b4gMv?.turn !== g.turn) Q.b4gMv = { turn: g.turn, list: [] }; Q.b4gMv.list.push({ uid: c.uid, mv: cmc(pub) + (d.cost.x ? (o.x ?? 0) * (typeof d.cost.x === "number" ? d.cost.x : 1) : 0) }); }
   if (prov2c.some(pv => provIs(pv, 'treasure')) && p.p2cTreasFirst?.turn !== g.turn) p.p2cTreasFirst = { turn: g.turn, uid: c.uid };
@@ -744,6 +753,7 @@ export function canActivate(g: Game, pid: number, c: Card, i: number) {
   if (a.morphTurn && !c.faceDown) return false;
   if (c.faceDown && !a.morphTurn) return false;
   if (a.once && c.usedLoyalty === -g.turn) return false;
+  if (a.p3dBoast && !p3dBoastOk(g, pid, c)) return false;
   if (a.powerUp && c.powerUpUsed) return false;
   if (a.tap && !canTapNow(c)) return false;
   if (a.untap && !c.tapped) return false;
@@ -790,6 +800,7 @@ export function activate(g: Game, pid: number, uid: number, i: number, opt?: Tar
   if (a.loyX) { const L = ctr(c, 'loyalty'); o.x = Math.max(0, Math.min(L, o.x ?? (L > 1 ? L - 1 : L))); }
   if (a.loyalty !== undefined) { addCounters(g, c, 'loyalty', a.loyX ? -(o.x ?? 0) : a.loyalty); c.usedLoyalty = g.turn; }
   if (a.once) c.usedLoyalty = -g.turn;
+  if (a.p3dBoast) c.p3dBoastT = { turn: g.turn, n: (c.p3dBoastT?.turn === g.turn ? c.p3dBoastT.n : 0) + 1 };
   if (a.powerUp) c.powerUpUsed = true;
   if (a.station) { const cs = crewCands(g, pid, c); const x = cs.find(y => y.uid === o.crew?.[0]) ?? cs[cs.length - 1]; x.tapped = true; o.x = Math.max(0, power(g, x)); log(g, `${p.name} taps ${nm(x)} to station ${nm(c)} (${o.x}).`); }
   if (a.crew !== undefined) { const cs = crewPick(g, pid, c, a.crew, o.crew)!; for (const x of cs) x.tapped = true; log(g, `${p.name} crews ${nm(c)} with ${cs.map(nm).join(', ')}.`); }
@@ -836,3 +847,30 @@ export {
   checkTargets, lvOf, markOnceTrig, unmarkOnceTrig, modesOk, onceTrigUsed, oppCreatureActBlocked, payWardExtra, valueOf, wardCost, wardExtras, wardLifeCost,
 };
 
+
+/** Phase 3d: Boast — only if this creature attacked this turn, and only once each turn (twice if a permanent you control says so, on your turn). */
+export function p3dBoastOk(g: Game, pid: number, c: Card): boolean {
+  if (c.atkT !== g.turn) return false;
+  const twice = g.active === pid && g.players[pid].battlefield.some(s => def(s).p3dBoastTwice);
+  const used = c.p3dBoastT?.turn === g.turn ? c.p3dBoastT.n : 0;
+  return used < (twice ? 2 : 1);
+}
+
+/** Phase 3d: conditional flash. True if the spell may be cast now as though it had flash. */
+export function p3dFlashOk(g: Game, pid: number, c: Card, d: CardDef, o: CastOpts): boolean {
+  if (d.p3dFlashPay) return !!o.p3dFlashPay;
+  if (d.p3dFlashIf) {
+    const slots = spellSlots(d);
+    if (!slots.length) return false;
+    return slotTargets(g, pid, slots[0], { srcId: c.id, srcUid: c.uid }).some(t => p3dFlashTargetOk(g, pid, d, t));
+  }
+  return false;
+}
+export function p3dFlashTargetOk(g: Game, pid: number, d: CardDef, t: Target | undefined): boolean {
+  if (!t || t.card === undefined) return false;
+  const tc = findCard(g, t.card);
+  if (!tc) return false;
+  if (d.p3dFlashIf === 'commander') return isCommander(g, tc);
+  if (d.p3dFlashIf === 'yours') return ctl(tc) === pid;
+  return false;
+}

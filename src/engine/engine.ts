@@ -81,6 +81,7 @@ export const def = (c: { id: string; eff?: CardDef } & Partial<Card>) => {
   let base = c.eff ?? CARDS[c.id];
   if (!base) return base;
   if (base.reconfigure && c.attachedTo !== undefined) base = { ...base, types: base.types.filter(ty => ty !== 'Creature'), power: undefined, toughness: undefined };
+  if (c.p3dNecro) base = { ...base, sub: [...new Set([...subtypes(base), 'Aura'])] }; // Phase 3d: Necromancy becomes an Aura
   if (c.asEnch) base = { ...base, types: [...new Set([...base.types.filter(ty => ty !== 'Creature'), 'Enchantment'])], power: undefined, toughness: undefined };
   if (G_.G && base.types.includes('Creature') && !base.keywords?.includes('changeling') && maskwoodApplies(G_.G, c as Card))
     base = { ...base, keywords: [...(base.keywords ?? []), 'changeling'] };
@@ -440,7 +441,7 @@ function enterStep(g: Game, s: Step) {
     case 'main2': clearCombat(g); fireDelayed(g, 'main'); emit(g, 'secondMain', { player: g.active }); break;
     case 'end': for (const p of g.players) for (const c of p.exile) if (c.playEnd && c.playEnd.pid === g.active && g.turn > c.playEnd.after) { delete c.playEnd; delete c.mayPlay; }
       fireDelayed(g, 'endStep'); emit(g, 'endStep', { player: g.active }); if (g.monarch === g.active) monarchTrig(g, g.active, 'the monarch draws a card', [{ op: 'draw', n: 1, pl: 'you' }]); break;
-    case 'cleanup': cleanupBoard(g); leaveCleanup(g); return;
+    case 'cleanup': for (const p of g.players) for (const c of [...p.battlefield]) if (c.p3dNecroFlash) { delete c.p3dNecroFlash; log(g, `${p.name} sacrifices ${nm(c)} (cast when a sorcery couldn't have been cast).`); sacrifice(g, c); } cleanupBoard(g); leaveCleanup(g); return; // Phase 3d: Necromancy
   }
   if (g.winner === null) givePriority(g);
 }

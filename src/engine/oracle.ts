@@ -1462,6 +1462,8 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
   const ROM: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7 };
   for (const raw of lines) {
     let l = cleanLine(raw).replace(/\.$/, '');
+    let p3dBoast = false;
+    if (/^boast [\u2014\u2013-] /i.test(raw.trim()) || /^boast [\u2014\u2013-] /i.test(l)) { l = l.replace(/^boast [\u2014\u2013-] /i, ''); p3dBoast = true; } // Phase 3d: Boast — activated only if this creature attacked this turn and only once each turn
     { const sp = spreeOrPaw(raw, d, isSpell, fail); if (sp !== undefined) { if (sp) spellModes = sp; continue; } }
     if (/^imprint[ \u2014\u2013-]/.test(raw)) d.imprint = true;
     { const fm = /^(?:forecast[ \u2014\u2013-]+)?((?:\{[^}]+\})+), reveal (?:this card|~) from your hand: (.+)$/i.exec(l);
@@ -1642,10 +1644,12 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
       const fx = effects(body, cx); if (!fx) { fail(raw); continue; }
       ab.effects = fx; if (cx.slots.length) ab.tslots = cx.slots;
       if (fx.length && fx.every(e => e.op === 'addMana') && !cx.slots.length) ab.manaAb = true;
+      if (p3dBoast) ab.p3dBoast = true;
       abilities.push(ab); continue;
     }
     // spell text
     if (isSpell && (/^(~|this spell) (can't be countered|costs)|^as an additional cost|^cast (?:this spell|~) only |rather than pay /.test(l)) && staticLine(l, d, statics, kws)) continue;
+    if (isSpell && /^you may cast (?:this spell|~) as though it had flash if /.test(l) && staticLine(l, d, statics, kws)) continue; // Phase 3d: conditional flash
     // Phase 2c (Devour Intellect): "A. If mana from a Treasure was spent to cast this spell, instead B."
     if (isSpell && (dm2c = /^(.+?\.) if mana from a treasure was spent to cast (?:this spell|~), instead (.+)$/.exec(l))) {
       const cx = newCx({ spell: true });
@@ -1836,6 +1840,7 @@ export function isKeyword(p: string, d: CardDef, kws: Set<string>, abilities: Ac
   { const af = /^affinity for (.+)$/.exec(p); if (af) { const a = forEach(af[1], newCx()); if (!a) return false; d.selfCostLess = { n: 1, per: a }; return true; } }
   if (p === 'convoke') { d.convoke = true; return true; }
   if (p === 'rebound' && (d.types.includes('Instant') || d.types.includes('Sorcery'))) { d.rebound = true; return true; }
+  if (p === 'enchant player') { d.aura = { who: 'player' }; d.p3dPlayer = true; return true; } // Phase 3d: Curses and other Auras that enchant a player
   if ((m = /^enchant (.+)$/.exec(p))) { const fp = parseFilter(m[1]); if (!fp) return false; d.aura = { who: 'perm', f: fp.f }; return true; }
   if (p === 'partner' || p.startsWith('partner with ') || p === 'friends forever' || p === 'choose a background' || p === "doctor's companion") {
     d.partner = true;
@@ -2246,6 +2251,9 @@ export function staticLine(l: string, d: CardDef, statics: Static[], kws: Set<st
   if (/^you may cast spells as though they had flash$/.test(s)) { statics.push({ k: 'flashSpell', who: 'self' }); return true; }
   if (/^you may cast noncreature spells as though they had flash$/.test(s)) { statics.push({ k: 'flashSpell', who: 'self', spellF: { notTypes: ['Creature'] } }); return true; }
   if (/^you may cast (?:this spell|~) as though it had flash$/.test(s)) { kws.add('flash'); d.keywords = [...kws]; return true; }
+  { const fm = /^you may cast (?:this spell|~) as though it had flash if you pay (\{[^}]+\}(?:\{[^}]+\})*) more to cast it$/.exec(s); if (fm) { const c = parseCost(fm[1].toUpperCase()); if (!c) return false; d.p3dFlashPay = c; return true; } } // Phase 3d: conditional flash
+  if (/^you may cast (?:this spell|~) as though it had flash if it targets a commander$/.test(s)) { d.p3dFlashIf = 'commander'; return true; }
+  if (/^you may cast (?:this spell|~) as though it had flash if it targets a permanent you control$/.test(s)) { d.p3dFlashIf = 'yours'; return true; }
   if ((m = /^you may cast (.+?) spells as though they had flash$/.exec(s))) {
     const fp = parseFilter(m[1]); if (!fp || fp.card) return false;
     statics.push({ k: 'flashSpell', who: 'self', spellF: fp.f }); return true;
