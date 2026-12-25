@@ -35,7 +35,7 @@ export { LAND_BASIC, LAND_COLOR, amtStatic, applyCEs, ctl, exileHiddenFrom, fdEx
 import { WAIT, ask, bannerCounters, capUntap, continueRes, emitTargeted, fireDelayed, gyCardTypes, hooksReady, monarchTrig, onBf, pathScry, phaseOut, resolveTop, scanBecameTapped, setChosen, setDayNight, suspendTick, syncDaybound, withFused } from './rules/resolve';
 export { addCost, addDelayed, aiType, amt, answerDecision, ask, bannerCounters, becomeMonarch, capUntap, castNowStep, chooseTargetsForCopy, continueRes, costText, emitTargeted, fusedDef, gyCardTypes, hooksReady, monarchTrig, onBf, pathScry, phaseOut, refCards, refPlayers, runSub, scanBecameTapped, setChosen, setDayNight, suspendCard, syncDaybound, typeOptions, withFused } from './rules/resolve';
 import { answerDmgChoice, askAtkTax, atkTaxPend, canAttack, chosenProt, declareAttackers0 } from './rules/combat';
-export { answerDmgChoice, askAtkTax, atkBlocked, atkTaxPend, attackTax, blockReason, canAttack, canBeAttackedPw, canBlock, chosenProt, declareAttackers, declareAttackers0, declareBlockers, defenders, menaceShort } from './rules/combat';
+export { answerDmgChoice, askAtkTax, atkBlocked, atkTaxPend, attackTax, blockReason, cantBlockAny, canAttack, canBeAttackedPw, canBlock, chosenProt, declareAttackers, declareAttackers0, declareBlockers, defenders, menaceShort } from './rules/combat';
 export type { ActOpts, CastOpts } from './rules/cast';
 export type { TCtx } from './rules/targeting';
 export type { PayOpts, Payment, Spend } from './rules/mana';

@@ -162,3 +162,130 @@ test('desktop uses a four-seat table and is not wide', async ({ browser }) => {
   await shot(page, 'screenshot_duo_desktop');
   await ctx.close();
 });
+
+test('duo attack screen: right-side defenders panel follows the aimed opponent', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 500 });
+  await boot(page);
+  await expect(page.locator('html')).toHaveClass(/wide/);
+  const staged = await stageBoard(page);
+  expect(staged.mine.length).toBeGreaterThanOrEqual(5);
+  // AI 1: 2 untapped blockers + 1 tapped creature. AI 2: every creature tapped (wide open). AI 3: 1 untapped blocker that can't block.
+  const setup = await page.evaluate(() => {
+    const w = window as unknown as { __ca: { act: (f: (g: any) => void) => void; game: () => any; CARDS: Record<string, { types: string[] }> } };
+    const out: Record<string, unknown> = {};
+    w.__ca.act(g => {
+      const creatures = (pid: number) => g.players[pid].battlefield.filter((c: any) => w.__ca.CARDS[c.id].types.includes('Creature'));
+      const a1 = creatures(1), a2 = creatures(2), a3 = creatures(3);
+      a1.forEach((c: any, i: number) => { c.tapped = i >= 2; delete c.attacking; });
+      a2.forEach((c: any) => { c.tapped = true; });
+      a3.forEach((c: any, i: number) => { c.tapped = false; c.kw = i === 0 ? ['_cantblock'] : []; if (i > 0) c.tapped = true; });
+      g.players[2].life = 27;
+      const lands = (pid: number) => g.players[pid].battlefield.filter((c: any) => w.__ca.CARDS[c.id].types.includes('Land'));
+      lands(1).forEach((c: any, i: number) => { c.tapped = i === 0; });
+      // One of my creatures can't attack (summoning sick, no haste).
+      const mine = g.players[0].battlefield.find((c: any) => c.uid === undefined ? false : true && w.__ca.CARDS[c.id].types.includes('Creature'));
+      out.a1 = a1.map((c: any) => c.uid); out.a2 = a2.map((c: any) => c.uid); out.a3 = a3.map((c: any) => c.uid);
+      out.a1Lands = lands(1).length;
+      out.sick = mine?.uid;
+    });
+    return out as { a1: number[]; a2: number[]; a3: number[]; a1Lands: number; sick: number };
+  });
+  await page.evaluate(sick => {
+    const w = window as unknown as { __ca: { act: (f: (g: any) => void) => void } };
+    w.__ca.act(g => {
+      const c = g.players[0].battlefield.find((x: { uid: number }) => x.uid === sick);
+      if (c) { c.sick = true; c.kw = []; c.tapped = false; }
+    });
+  }, setup.sick);
+  await stageAttack(page);
+  await page.evaluate(sick => {
+    const w = window as unknown as { __ca: { act: (f: (g: any) => void) => void } };
+    w.__ca.act(g => { const c = g.players[0].battlefield.find((x: { uid: number }) => x.uid === sick); if (c) { c.sick = true; c.kw = []; } });
+  }, setup.sick);
+
+  const panel = page.locator('[data-defenders-panel]');
+  await expect(panel).toBeVisible();
+  // Panel sits inside the dock and inside the viewport (the app pads the safe-area insets, so the dock is already clear of the right strip).
+  const geo = await page.evaluate(() => {
+    const p = document.querySelector('[data-defenders-panel]')!.getBoundingClientRect();
+    const d = document.querySelector('[data-combat="attack"]')!.getBoundingClientRect();
+    const left = document.querySelector('[data-combat="attack"] .combatscroll')!.getBoundingClientRect();
+    const bar = document.querySelector('[data-combat="attack"] .combatbar')!.getBoundingClientRect();
+    return { pr: p.right, pl: p.left, dr: d.right, dl: d.left, lr: left.right, pb: p.bottom, db: d.bottom, pt: p.top, barb: bar.bottom, vw: window.innerWidth, vh: window.innerHeight, lw: left.width, pw: p.width };
+  });
+  expect(geo.pr).toBeLessThanOrEqual(geo.dr + 1);
+  expect(geo.pr).toBeLessThanOrEqual(geo.vw);
+  expect(geo.pb).toBeLessThanOrEqual(geo.db + 1);
+  expect(geo.pl).toBeGreaterThanOrEqual(geo.lr - 1);
+  expect(geo.pt).toBeGreaterThanOrEqual(geo.barb - 1);
+  expect(geo.lw).toBeGreaterThan(geo.pw);
+
+  // Default aim: lowest-life opponent. Aim AI 1 explicitly.
+  await page.locator('.combatbar [data-defender="1"]').click();
+  await expect(panel).toHaveAttribute('data-defenders-for', '1');
+  await expect(panel.locator('[data-def-life]')).toContainText('32');
+  await expect(panel.locator('[data-def-lands]')).toContainText(`${setup.a1Lands - 1} untapped`);
+  await expect(panel.locator('[data-def-mana]')).toContainText(/\d+ open mana/);
+  await expect(panel.locator('[data-can-block="yes"]')).toHaveCount(Math.min(2, setup.a1.length));
+  await expect(panel.locator('[data-can-block="no"]')).toHaveCount(Math.max(0, setup.a1.length - 2));
+  await expect(panel.locator('[data-can-block="no"]').first()).toContainText('Tapped');
+  await expect(panel).toContainText("Tapped / can't block");
+  await expect(page.locator('.combatbar [data-defender="1"]')).toHaveAttribute('data-blockers', String(Math.min(2, setup.a1.length)));
+  await expect(page.locator('.combatbar [data-defender="1"]')).toContainText('32♥');
+
+  // Top-bar switch to AI 2: all tapped -> wide open.
+  await page.locator('.combatbar [data-defender="2"]').click();
+  await expect(panel).toHaveAttribute('data-defenders-for', '2');
+  await expect(panel.locator('[data-def-life]')).toContainText('27');
+  await expect(panel.locator('[data-no-blockers]')).toHaveText('No blockers (wide open)');
+  await expect(panel.locator('[data-can-block="yes"]')).toHaveCount(0);
+  await expect(panel.locator('[data-can-block="no"]')).toHaveCount(setup.a2.length);
+  await expect(page.locator('.combatbar [data-defender="2"]')).toHaveAttribute('data-blockers', '0');
+
+  // Opponent button on a creature row syncs the panel to AI 3 (its untapped creature can't block).
+  const able = staged.mine.find(u => u !== setup.sick)!;
+  await page.locator(`.combatrow[data-uid="${able}"] .defbtns [data-defender="3"]`).click();
+  await expect(panel).toHaveAttribute('data-defenders-for', '3');
+  await expect(panel.locator('[data-no-blockers]')).toBeVisible();
+  await expect(panel.locator(`[data-defender-creature="${setup.a3[0]}"]`)).toHaveAttribute('data-can-block', 'no');
+  await expect(panel.locator(`[data-defender-creature="${setup.a3[0]}"]`)).toContainText("Can't block");
+  await expect(page.locator(`.combatrow[data-uid="${able}"] .defbtns [data-defender="3"]`)).toHaveClass(/on/);
+
+  // Tapping the same row button again un-assigns, but keeps the panel aimed at that opponent.
+  await page.locator('.combatbar [data-defender="1"]').click();
+  await expect(panel).toHaveAttribute('data-defenders-for', '1');
+  await page.locator(`.combatrow[data-uid="${able}"] .defbtns [data-defender="3"]`).click();
+  await expect(panel).toHaveAttribute('data-defenders-for', '3');
+
+  // Preview from the defenders panel opens the card preview.
+  await panel.locator('[data-defender-creature]').first().click();
+  await expect(page.locator('[data-zoom]')).toBeVisible();
+  await expect(page.locator('[data-zoom]')).toHaveAttribute('aria-label', /^Preview /);
+  await page.locator('[data-zoom] .zoomx').click();
+  await expect(page.locator('[data-zoom]')).toHaveCount(0);
+
+  // Can't-attack creature: its opponent buttons are disabled, Preview stays enabled.
+  const sickRow = page.locator(`.combatrow[data-uid="${setup.sick}"]`);
+  await expect(sickRow).toContainText("Can't attack");
+  for (const pid of [1, 2, 3]) await expect(sickRow.locator(`.defbtns [data-defender="${pid}"]`)).toBeDisabled();
+  await expect(sickRow.locator('.defbtns .ghost', { hasText: 'Preview' })).toBeEnabled();
+  await expect(page.locator(`.combatrow[data-uid="${able}"] .defbtns [data-defender="1"]`)).toBeEnabled();
+
+  // Duo hint no longer mentions dragging onto an opponent.
+  await expect(page.locator('.prompt')).not.toContainText('Drag onto an opponent');
+  await expect(page.locator('.prompt')).toContainText('defenders are shown on the right');
+  await noPageScroll(page);
+
+  // Landscape phone width keeps the panel inside the dock.
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.waitForFunction(() => document.documentElement.classList.contains('short'));
+  await expect(panel).toBeVisible();
+  const geo2 = await page.evaluate(() => {
+    const p = document.querySelector('[data-defenders-panel]')!.getBoundingClientRect();
+    const d = document.querySelector('[data-combat="attack"]')!.getBoundingClientRect();
+    return { pr: p.right, dr: d.right, pb: p.bottom, db: d.bottom };
+  });
+  expect(geo2.pr).toBeLessThanOrEqual(geo2.dr + 1);
+  expect(geo2.pb).toBeLessThanOrEqual(geo2.db + 1);
+  await noPageScroll(page);
+});

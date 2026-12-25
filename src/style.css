@@ -874,3 +874,21 @@ html.compact .coach{bottom:calc(env(safe-area-inset-bottom, 0px) + 5.2rem)}
 .fdback{aspect-ratio:63/88;border-radius:.5rem;background:repeating-linear-gradient(45deg,#3b2a5a 0 8px,#2a1d42 8px 16px);border:2px solid #6b5a8e;display:flex;align-items:center;justify-content:center;color:#d9cff0;font-size:.75rem;text-align:center;padding:.3rem;box-sizing:border-box}
 .zcard.fdhidden{cursor:default}
 .fdback{width:100%}
+
+/* Duo declare attackers: attackers on the left, the aimed opponent's defenders on the right. */
+html.compact.wide .attacksplit{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,55fr) minmax(0,45fr);gap:.35rem;padding:0 .3rem .3rem}
+html.compact.wide .attacksplit .combatscroll{min-height:0;overflow:auto;padding:.1rem .1rem .3rem}
+html.compact.wide .defenderspanel{min-width:0;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:.25rem;padding:.35rem .4rem .4rem;border:1px solid #b08d5744;border-radius:.5rem;background:linear-gradient(180deg,#3a281ccc,#241610cc);color:var(--parchment)}
+html.compact.wide .defhead{display:flex;flex-wrap:wrap;gap:.15rem .5rem;align-items:baseline;font-size:.8rem;padding-bottom:.2rem;border-bottom:1px solid #b08d5744}
+html.compact.wide .defhead .defname{font-size:.95rem;color:#f0c987}
+html.compact.wide .defpws{display:flex;flex-wrap:wrap;gap:.25rem}
+html.compact.wide .defenderspanel .defpw{min-height:36px;font-size:.78rem;padding:.15rem .45rem}
+html.compact.wide .defsection{font-size:.72rem;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:#d8b98a;margin-top:.15rem}
+html.compact.wide .defsection.dim{opacity:.7}
+html.compact.wide .defrow{display:flex;flex-wrap:wrap;gap:.1rem .45rem;align-items:center;text-align:left;min-height:40px;padding:.2rem .45rem;border:1px solid #b08d5755;border-radius:.45rem;background:#1d120bcc;color:var(--parchment);font-size:.82rem}
+html.compact.wide .defrow .gpt{font-weight:800}
+html.compact.wide .defrow .gkw{font-size:.72rem;color:#d8b98a}
+html.compact.wide .defrow.dim{opacity:.5}
+html.compact.wide .defopen{margin:.1rem 0;padding:.35rem .55rem;border-radius:.45rem;border:1px solid #7fbf6a88;background:#1f3a1acc;color:#b9e6a8;font-weight:800;font-size:.85rem}
+html.compact.wide .defbtns button:disabled{opacity:.4;cursor:default}
+html.compact.wide .combatbar button[data-blockers="0"]:not(.on){border-color:#7fbf6a99}
