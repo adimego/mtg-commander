@@ -244,8 +244,9 @@ export function parseInto(sc: ScryLike, d: CardDef, failures: ParseFailure[] = [
     if (isSpell && (/^(~|this spell) (can't be countered|costs)|^as an additional cost|^cast (?:this spell|~) only /.test(l)) && staticLine(l, d, statics, kws)) continue;
     if (isSpell) {
       const cx = newCx({ spell: true });
+      const slotsBefore = spellSlots.length; // a line that fails partway must not leave its target slots behind (Morningtide's Light)
       const fx = effects(l, { ...cx, slots: spellSlots, it: spellSlots.length ? 't0' : 'self' });
-      if (!fx) { failAt(`unparsed ${prod} line`); continue; }
+      if (!fx) { spellSlots.length = slotsBefore; failAt(`unparsed ${prod} line`); continue; }
       spellFx.push(...fx); continue;
     }
     // statics

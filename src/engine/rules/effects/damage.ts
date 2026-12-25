@@ -13,8 +13,8 @@ export function exec_damage(g: Game, ctx: ResCtx, e: Effect, key: string, env: E
 
     case 'damage': {
       const k = n();
-      if (e.who === undefined && e.pl === undefined && legacyT) { if (tc) dealDamage(g, ctx.item.sourceId, src, { card: tc }, k); else if (legacyT.player !== undefined) dealDamage(g, ctx.item.sourceId, src, { player: legacyT.player }, k); return true; }
-      for (const c of onBf(g, who())) dealDamage(g, ctx.item.sourceId, src, { card: c }, k);
+      if (e.who === undefined && e.pl === undefined && legacyT) { if (tc) { if (dealDamage(g, ctx.item.sourceId, src, { card: tc }, k) > 0) ((ctx.ans['damagedWay'] ??= []) as number[]).push(tc.uid); } else if (legacyT.player !== undefined) dealDamage(g, ctx.item.sourceId, src, { player: legacyT.player }, k); return true; }
+      for (const c of onBf(g, who())) if (dealDamage(g, ctx.item.sourceId, src, { card: c }, k) > 0) ((ctx.ans['damagedWay'] ??= []) as number[]).push(c.uid); // Phase 4a fix: remember what this effect damaged
       if (e.who && typeof e.who === 'string' && /^t\d+$/.test(e.who)) { const t = ctx.item.targets?.[+e.who.slice(1)]; if (t?.player !== undefined) dealDamage(g, ctx.item.sourceId, src, { player: t.player }, k); }
       if (e.pl) for (const pid of refPlayers(g, ctx, e.pl)) dealDamage(g, ctx.item.sourceId, src, { player: pid }, k);
       return true;

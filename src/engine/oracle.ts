@@ -1683,8 +1683,9 @@ export function compile(sc: ScryLike, d: CardDef): CompileResult {
     }
     if (isSpell) {
       const cx = newCx({ spell: true });
+      const slotsBefore = spellSlots.length; // a line that fails partway must not leave its target slots behind
       const fx = effects(l, { ...cx, slots: spellSlots, it: spellSlots.length ? 't0' : 'self' });
-      if (!fx) { fail(raw); continue; }
+      if (!fx) { spellSlots.length = slotsBefore; fail(raw); continue; }
       if (fx.length === 1 && fx[0].op === 'if' && !fx[0].else && spellFx.length && /instead if/.test(l)) { const prev = spellFx.splice(0); spellFx.push({ op: 'if', cond: fx[0].cond, sub: fx[0].sub, else: prev }); continue; }
       spellFx.push(...fx); continue;
     }

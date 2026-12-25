@@ -55,14 +55,15 @@ export function exec_control_flow(g: Game, ctx: ResCtx, e: Effect, key: string, 
 
     case 'ifDid': { // "[do X]. If you do, [Y]"
       const bk = `b:${key}`;
-      if (!(bk in ctx.ans)) ctx.ans[bk] = { chosen: ctx.chosen.length, created: ctx.created.length, destroyed: (ctx.ans['destroyed'] as number) ?? 0, lost: (ctx.ans['lostWay'] as number) ?? 0, hand: P.hand.length, gy: P.graveyard.length };
+      if (!(bk in ctx.ans)) ctx.ans[bk] = { chosen: ctx.chosen.length, created: ctx.created.length, destroyed: (ctx.ans['destroyed'] as number) ?? 0, lost: (ctx.ans['lostWay'] as number) ?? 0, hand: P.hand.length, gy: P.graveyard.length, exiled: (ctx.ans['exiledN'] as number) ?? 0 };
       runSub(g, ctx, e.sub, key);
       const dk = `d:${key}`;
       if (!(dk in ctx.ans)) {
-        const snap = ctx.ans[bk] as { chosen: number; created: number; destroyed: number; lost: number; hand: number; gy: number };
+        const snap = ctx.ans[bk] as { chosen: number; created: number; destroyed: number; lost: number; hand: number; gy: number; exiled?: number };
         ctx.ans[dk] = ctx.chosen.length > snap.chosen || ctx.created.length > snap.created
           || ((ctx.ans['destroyed'] as number) ?? 0) > snap.destroyed || ((ctx.ans['lostWay'] as number) ?? 0) > snap.lost
           || P.hand.length > snap.hand || P.graveyard.length > snap.gy
+          || ((ctx.ans['exiledN'] as number) ?? 0) > (snap.exiled ?? 0)
           || !!ctx.ans[`paid:${key}`] || !!ctx.ans[`paid:${key}.0`];
       }
       if (ctx.ans[dk]) runSub(g, ctx, e.else, `${key}t`); return true; }

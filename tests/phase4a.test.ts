@@ -181,4 +181,54 @@ describe('Phase 4a: multi-face leftovers and shared grammar', () => {
     expect(power(g, bears)).toBe(2);
     expect(power(g, mayor)).toBe(3);
   });
+  it("Gallifrey Falls exiles each creature it damaged that would die this turn", () => {
+    const g = setup();
+    const a = put(g, 0, card('Grizzly Bears')); const b = put(g, 1, card('Grizzly Bears'));
+    const sp = hand(g, 0, card('Gallifrey Falls // No More'));
+    pool(g, 0, 'RRRRRR');
+    expect(castSpell(g, 0, sp.uid)).toBe(true);
+    run(g);
+    expect(g.players[0].exile.map(nm)).toContain('Grizzly Bears');
+    expect(g.players[1].exile.map(nm)).toContain('Grizzly Bears');
+    expect(g.players[0].battlefield.some(c => c.uid === a.uid)).toBe(false);
+    expect(g.players[1].battlefield.some(c => c.uid === b.uid)).toBe(false);
+    // a creature that was not dealt damage by Gallifrey Falls still dies normally
+    const later = put(g, 1, card('Grizzly Bears'));
+    destroy(g, later); checkState(g);
+    expect(g.players[1].graveyard.map(nm)).toContain('Grizzly Bears');
+  });
+
+  it('Iname, Life Aspect returns targeted Spirit cards only after it is exiled', () => {
+    const g = setup();
+    const ina = put(g, 0, card('Iname, Life Aspect'));
+    const s1 = gy(g, 0, card('Kami of Restless Shadows'));
+    destroy(g, ina);
+    run(g, d => d.kind === 'may', () => [{ card: s1.uid }]);
+    expect(g.players[0].exile.map(nm)).toContain('Iname, Life Aspect');
+    expect(g.players[0].hand.map(nm)).toContain('Kami of Restless Shadows');
+
+    const g2 = setup();
+    const ina2 = put(g2, 0, card('Iname, Life Aspect'));
+    const s2 = gy(g2, 0, card('Kami of Restless Shadows'));
+    destroy(g2, ina2);
+    run(g2, () => false, () => [{ card: s2.uid }]);
+    expect(g2.players[0].hand.map(nm)).not.toContain('Kami of Restless Shadows');
+    expect(g2.players[0].graveyard.map(nm)).toContain('Kami of Restless Shadows');
+  });
+
+  it("Trystan, Penitent Culler: exiling an Elf card makes each opponent lose 2 life", () => {
+    const g = setup();
+    const t = put(g, 0, card('Trystan, Callous Cultivator // Trystan, Penitent Culler'));
+    flipFace(t);
+    gy(g, 0, card('Llanowar Elves'));
+    const life = g.players.map(p => p.life);
+    emit(g, 'transformed', { player: 0 }, t);
+    run(g, d => { if (d.kind === 'order') return (d as unknown as { items: unknown[] }).items.map((_, i) => i); if (d.kind === 'pick') return (d.cards ?? []).map(c => c.uid); return true; });
+    expect(g.players[1].life).toBe(life[1] - 2);
+  });
+
+  it("Morningtide's Light and Teferi's Reproach keep exactly their scripted target slots", () => {
+    expect(card("Morningtide's Light").spell?.tslots?.length).toBe(12);
+    expect(card("Teferi's Reproach").spell?.tslots?.length).toBe(1);
+  });
 });
