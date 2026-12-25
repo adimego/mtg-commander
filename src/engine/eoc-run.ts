@@ -1,4 +1,5 @@
 /** Runtime for EOC leftover scripts. Replay-safe via api.once / api.ask. */
+import { p4bSearchPool } from './rules/p4b';
 import type { Card, Game } from './engine';
 import { emit, putInGy,
   addCounters, addDelayed, amt, CARDS, cmc, createToken, ctr, ctl, def, dealDamage, draw, enter, exileCard,
@@ -247,7 +248,7 @@ export function runEocLeftovers(kind: string, api: FrcApi): boolean {
     }
     case 'myriadLand': {
       emit(g, 'searchLib', { player: me });
-      const basics = P.library.filter(c => def(c).basic && isType(c, 'Land'));
+      const basics = p4bSearchPool(g, me, me, P.library.filter(c => def(c).basic && isType(c, 'Land')), ctx.ans, key);
       if (!basics.length) { shuffle(g, P.library); break; }
       const pick = ask<number[]>(key, { pid: me, kind: 'pick', cards: basics, min: 0, max: 2, zone: 'library', text: `${srcName}: up to two basic lands that share a land type.` });
       const cs = pick.map(u => basics.find(c => c.uid === u)).filter((x): x is Card => !!x);

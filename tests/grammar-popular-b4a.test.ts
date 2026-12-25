@@ -48,7 +48,7 @@ const BEAR = () => card('B4 Bear', 'Creature — Bear', '{1}{G}', '', { power: '
 const official = (name: string) => { const c = (officialB4a as ScryCard[]).find(x => x.name === name)!; const cl = classify(c); const d = { ...cl.def, id: `b4ao-${++n}` }; registerCards([d]); return d; };
 const total = (c: { generic: number } & Record<string, unknown>) => c.generic + ['W', 'U', 'B', 'R', 'G', 'C'].reduce((s, k) => s + ((c[k] as number) ?? 0), 0);
 
-const DEFERRED = ['Urabrask // The Great Work'];
+const DEFERRED: string[] = []; // Urabrask // The Great Work was supported in engine cleanup Phase 4b
 
 describe('popular batch 4a: compile', () => {
   it('classifies every 4a card as supported except the deferred one', () => {

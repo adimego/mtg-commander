@@ -1,4 +1,5 @@
 /** Runtime bodies for Popular Batch 4f scripts (kinds prefixed 'b4f:'). Replay-safe via api.once / api.ask. */
+import { p4bSearchPool } from './rules/p4b';
 import type { FrcApi } from './frc';
 import {
   CARDS, addCounters, addDelayed, canBeAttackedPw, castNowStep, changeControl, checkState, cmc, createToken, ctr, ctl, dealDamage, def, destroy, discardCard,
@@ -190,7 +191,7 @@ export function runB4fImpl(kind: string, api: FrcApi): boolean {
       if (!(bf(g, v).filter(c => isType(c, 'Land')).length > bf(g, me).filter(c => isType(c, 'Land')).length)) return true;
       if (!yes(api, ':m', me, 'Keeper of the Accord: search for a basic Plains card and put it onto the battlefield tapped?')) return true;
       emit(g, 'searchLib', { player: me });
-      const opts = P.library.filter(c => def(c).name === 'Plains' || (isType(c, 'Land') && !!CARDS[c.id]?.basic && subtypes(def(c)).includes('Plains')));
+      const opts = p4bSearchPool(g, me, me, P.library.filter(c => def(c).name === 'Plains' || (isType(c, 'Land') && !!CARDS[c.id]?.basic && subtypes(def(c)).includes('Plains'))), ctx.ans, api.key);
       const c = pick(api, ':p', me, opts, 0, 1, 'library', 'Search for a basic Plains card.')[0];
       once('x', () => { if (c) { P.library = P.library.filter(x => x !== c); moveCard(g, c, 'battlefield', { tapped: true, ctl: me }); } shuffle(g, P.library); });
       return true;
@@ -201,7 +202,7 @@ export function runB4fImpl(kind: string, api: FrcApi): boolean {
       if (!s) return true;
       once('s', () => { if (findCard(g, s.uid)) sacrifice(g, s); });
       emit(g, 'searchLib', { player: me });
-      const opts = P.library.filter(c => isType(c, 'Creature'));
+      const opts = p4bSearchPool(g, me, me, P.library.filter(c => isType(c, 'Creature')), ctx.ans, api.key);
       const cs = pick(api, ':p', me, opts, 0, 2, 'library', 'Defense of the Heart: choose up to two creature cards.');
       once('x', () => { for (const c of cs) { P.library = P.library.filter(x => x !== c); moveCard(g, c, 'battlefield', { ctl: me }); } shuffle(g, P.library); });
       return true;
@@ -555,12 +556,12 @@ function surveil1(api: FrcApi) {
   const gy = yes(api, ':surveil', me, `Surveil 1: put ${nm(top)} into your graveyard?`);
   if (gy) { P.library.pop(); P.graveyard.push(top); }
 }
-function spellToGy(g: Game, it: { card?: Card; controller: number }) { const c = it.card; if (!c) return; for (const p of g.players) p.exile = p.exile.filter(x => x !== c); g.players[c.owner].graveyard.push(c); }
+function spellToGy(g: Game, it: { card?: Card; controller: number }) { const c = it.card; if (!c) return; if (c.p4bGyExile) { delete c.p4bGyExile; for (const p of g.players) p.exile = p.exile.filter(x => x !== c); g.players[c.owner].exile.push(c); log(g, `${nm(c)} is exiled instead of being put into a graveyard.`); return; } for (const p of g.players) p.exile = p.exile.filter(x => x !== c); g.players[c.owner].graveyard.push(c); }
 function counterItem(g: Game, it: Game['stack'][number], me: number) {
   if (it.uncounterable) { log(g, `${it.label} can't be countered.`); return; }
   g.stack = g.stack.filter(x => x !== it);
   log(g, `${it.label} is countered.`);
-  if (it.kind === 'spell' && it.card) { const c = it.card; if (it.flashback) { g.players[c.owner].exile.push(c); log(g, `${nm(c)} is exiled (flashback).`); } else g.players[c.owner].graveyard.push(c); }
+  if (it.kind === 'spell' && it.card) { const c = it.card; if (it.flashback) { g.players[c.owner].exile.push(c); log(g, `${nm(c)} is exiled (flashback).`); } else spellToGy(g, it); }
   void me;
 }
 function flip(c: Card) { const b = CARDS[c.id]?.back; if (!b) return; CARDS[b.id] ??= b; c.face = c.id; c.id = b.id; }

@@ -1,4 +1,5 @@
 /** Runtime for SOC leftover scripts. Replay-safe via api.once / api.ask. */
+import { p4bSearchPool } from './rules/p4b';
 import type { Card, CardDef, Effect, Game, TokenSpec } from './engine';
 import { emit, millCount, putInGy,
   addCounters, becomeCopy, putStackCopy, applyCopyPlus, CARDS, cmc, createToken, ctr, def, dealDamage, draw, enter, exileCard, findCard,
@@ -683,8 +684,9 @@ export function runSocLeftovers(kind: string, api: FrcApi): boolean {
         const more = () => opponents(g, me).some(o => o.battlefield.filter(c => isType(c, 'Land')).length > P.battlefield.filter(c => isType(c, 'Land')).length);
         let searched = false;
         if (more()) emit(g, 'searchLib', { player: me });
+        let p4bN = 0;
         const findPlains = () => {
-          const c = P.library.find(x => subtypes(def(x)).includes('Plains') || def(x).name === 'Plains');
+          const c = p4bSearchPool(g, me, me, P.library, ctx.ans, key + ':cj' + (p4bN++)).find(x => subtypes(def(x)).includes('Plains') || def(x).name === 'Plains');
           if (c) { P.library = P.library.filter(x => x !== c); enter(g, c, me, { tapped: true }); searched = true; }
         };
         if (more()) { const yes = ask<boolean>(key, { pid: me, kind: 'may', text: 'Search for a Plains and put it onto the battlefield tapped?' }); if (yes) findPlains(); }

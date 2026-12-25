@@ -1,4 +1,5 @@
 /** Exact resolution for Star Trek Commander cards the generic compiler can't express. Replay-safe: library moves happen once. */
+import { p4bSearchPool } from './rules/p4b';
 import type { Card, CardDef, Color, Effect, Game, Player, ResCtx, TokenSpec } from './engine';
 import { emit,
   addCounters, becomeCopy, copyStackEvent, applyCopyPlus, canCast, CARDS, castNowStep, cmc, createToken, def, draw, enter,
@@ -108,7 +109,7 @@ dealDamage(g, ctx.item.sourceId, src, { player: o.id }, dmg);
       emit(g, 'searchLib', { player: me });
       const ok = (c: Card) => !!def(c).basic || def(c).name === 'Starship Enterprise';
       const gy = P.graveyard.filter(ok);
-      const lib = P.library.filter(ok);
+      const lib = p4bSearchPool(g, me, me, P.library.filter(ok), ctx.ans, key);
       const all = [...gy, ...lib];
       if (!all.length) { once('sh', () => { /* still may have searched library: shuffle if we looked */ }); return true; }
       const a = ask<number[]>(key, { pid: me, kind: 'pick', cards: all, min: 0, max: 1, zone: 'any', text: `${srcName}: you may search your library and/or graveyard for a basic land card or a card named Starship Enterprise.` });

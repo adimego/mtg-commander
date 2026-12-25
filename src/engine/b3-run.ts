@@ -8,6 +8,7 @@ import { putStackCopy, applyCopyPlus, millCount, putInGy,
 import type { FrcApi } from './frc';
 import type { TokenSpec } from './types';
 import { nm, allBf } from './scripts/kit';
+import { p4bSearchPool } from './rules/p4b';
 import { poolAdd } from './rules/mana-prov';
 
 export function tgt(g: Game, ctx: FrcApi['ctx'], i = 0): Card | undefined {
@@ -50,7 +51,7 @@ export function choosePlayer(api: FrcApi, k: string, pid: number, players: numbe
 export function searchLib(api: FrcApi, k: string, pid: number, pred: (c: Card) => boolean, n: number, text: string): Card[] {
   const { g } = api; const p = g.players[pid];
   emit(g, 'searchLib', { player: pid });
-  const lib = p.library.filter(pred);
+  const lib = p4bSearchPool(g, pid, pid, p.library.filter(pred), api.ctx.ans, api.key + k);
   const cs = pickCards(api, k, pid, lib, 0, Math.min(n, lib.length), 'library', text);
   p.library = p.library.filter(x => !cs.includes(x));
   return cs;
