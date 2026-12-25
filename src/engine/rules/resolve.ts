@@ -39,7 +39,8 @@ function resolveTop(g: Game): boolean {
   if (ts.some(Boolean)) {
     const x: TCtx = { selfStackId: it.id, srcId: it.sourceId, srcUid: it.sourceUid, xVal: it.x };
     const ok = ts.map((t, i) => !!t && !!slots[i] && validSlot(g, it.controller, { ...slots[i], opt: false }, t, { ...x, taken: ts.map((u, j) => j === i ? undefined : u), takenSlots: slots }));
-    if (!ok.some(Boolean)) { log(g, `${it.label} fizzles (target is gone).`); if (it.card) spellAway(g, it); return true; }
+    if (!ok.some(Boolean) && it.p3dBestow && it.card) { it.p3dBestow = false; it.targets = []; it.target = undefined; log(g, `${it.label}: its target is illegal, so it stops being bestowed and resolves as a creature spell.`); } // CR 702.103e
+    else if (!ok.some(Boolean)) { log(g, `${it.label} fizzles (target is gone).`); if (it.card) spellAway(g, it); return true; }
     it.targets = ts.map((t, i) => (ok[i] ? t : undefined)); it.target = it.targets.find(Boolean);
   }
   if (it.ifc && !condOk(g, it.controller, it.ifc, findCard(g, it.sourceUid) ?? it.evCard ?? locate(g, it.sourceUid)?.c, it.event, it.evCard)) { log(g, `${it.label}: condition no longer true, no effect.`); return true; }
@@ -47,8 +48,10 @@ function resolveTop(g: Game): boolean {
   if (it.kind === 'spell' && it.card && def(it.card).readAhead && isPermanentCard(def(it.card)) && !it.aeDone) { it.aeDone = true; it.effects = [...(def(it.card).asEnters ?? []), { op: 'script', kind: 'enterPerm' }, { op: 'script', kind: 'readAheadLore' }]; }
   else if (it.kind === 'spell' && isPermanentCard(def(it.card!)) && def(it.card!).asEnters && !it.aeDone) { it.aeDone = true; it.effects = [...def(it.card!).asEnters!, { op: 'script', kind: 'enterPerm' }]; }
   else if (it.kind === 'spell' && isPermanentCard(def(it.card!))) {
-    const c = it.card!; const d = def(c); c.wasCast = true;
-    if (d.aura) { const host = it.target?.card; if (host === undefined) { log(g, `${d.name} has nothing to enchant.`); spellAway(g, it); return true; } enter(g, c, it.controller, { attachTo: host }); }
+    const c = it.card!; const d = def(c); c.wasCast = true; delete c.p3dNecroUid;
+    if (d.aura && d.aura.who === 'player') { const tp = it.target?.player; if (tp === undefined || g.players[tp].lost) { log(g, `${d.name} has no player to enchant.`); spellAway(g, it); return true; } enter(g, c, it.controller, {}); c.encP = tp; log(g, `${d.name} enchants ${g.players[tp].name}.`); } // Phase 3d: Auras that enchant a player
+    else if (it.p3dBestow) { const host = it.target?.card; enter(g, c, it.controller, host !== undefined ? { attachTo: host } : {}); if (host !== undefined && c.attachedTo === host) { c.p3dBestowed = true; c.asEnch = true; log(g, `${d.name} is bestowed onto ${nm(findCard(g, host) ?? c)}.`); } }
+    else if (d.aura) { const host = it.target?.card; if (host === undefined) { log(g, `${d.name} has nothing to enchant.`); spellAway(g, it); return true; } enter(g, c, it.controller, { attachTo: host }); }
     else enter(g, c, it.controller, {});
     if (c.enterCtr && findCard(g, c.uid)) { const ec = c.enterCtr; delete c.enterCtr; if (ec.kind === 'loyalty') c.counters = { ...(c.counters ?? {}), loyalty: ctr(c, 'loyalty') + ec.n }; else addCounters(g, c, ec.kind, ec.n); }
     if (c.sneakAtk) { const sa = c.sneakAtk; delete c.sneakAtk; c.sneakPaid = true; if (isType(c, 'Creature') && g.step !== 'end' && g.step !== 'cleanup' && g.step !== 'main2' && (sa.atkPw === undefined || findCard(g, sa.atkPw)) && !g.players[sa.attacking]?.lost) { c.tapped = true; c.attacking = sa.attacking; if (sa.atkPw !== undefined) c.atkPw = sa.atkPw; c.blockedBy = []; log(g, `${nm(c)} enters tapped and attacking.`); } else c.tapped = true; }

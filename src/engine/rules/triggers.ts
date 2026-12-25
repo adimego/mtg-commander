@@ -11,7 +11,7 @@ function trigMatches(g: Game, src: Card, t: TriggerDef, type: string, ev: GameEv
     const evOk = t.ev === type || (t.ev === 'damagePlayer' && type === 'combatDamagePlayer') || (t.ev === 'combatDamagePlayerOrPw' && (type === 'combatDamagePlayer' || type === 'combatDamagePw')) || (t.ev === 'ltb' && type === 'dies');
     if (!evOk) return false;
     if (t.ev === 'ltb' && type === 'dies') return false; // ltb is emitted separately for every departure
-    if (t.ev === 'attackPlayer') return ev.player === me && attackers(g).some(a => a.attacking === ev.vs && matches(g, a, t.f, me, src.uid));
+    if (t.ev === 'attackPlayer' && t.p3dEnc !== 'attacked') return ev.player === me && attackers(g).some(a => a.attacking === ev.vs && matches(g, a, t.f, me, src.uid));
     switch (t.subj) {
       case 'self': if (!subj || subj.uid !== src.uid) return false; break;
       case 'attached': if (!subj || src.attachedTo !== subj.uid) return false; break;
@@ -34,6 +34,17 @@ function trigMatches(g: Game, src: Card, t: TriggerDef, type: string, ev: GameEv
     if (t.once && onceTrigUsed(src, t, g.turn)) return false;
     if (t.ifc && !condOk(g, me, t.ifc, src, ev, subj)) return false;
     if (t.p3cUntapped && (!subj || subj.etbWasTapped)) return false; // Phase 3c: "enters untapped"
+    if (t.p3dEnc) { // Phase 3d: Curses — events involving the enchanted player
+      const ep = src.encP; if (ep === undefined) return false;
+      switch (t.p3dEnc) {
+        case 'attacked': if (ev.vs !== ep) return false; break;
+        case 'attacksIt': if (!subj || subj.attacking !== ep) return false; break;
+        case 'upkeep': if (ev.player !== ep) return false; break;
+        case 'etbCtl': case 'etbLandCtl': if (!subj || ctl(subj) !== ep) return false; break;
+        case 'combatDmgTo': if (ev.player !== ep) return false; break;
+        case 'draw': if (ev.player !== ep) return false; break;
+      }
+    }
     return true;
   }
   switch (t.on) {

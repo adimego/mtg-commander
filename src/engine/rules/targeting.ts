@@ -82,7 +82,7 @@ export function validSlot(g: Game, pid: number, slot: TSlot, t: Target | undefin
       if (slot.zoneOwner === 'you' && l.p.id !== pid) return false; if (slot.zoneOwner === 'opp' && l.p.id === pid) return false;
       return matches(g, l.c, slot.f, pid, x.srcUid);
     }
-    if (slot.who !== 'perm' && slot.who !== 'any') return false;
+    if (slot.who !== 'perm' && slot.who !== 'any' && slot.who !== 'p3dPermPlayer') return false;
     const c = findCard(g, t.card); if (!c) return false;
     if (ctl(c) !== pid && (hasKw(c, 'hexproof') || hasKw(c, 'shroud'))) return false;
     if (ctl(c) !== pid && hasKw(c, 'hexproof from monocolored') && (CARDS[x.srcId ?? '']?.colors.length ?? 0) === 1) return false;
@@ -100,7 +100,7 @@ export function validSlot(g: Game, pid: number, slot: TSlot, t: Target | undefin
   }
   if (t.player !== undefined) {
     const p = g.players[t.player]; if (!p || p.lost) return false;
-    if (slot.who === 'any' || slot.who === 'player') return true;
+    if (slot.who === 'any' || slot.who === 'player' || slot.who === 'p3dPermPlayer') return true;
     return slot.who === 'opp' && t.player !== pid;
   }
   return false;
@@ -112,7 +112,7 @@ export function slotTargets(g: Game, pid: number, slot: TSlot, x: TCtx = {}): Ta
   const all: Target[] = slot.who === 'spell' || slot.who === 'ability' || slot.who === 'stack' || slot.who === 'spellOrC' || slot.who === 'spellOrPerm' ? [...g.stack.map(s => ({ stack: s.id })), ...(slot.who === 'spellOrC' || slot.who === 'spellOrPerm' ? g.players.flatMap(p => p.battlefield.map(c => ({ card: c.uid }))) : [])]
     : slot.who === 'card' ? g.players.flatMap(p => p.graveyard.map(c => ({ card: c.uid })))
     : slot.who === 'player' || slot.who === 'opp' ? g.players.map(p => ({ player: p.id }))
-    : [...g.players.flatMap(p => p.battlefield.map(c => ({ card: c.uid }))), ...(slot.who === 'any' ? g.players.map(p => ({ player: p.id })) : [])];
+    : [...g.players.flatMap(p => p.battlefield.map(c => ({ card: c.uid }))), ...(slot.who === 'any' || slot.who === 'p3dPermPlayer' ? g.players.map(p => ({ player: p.id })) : [])];
   return all.filter(t => validSlot(g, pid, slot, t, x));
 }
 export function legalTargets(g: Game, pid: number, spec?: TargetSpec | TSlot): Target[] { if (!spec) return []; return slotTargets(g, pid, typeof spec === 'string' ? slotOf(spec) : spec); }

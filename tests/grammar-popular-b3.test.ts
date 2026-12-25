@@ -46,7 +46,7 @@ const FOREST = () => card('B3 Forest', 'Basic Land — Forest', '', '{T}: Add {G
 const BEAR = () => card('B3 Bear', 'Creature — Bear', '{1}{G}', '', { power: '2', toughness: '2', colors: ['G'] });
 const official = (name: string) => { const c = (officialB3 as ScryCard[]).find(x => x.name === name)!; const cl = classify(c); const d = { ...cl.def, id: `b3o-${++n}` }; registerCards([d]); return d; };
 
-const DEFERRED = ['Birgi, God of Storytelling // Harnfel, Horn of Bounty', 'Boromir, Warden of the Tower', 'Caged Sun', 'Curse of Opulence', 'Opposition Agent', 'Springheart Nantuko', 'Tempt with Discovery'];
+const DEFERRED = ['Boromir, Warden of the Tower', 'Caged Sun', 'Opposition Agent', 'Tempt with Discovery'];
 
 describe('popular batch 3: compile', () => {
   it('classifies every remaining top-1,000 card as auto except the seven deferred cards', () => {

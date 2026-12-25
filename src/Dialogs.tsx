@@ -282,3 +282,14 @@ export function DiscardCostDialog({ name, cards, n, pick, cancel }: { name: stri
     </div>
   </Box>;
 }
+
+/** Phase 3d: bestow — cast as a creature spell, or bestowed as an Aura spell with enchant creature. */
+export function BestowDialog({ name, cost, normal, pick, cancel }: { name: string; cost: string; normal: string; pick: (b: boolean) => void; cancel: () => void }) {
+  return <Box title={name} sub="Cast it as a creature, or bestow it onto a creature?">
+    <div className="cbtns">
+      <button className="big" data-ans="creature" onClick={() => pick(false)}>Cast as a creature ({normal})</button>
+      <button className="big" data-ans="bestow" onClick={() => pick(true)}>Bestow ({cost})</button>
+      <button className="sec" onClick={cancel}>Cancel</button>
+    </div>
+  </Box>;
+}

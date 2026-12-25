@@ -1,6 +1,7 @@
 import { CARDS, attackers, blockReason, canAttack, canCast, costOf, costText, ctr, def, hasKw, hasPriority, instantSpeed, isType, power, sorceryTiming, toughness, type Card, type Game } from './engine/engine';
 import { groupTiles, stackCaption } from './stacks';
 import { StatusChips } from './StatusChips';
+import { PlayerCurses } from './App';
 
 const PAIR = ['#ef5350', '#42a5f5', '#ffb300', '#66bb6a', '#ab47bc', '#26c6da', '#ff7043', '#8d6e63'];
 const SHOW_KW = ['flying', 'reach', 'menace', 'trample', 'deathtouch', 'first strike', 'double strike', 'vigilance', 'lifelink', 'haste', 'defender', 'hexproof'];
@@ -125,6 +126,7 @@ export function GlanceBoard({ ui, pid }: { ui: DuoUi; pid: number }) {
           return <span key={o.id} className={`gcd ${v >= 14 ? 'danger' : ''}`} title={`${v}/21 from ${o.name}`}>{v}</span>;
         })}
       </div>
+      <PlayerCurses g={g} pid={pid} />
       {pid === 0 && <CommandStrip ui={ui} />}
       <div className="glance-body">
         <div className="gzone" data-group="creatures">
