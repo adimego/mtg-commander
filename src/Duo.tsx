@@ -1,4 +1,4 @@
-import { CARDS, attackers, blockReason, canAttack, canCast, costOf, costText, ctr, def, hasKw, hasPriority, instantSpeed, isType, power, sorceryTiming, toughness, type Card, type Game } from './engine/engine';
+import { CARDS, attackers, blockReason, cantBlockAny, manaAvailable, canAttack, canCast, costOf, costText, ctr, def, hasKw, hasPriority, instantSpeed, isType, power, sorceryTiming, toughness, type Card, type Game } from './engine/engine';
 import { groupTiles, stackCaption } from './stacks';
 import { StatusChips } from './StatusChips';
 import { PlayerCurses } from './App';
@@ -147,6 +147,7 @@ export function GlanceBoard({ ui, pid }: { ui: DuoUi; pid: number }) {
   );
 }
 
+/** Duo declare-attackers panel: attackers on the left, the aimed opponent's defenders on the right. */
 export function AttackDock({ g, plan, pw, target, onAttack, onAim, onAll, onPreview }: {
   g: Game; plan: Record<number, number>; pw: Record<number, number>; target?: number;
   onAttack: (c: Card, defender: number, pwUid?: number) => void; onAim: (pid: number) => void; onAll: () => void; onPreview: (c: Card) => void;
@@ -159,35 +160,79 @@ export function AttackDock({ g, plan, pw, target, onAttack, onAim, onAll, onPrev
     const c = me.battlefield.find(x => x.uid === +uid);
     if (c) totals[defId] = (totals[defId] ?? 0) + Math.max(0, power(g, c));
   }
+  const aimed = opps.find(p => p.id === target) ?? opps[0];
+  const aimedCreatures = aimed ? aimed.battlefield.filter(c => isType(c, 'Creature')) : [];
+  const ready = aimedCreatures.filter(c => cantBlockAny(g, c) === null);
+  const held = aimedCreatures.filter(c => cantBlockAny(g, c) !== null);
+  const walkers = aimed ? aimed.battlefield.filter(w => isType(w, 'Planeswalker')) : [];
+  const untappedLands = aimed ? aimed.battlefield.filter(c => isType(c, 'Land') && !c.tapped).length : 0;
+  const blockersOf = (pid: number) => g.players[pid].battlefield.filter(c => isType(c, 'Creature') && cantBlockAny(g, c) === null).length;
+  const defenderRow = (c: Card, dim: boolean) => {
+    const why = dim ? cantBlockAny(g, c) : null;
+    const kws = kwsOf(c);
+    return (
+      <button type="button" key={c.uid} className={dim ? 'defrow dim' : 'defrow'} data-defender-creature={c.uid} data-can-block={dim ? 'no' : 'yes'} onClick={() => onPreview(c)}>
+        <b>{shortName(c)}</b>
+        <span className="gpt">{power(g, c)}/{toughness(g, c)}</span>
+        {kws.length > 0 && <span className="gkw">{kws.join(' · ')}</span>}
+        {why && <span className="gwhy">{why}</span>}
+      </button>
+    );
+  };
   return (
     <div className="combatdock" data-combat="attack">
       <div className="combatbar">
-        {opps.map(p => <button type="button" key={p.id} className={target === p.id ? 'on' : ''} data-defender={p.id} onClick={() => onAim(p.id)}>{p.name} · {totals[p.id] ?? 0}</button>)}
+        {opps.map(p => {
+          const blk = blockersOf(p.id);
+          return <button type="button" key={p.id} className={target === p.id ? 'on' : ''} data-defender={p.id} data-blockers={blk} onClick={() => onAim(p.id)} title={p.name + ': ' + p.life + ' life, ' + blk + ' available blocker' + (blk === 1 ? '' : 's') + ', ' + (totals[p.id] ?? 0) + ' incoming power'}>
+            {p.name} · {p.life}♥ · {blk} blk · {totals[p.id] ?? 0}⚔
+          </button>;
+        })}
         <button type="button" data-attack-all onClick={onAll}>Attack all → {target !== undefined ? g.players[target].name : '…'}</button>
       </div>
-      <div className="combatscroll">
-        {creatures.map(c => {
-          const to = plan[c.uid];
-          const ok = canAttack(g, c);
-          const walkers = opps.flatMap(p => p.battlefield.filter(w => isType(w, 'Planeswalker')));
-          return (
-            <div className="combatrow" key={c.uid} data-uid={c.uid}>
-              <button type="button" className={`gtile big ${to !== undefined ? 'on' : ''}`} data-atk={c.uid} disabled={!ok && to === undefined} onClick={() => onAttack(c, to ?? target ?? opps[0]?.id ?? 1, pw[c.uid])}>
-                <b>{shortName(c)}</b>
-                <span className="gpt">{power(g, c)}/{toughness(g, c)}</span>
-                <span className="gkw">{kwsOf(c).join(' · ')}</span>
-                {!ok && <span className="gwhy">Can't attack</span>}
-                {to !== undefined && <span className="gatk">⚔ {g.players[to].name}{pw[c.uid] !== undefined ? ' ◆' : ''}</span>}
-              </button>
-              <div className="defbtns">
-                {opps.map(p => <button type="button" key={p.id} className={to === p.id && pw[c.uid] === undefined ? 'on' : ''} data-defender={p.id} onClick={() => onAttack(c, p.id)}>{p.name}</button>)}
-                {walkers.map(w => <button type="button" key={w.uid} className={pw[c.uid] === w.uid ? 'on' : ''} data-pw={w.uid} onClick={() => onAttack(c, w.owner, w.uid)}>◆ {shortName(w)}</button>)}
-                <button type="button" className="ghost" onClick={() => onPreview(c)}>Preview</button>
+      <div className="attacksplit">
+        <div className="combatscroll">
+          {creatures.map(c => {
+            const to = plan[c.uid];
+            const ok = canAttack(g, c);
+            const locked = !ok && to === undefined;
+            const pws = opps.flatMap(p => p.battlefield.filter(w => isType(w, 'Planeswalker')));
+            return (
+              <div className="combatrow" key={c.uid} data-uid={c.uid}>
+                <button type="button" className={'gtile big ' + (to !== undefined ? 'on' : '')} data-atk={c.uid} disabled={locked} onClick={() => onAttack(c, to ?? target ?? opps[0]?.id ?? 1, pw[c.uid])}>
+                  <b>{shortName(c)}</b>
+                  <span className="gpt">{power(g, c)}/{toughness(g, c)}</span>
+                  <span className="gkw">{kwsOf(c).join(' · ')}</span>
+                  {!ok && <span className="gwhy">Can't attack</span>}
+                  {to !== undefined && <span className="gatk">⚔ {g.players[to].name}{pw[c.uid] !== undefined ? ' ◆' : ''}</span>}
+                </button>
+                <div className="defbtns">
+                  {opps.map(p => <button type="button" key={p.id} className={to === p.id && pw[c.uid] === undefined ? 'on' : ''} data-defender={p.id} disabled={locked} onClick={() => onAttack(c, p.id)}>{p.name}</button>)}
+                  {pws.map(w => <button type="button" key={w.uid} className={pw[c.uid] === w.uid ? 'on' : ''} data-pw={w.uid} disabled={locked} onClick={() => onAttack(c, w.owner, w.uid)}>◆ {shortName(w)}</button>)}
+                  <button type="button" className="ghost" onClick={() => onPreview(c)}>Preview</button>
+                </div>
               </div>
-            </div>
-          );
-        })}
-        {!creatures.length && <p className="gempty">No creatures.</p>}
+            );
+          })}
+          {!creatures.length && <p className="gempty">No creatures.</p>}
+        </div>
+        {aimed && <aside className="defenderspanel" data-defenders-panel data-defenders-for={aimed.id} aria-label={aimed.name + ' defenders'}>
+          <header className="defhead">
+            <b className="defname">{aimed.name}</b>
+            <span data-def-life title="Life">{aimed.life}♥</span>
+            <span data-def-lands title="Untapped lands">Lands {untappedLands} untapped</span>
+            <span data-def-mana title="Mana available from untapped sources and the mana pool">💧 {manaAvailable(aimed)} open mana</span>
+          </header>
+          {walkers.length > 0 && <div className="defpws" data-def-pws>
+            {walkers.map(w => <button type="button" key={w.uid} className="defpw" data-def-pw={w.uid} onClick={() => onPreview(w)}>◆ {shortName(w)} <b>{ctr(w, 'loyalty')}</b></button>)}
+          </div>}
+          <div className="defsection">Available blockers <span data-def-blockers={ready.length}>({ready.length})</span></div>
+          {ready.length ? ready.map(c => defenderRow(c, false)) : <p className="defopen" data-no-blockers>No blockers (wide open)</p>}
+          {held.length > 0 && <>
+            <div className="defsection dim">Tapped / can't block ({held.length})</div>
+            {held.map(c => defenderRow(c, true))}
+          </>}
+        </aside>}
       </div>
     </div>
   );

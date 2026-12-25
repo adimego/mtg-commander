@@ -191,6 +191,17 @@ export function blockReason(g: Game, b: Card, a: Card): string | null {
   if (power(g, a) <= 2 && power(g, b) >= 3 && g.players[ctl(a)].battlefield.some(src => (def(src).statics ?? []).some(st => st.k === 'delneyBlock'))) return "Can't be blocked by creatures with power 3 or greater";
   return null;
 }
+/** Why b can't block anything at all right now (null if it could block some attacker). Mirrors the attacker-independent checks in blockReason, plus decayed ("This creature can't block"). */
+export function cantBlockAny(g: Game, b: Card): string | null {
+  if (!isType(b, 'Creature')) return 'Only creatures can block';
+  if (b.tapped) return 'Tapped';
+  if (hasKw(b, '_cantblock')) return "Can't block";
+  if (hasKw(b, 'decayed')) return "Decayed: can't block";
+  if (cmc(def(b)) % 2 === 0 && opponents(g, ctl(b)).some(o => o.battlefield.some(x => (def(x).statics ?? []).some(st => st.k === 'oppNoEvenBlock')))) return "Even mana value: can't block";
+  if (def(b).unleash && ctr(b, '+1/+1') > 0) return "Unleash: can't block";
+  if (hasPStatic(g, g.players.map(q => q.id), 'goadedCantBlock') && goadBy(g, b) !== undefined) return "Goaded: can't block";
+  return null;
+}
 /** Attackers in a planned block (blocker uid -> attacker uid) that have menace but exactly one blocker; those blocks would be dropped. */
 export function menaceShort(g: Game, plan: Record<number, number>): number[] {
   const n: Record<number, number> = {}; for (const a of Object.values(plan)) n[a] = (n[a] ?? 0) + 1;

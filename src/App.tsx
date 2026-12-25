@@ -889,7 +889,9 @@ export default function App() {
     const same = atkPlan[c.uid] === defender && (atkPwPlan[c.uid] ?? undefined) === pwUid;
     const p = { ...atkPlan }; const w = { ...atkPwPlan };
     if (same) { delete p[c.uid]; delete w[c.uid]; }
-    else { p[c.uid] = defender; if (pwUid !== undefined) w[c.uid] = pwUid; else delete w[c.uid]; setAtkTarget(defender); setAtkWalker(pwUid ?? null); }
+    else { p[c.uid] = defender; if (pwUid !== undefined) w[c.uid] = pwUid; else delete w[c.uid]; setAtkWalker(pwUid ?? null); }
+    // Aim the chosen defender even when the tap un-assigns the attacker, so the Duo defenders panel follows the tapped opponent.
+    setAtkTarget(defender);
     setAtkPlan(p); setAtkPwPlan(w);
   }
   function moveBlocker(blocker: number, dir: -1 | 1) {
@@ -934,7 +936,7 @@ export default function App() {
       if (flow.kind !== 'trigger') secondary.push({ label: 'Cancel', run: () => setPending(null), key: 'Esc' });
     }
     else if (blocking) { const dmg = incoming.reduce((s, a) => s + power(g, a), 0); prompt = `⚠ ${incoming.length} attacker${incoming.length > 1 ? 's' : ''}, ${dmg} damage coming at you. ${selBlocker !== null ? 'Now tap the attacker to block.' : 'Tap a creature, then tap the attacker it blocks. Drag works too.'}`; tone = 'danger'; const n = Object.keys(blkPlan).length; primary = { label: n ? `Confirm ${n} block${n > 1 ? 's' : ''}${short.length ? ' ⚠' : ''}` : 'No blocks', run: confirmBlocks, key: 'Enter' }; }
-    else if (declaring) { const n = Object.keys(atkPlan).length; prompt = `⚔ Attack: tap an opponent to aim (now: ${curAtkTarget !== undefined ? g.players[curAtkTarget].name : '-'}), then tap your glowing creatures. Drag onto an opponent works too.`; primary = { label: n ? `Attack with ${n}` : 'No attack', run: confirmAttacks, key: 'Enter', tone: n ? 'attack' : undefined }; secondary.push({ label: `All → ${curAtkTarget !== undefined ? g.players[curAtkTarget].name : ''}`, run: attackAll, key: 'A' }); }
+    else if (declaring) { const n = Object.keys(atkPlan).length; prompt = `⚔ Attack: tap an opponent to aim (now: ${curAtkTarget !== undefined ? g.players[curAtkTarget].name : '-'}), then tap your glowing creatures. ${layout.wide ? 'Pick an opponent on a creature row to send it there; their defenders are shown on the right.' : 'Drag onto an opponent works too.'}`; primary = { label: n ? `Attack with ${n}` : 'No attack', run: confirmAttacks, key: 'Enter', tone: n ? 'attack' : undefined }; secondary.push({ label: `All → ${curAtkTarget !== undefined ? g.players[curAtkTarget].name : ''}`, run: attackAll, key: 'A' }); }
     else if (myPriority && top) { prompt = `🔔 You have priority. Respond with an instant or ability, or pass. Top: ${topDesc}`; tone = 'prio'; primary = { label: 'Pass ▸ Resolve', run: doPass }; }
     else if (myPriority && myTurn && inMain) {
       prompt = `${g.step === 'main1' ? 'Main phase' : 'Second main phase'}: ${me.landPlayed ? 'land played' : me.hand.some(c => isType(c, 'Land')) ? 'play a land' : 'no land in hand'}${playable ? ` · ${playable} playable (glowing)` : ' · nothing affordable'}.`;
