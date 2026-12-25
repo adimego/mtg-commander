@@ -1,6 +1,7 @@
 import { AI, CARDS, G_, attackers, autoTarget, capUntap, checkTargets, creatures, ctl, ctr, def, describeTarget, emitTargeted, findCard, flushTokens, gyCardTypes, hasKw, isCommander, isEmblem, isGoaded, isPermanentCard, isType, isTypeOrSub, liveSources, locate, log, lvOf, markOnceTrig, matches, modeRange, modesOk, nm, onBf, onceTrigUsed, opponents, payWardExtra, power, refCards, scanBecameTapped, slotOf, slotsFillable, subtypes, toughness, wardCost, wardExtras, wardLifeCost } from '../engine';
 import type { CardDef, Cond, Filter, TSlot, TriggerDef } from '../engine';
 import type { Card, Game, GameEvent, Pending, ResCtx, StackItem, TCtx, Target } from '../engine';
+import { flushZoneBatches } from './zone-events';
 
 // ---------------- triggers ----------------
 function trigMatches(g: Game, src: Card, t: TriggerDef, type: string, ev: GameEvent, subj?: Card, evCard?: Card): boolean {
@@ -335,6 +336,7 @@ function scanStateTriggers(g: Game) {
 }
 export function flushTriggers(g: Game) {
   flushTokens(g);
+  if (!g.res && !g.choice && !g.decision) flushZoneBatches(g);
   if (g.choice || g.decision || g.res || g.winner !== null) return;
   scanStateTriggers(g);
   scanBecameTapped(g);

@@ -753,6 +753,8 @@ const PATS: Pat[] = [
   [/^exile (a|an) (.+?) from your graveyard$/, m => { const fp = parseFilter(m[2] === 'card' ? 'card' : m[2]); return fp ? [{ op: 'exileGyPick', n: 1, f: fp.f, text: m[2] }] : null; }],
   [/^return (.+?) to (?:its owner's|their owners'|your|their owner's) hands?$/, (m, cx) => { const o = (/\btarget .*graveyard$/.test(m[1]) ? obj(m[1], cx, false) : null) ?? obj(m[1].replace(/ from your graveyard$| from a graveyard$/, ''), cx, !/graveyard/.test(m[1])); if (!o) { const o2 = gyObj(m[1], cx); return o2 ? [{ op: 'ret', who: o2, dest: 'hand' }] : null; } return [{ op: o.card || /graveyard/.test(m[1]) ? 'ret' : 'bounce', who: o.ref, dest: 'hand' }]; }],
   [/^return (.+?) to the battlefield( tapped)?(?: under (your|its owner's|their owners'|their owner's) control)?( tapped)?$/, (m, cx) => { const o = (/\btarget .*graveyard$/.test(m[1]) ? obj(m[1], cx, false) : null) ?? obj(m[1].replace(/ from your graveyard$| from a graveyard$/, ''), cx, false) ?? (gyObj(m[1], cx) ? { ref: gyObj(m[1], cx)! } : null); return o ? [{ op: 'ret', who: o.ref, dest: 'battlefield', tapped: !!(m[2] || m[4]), ctl: m[3] === 'your' ? 'you' : undefined }] : null; }],
+  // Phase 2b (Hedge Shredder): "put them onto the battlefield tapped" — the cards of the triggering batch
+  [/^put (?:them|those cards) onto the battlefield( tapped)?( under your control)?$/, m => [{ op: 'ret', who: 'evAll', dest: 'battlefield', tapped: !!m[1], ctl: 'you', zone: 'graveyard' }]],
   [/^put (target .+? card from (?:a|your|an opponent's) graveyard) onto the battlefield( tapped)? under your control$/, (m, cx) => { const o = obj(m[1], cx, false); return o ? [{ op: 'ret', who: o.ref, dest: 'battlefield', tapped: !!m[2], ctl: 'you' }] : null; }],
   [/^exile (target player's|each opponent's|each player's|all|all opponents') graveyards?$/, (m, cx) => { const p = m[1] === 'all' ? 'all' : playerRef(m[1].replace(/'s?$/, ''), cx, true); return p ? [{ op: 'exileGrave', pl: p }] : null; }],
   [/^(?:then )?put (two|three|a|one) cards? from your hand on top of your library(?: in any order)?$/, m => [{ op: 'putBack', n: num(m[1])! }]],
@@ -1014,8 +1016,8 @@ export function effects(text: string, cx: Cx): Effect[] | null {
     const post = (simple ? look[5] : look[8]).replace(/^\.\s*/, ''); const tail = post ? effects(post, cx) : []; if (!tail) return null;
     return [...pre, { op: 'look', n, take, f: fp.f, dest, tapped: !simple && !!look[6], rest, text: noun }, ...tail];
   }
-  const imp = /^(.*?)exile the top (card|\w+ cards) of your library(?:, where x is ([^.]+))?\. (?:until (?:the )?end of (?:your next )?turn, )?you may play (?:it|that card|them|those cards)(?: this turn| until the end of your next turn| until end of turn)?(.*)$/.exec(t);
-  if (imp) { if (imp[3]) { const a = amount(imp[3], cx); if (a !== null) cx.xAmt = a; } const pre = imp[1] ? effects(imp[1], cx) : []; let k: Amt | null = imp[2] === 'card' ? 1 : num(imp[2].split(' ')[0]); if (k === 'X' && cx.xAmt) k = cx.xAmt; const post = (imp[4] ?? '').replace(/^\.\s*/, ''); const tail = post ? effects(post, cx) : []; if (!pre || !tail || k === null) return null; return [...pre, { op: 'exileTop', n: k, until: /next turn/.test(imp[0]) ? 'yourNext' : 'eot' }, ...tail]; }
+  const imp = /^(.*?)exile the top (card|\w+ cards) of your library(?:, where x is ([^.]+))?\. (?:until (?:the )?end of (?:your next )?turn, )?you may play (?:it|that card|them|those cards)(?: this turn| until the end of your next turn| until end of turn| until your next end step)?(.*)$/.exec(t);
+  if (imp) { if (imp[3]) { const a = amount(imp[3], cx); if (a !== null) cx.xAmt = a; } const pre = imp[1] ? effects(imp[1], cx) : []; let k: Amt | null = imp[2] === 'card' ? 1 : num(imp[2].split(' ')[0]); if (k === 'X' && cx.xAmt) k = cx.xAmt; const post = (imp[4] ?? '').replace(/^\.\s*/, ''); const tail = post ? effects(post, cx) : []; if (!pre || !tail || k === null) return null; return [...pre, { op: 'exileTop', n: k, until: /next turn/.test(imp[0]) ? 'yourNext' : 'eot', ...(/until your next end step/.test(imp[0]) ? { nextEnd: true } : {}) }, ...tail]; }
   { const mdn = /^(.*?)at the beginning of your next main phase, add an amount of \{c\} equal to that spell's mana value$/.exec(t);
     if (mdn) { const pre = mdn[1] ? effects(mdn[1].replace(/\.\s*$/, ''), cx) : []; if (!pre) return null; return [...pre, { op: 'delayMain', sub: [{ op: 'addMana', mana: ['C'], n: { mv: 't0' } }] }]; } }
   { const onlyT = /^((?:two |three )?target [^.]+)\. (.+)$/s.exec(t); if (onlyT) { const o = obj(onlyT[1], cx, true); if (o && !/ (gets?|gains?|deals?|is|are|can't|doesn't|becomes|enters) /.test(onlyT[1])) { cx.it = o.ref as string; cx.that = o.ref as string; t = onlyT[2]; } } }
@@ -1368,6 +1370,38 @@ export function trigger(head: string): { defs: Partial<TriggerDef>[]; cx: Partia
     const fp = parseFilter(mm[1]); if (!fp) return null;
     fp.f.ctrl = fp.f.ctrl ?? 'you';
     return { defs: [{ ev: 'phasesIn', subj: 'any', f: { ...fp.f, ctrl: 'you' } }], cx: { it: 'ev', that: 'ev' } };
+  }
+  // Phase 2b: batched "one or more" zone-change triggers (rules/zone-events.ts). Each fires once per simultaneous batch
+  // and carries the batch's cards, so "that many" / "them" refer to the matching cards of the batch.
+  {
+    const zbF = (w: string): Filter | null | undefined => {
+      if (w === 'cards' || w === '') return undefined;
+      const fp = parseFilter(/cards?$/.test(w) ? w : `${w} cards`); return fp && fp.card ? fp.f : null;
+    };
+    const mk = (ev: string, f: Filter | null | undefined, extra: Partial<TriggerDef> = {}) => f === null ? null : { defs: [{ ev, ...(f ? { f } : {}), ...extra }], cx: { it: 'self' } };
+    let first = false; let hh = h;
+    if ((m = /^(.+?) for the first time each turn$/.exec(hh))) { first = true; hh = m[1]; }
+    const onceX = first ? { once: true } : {};
+    if ((m = /^(you|a player) discards? one or more (.+?)(?: cards)?$/.exec(hh)) && !/this way/.test(hh)) {
+      const w = m[2] === 'card' ? 'cards' : m[2];
+      const r = mk('zbDiscard', zbF(w === 'cards' ? 'cards' : w), { ...(m[1] === 'you' ? { pl: 'you' as const } : {}), ...onceX }); if (r) return r;
+    }
+    if (/^one or more players discard one or more cards$/.test(hh)) return { defs: [{ ev: 'zbDiscardAny', ...onceX }], cx: { it: 'self' } };
+    if ((m = /^one or more (.+?) (?:are|is) put into your graveyard from (your library|anywhere)$/.exec(hh))) {
+      const r = mk('zbToGy', zbF(m[1]), { pl: 'you', ...(m[2] === 'your library' ? { zbFrom: ['library'] } : {}), ...onceX }); if (r) return r;
+    }
+    if ((m = /^one or more (.+?) you control (?:are|is) put into a graveyard from the battlefield$/.exec(hh))) {
+      const r = mk('zbToGy', zbF(m[1]), { zbFrom: ['battlefield'], zbCtl: 'you', ...onceX }); if (r) return r;
+    }
+    if ((m = /^one or more (.+?) leave your graveyard( during your turn)?$/.exec(hh))) {
+      const r = mk('zbLeaveGy', zbF(m[1]), { pl: 'you', ...(m[2] ? { zbYourTurn: true } : {}), ...onceX }); if (r) return r;
+    }
+    if ((m = /^one or more (.+?) (?:are|is) put into exile from your graveyard$/.exec(hh))) {
+      const r = mk('zbToExile', zbF(m[1]), { pl: 'you', zbFrom: ['graveyard'], ...onceX }); if (r) return r;
+    }
+    if ((m = /^one or more lands enter under an opponent's control without being played$/.exec(hh))) {
+      return { defs: [{ ev: 'zbEnter', f: { types: ['Land'] }, zbCtl: 'opp', zbNotPlayed: true, ...onceX }], cx: { it: 'self' } };
+    }
   }
   return null;
 }

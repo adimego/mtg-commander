@@ -386,7 +386,6 @@ Exactness work inside 4f: library searches that were done by hand-written script
 - Flare of Malice: same opponent sacrifice choice as Soul Shatter, plus an alternative cost.
 - Painful Quandary: each opponent who casts a spell chooses to lose 5 life or discard a card. Opponent-choice card.
 - Patriarch's Bidding: each player chooses a creature type. Each-player choice, and creature-type choice isn't modelled.
-- Hedge Shredder: "whenever one or more land cards are put into your graveyard from your library" needs every library-to-graveyard move tracked and batched; not tracked exactly.
 - Aven Mindcensor: replaces an opponent's library search with the top four cards; search replacement isn't implemented.
 - Avatar's Wrath: airbend (exile, and the owner may cast it for {2}) isn't implemented.
 - Comet Storm: multikicker shares the X value with the printed X, so the number of targets and the damage can't both be exact.
@@ -410,7 +409,6 @@ Exactness work inside 4g: legendary instants and sorceries can now be cast only 
 - Ardenn, Intrepid Archaeologist: "you may attach any number of Auras and Equipment you control to target permanent or player" needs moving any number of attachments, including to players; not modelled exactly.
 - Timely Ward: "you may cast this spell as though it had flash if it targets a commander" makes flash depend on the chosen target; conditional flash isn't modelled.
 - Phyrexian Obliterator: "that source's controller sacrifices that many permanents" needs the controller of each damage source, and opponents choose which permanents; source tracking and opponent choice aren't exact.
-- Inti, Seneschal of the Sun: "whenever you discard one or more cards" needs batched discard tracking plus playing the exiled card until your next end step; not tracked exactly.
 - Gix, Yawgmoth Praetor: "its controller may pay 1 life" is an opponent's choice. Opponent-choice cards stay deferred (Batch 4 default).
 - Palantír of Orthanc: "target opponent may have you draw a card" is an opponent's choice. Opponent-choice card.
 - Rise of the Witch-king: "each player sacrifices a creature of their choice" includes opponents' choices. Opponent-choice card.

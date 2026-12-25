@@ -24,8 +24,8 @@ export { colorPips, costOf, findPayment, manaAvailable, manaSources, pay, planPa
 import { FACE_DOWN_RULES, describeTarget, hideMorphSpell, legalTargets, protFromSrc, slotOf, slotTargets, slotsFillable, validSlot } from './rules/targeting';
 import type { TCtx } from './rules/targeting';
 export { describeTarget, itemTargets, legalTargets, needsTarget, protFromSrc, slotOf, slotTargets, slotsFillable, validSlot, validTarget, visibleSpell } from './rules/targeting';
-import { canCast, castSpell, checkTargets, lvOf, markOnceTrig, modesOk, onceTrigUsed, oppCreatureActBlocked, payWardExtra, spellSlots, valueOf, wardCost, wardExtras, wardLifeCost } from './rules/cast';
-export { abilitiesOf, abilitySlots, activate, backCastable, broodshipCastOk, broodshipLandCands, canActivate, canCast, canForetell, canNinjutsu, canPlayLand, canPlot, canUnlockDoor, castSpell, castZone, checkTargets, crewCands, crewPick, escapeOf, evendoPlayOk, evokeCost, exileConvoke, foretell, foretoldSrc, hasPriority, instantSpeed, isMain, lvOf, markOnceTrig, maxX, modeRange, modeWeight, modesMax, modesOk, muldrothaTypesOf, ninjutsu, omniOn, onceTrigUsed, oppCreatureActBlocked, payBlight, payWardExtra, playLand, plot, pwInstant, sneakRets, sorceryTiming, spellSlots, spellSlotsCast, spellSlotsGift, teamworkPick, topCastable, topLook, unlockDoor, valgavothPlayOk, wardBlightAmounts, wardCost, wardExtras, wardLifeCost, webRets } from './rules/cast';
+import { canCast, castSpell, checkTargets, lvOf, markOnceTrig, unmarkOnceTrig, modesOk, onceTrigUsed, oppCreatureActBlocked, payWardExtra, spellSlots, valueOf, wardCost, wardExtras, wardLifeCost } from './rules/cast';
+export { abilitiesOf, abilitySlots, activate, backCastable, broodshipCastOk, broodshipLandCands, canActivate, canCast, canForetell, canNinjutsu, canPlayLand, canPlot, canUnlockDoor, castSpell, castZone, checkTargets, crewCands, crewPick, escapeOf, evendoPlayOk, evokeCost, exileConvoke, foretell, foretoldSrc, hasPriority, instantSpeed, isMain, lvOf, markOnceTrig, unmarkOnceTrig, maxX, modeRange, modeWeight, modesMax, modesOk, muldrothaTypesOf, ninjutsu, omniOn, onceTrigUsed, oppCreatureActBlocked, payBlight, payWardExtra, playLand, plot, pwInstant, sneakRets, sorceryTiming, spellSlots, spellSlotsCast, spellSlotsGift, teamworkPick, topCastable, topLook, unlockDoor, valgavothPlayOk, wardBlightAmounts, wardCost, wardExtras, wardLifeCost, webRets } from './rules/cast';
 import { LAND_BASIC, LAND_COLOR, amtStatic, ctl, devotionTo, findAny, layer, matches, offBfEff, power, staticApplies, toughness } from './rules/characteristics';
 export { LAND_BASIC, LAND_COLOR, amtStatic, applyCEs, ctl, exileHiddenFrom, fdExileViewers, layer, matches, offBfEff, power, prepCopyOf, syncPrep, toughness } from './rules/characteristics';
 import { WAIT, ask, bannerCounters, capUntap, continueRes, emitTargeted, fireDelayed, gyCardTypes, hooksReady, monarchTrig, onBf, pathScry, phaseOut, resolveTop, scanBecameTapped, setChosen, setDayNight, suspendTick, syncDaybound, withFused } from './rules/resolve';
@@ -425,7 +425,8 @@ function enterStep(g: Game, s: Step) {
     case 'damage': dealCombat(g, false, combatants(g).some(strikesFirst)); break;
     case 'endCombat': fireDelayed(g, 'endCombat'); emit(g, 'endCombat', { player: g.active }); break;
     case 'main2': clearCombat(g); fireDelayed(g, 'main'); emit(g, 'secondMain', { player: g.active }); break;
-    case 'end': fireDelayed(g, 'endStep'); emit(g, 'endStep', { player: g.active }); if (g.monarch === g.active) monarchTrig(g, g.active, 'the monarch draws a card', [{ op: 'draw', n: 1, pl: 'you' }]); break;
+    case 'end': for (const p of g.players) for (const c of p.exile) if (c.playEnd && c.playEnd.pid === g.active && g.turn > c.playEnd.after) { delete c.playEnd; delete c.mayPlay; }
+      fireDelayed(g, 'endStep'); emit(g, 'endStep', { player: g.active }); if (g.monarch === g.active) monarchTrig(g, g.active, 'the monarch draws a card', [{ op: 'draw', n: 1, pl: 'you' }]); break;
     case 'cleanup': cleanupBoard(g); leaveCleanup(g); return;
   }
   if (g.winner === null) givePriority(g);

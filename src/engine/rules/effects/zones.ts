@@ -1,3 +1,4 @@
+import { recordMove } from '../zone-events';
 import { addCounters, addDelayed, alive, amt, applyToGyRepl, ask, castNowStep, cmc, copyModId, createToken, ctl, def, discardCard, draw, emit, enter, exec, exileCard, fX, findCard, frontFace, gainLife, hasPStatic, isCommander, isType, layer, locate, log, matches, millCount, moveCard, nm, onBf, oppIds, power, putInGy, refPlayers, runSub, sacrifice, searchBasicAuto, shuffle, spellAway, toughness, valgavothExile } from '../resolve';
 import type { Card, Effect, ExecEnv, Game, ResCtx, Player } from '../resolve';
 // Effect executor cases: zones (moved out of execBody in rules/resolve.ts, unchanged).
@@ -179,7 +180,7 @@ export function exec_zones(g: Game, ctx: ResCtx, e: Effect, key: string, env: Ex
       return true;
     }
 
-    case 'mill': { const k0 = n(); for (const pid of refPlayers(g, ctx, e.pl)) { const p = g.players[pid]; const k = millCount(g, pid, k0); const cs = p.library.splice(Math.max(0, p.library.length - k), k).reverse(); ctx.chosen.push(...cs); const gy: Card[] = []; for (const c of cs) { const dest = applyToGyRepl(g, c, 'library', false); if (dest === 'exile') { valgavothExile(g, c, p); log(g, `${nm(c)} is exiled instead of being put into the graveyard.`); } else if (dest === 'library') { p.library.push(c); shuffle(g, p.library); } else { p.graveyard.push(c); gy.push(c); emit(g, 'enterGy', { player: pid, from: 'library' }, c); } } if (cs.length) log(g, `${p.name} mills ${cs.length}: ${cs.map(nm).join(', ')}.`); } return true; }
+    case 'mill': { const k0 = n(); for (const pid of refPlayers(g, ctx, e.pl)) { const p = g.players[pid]; const k = millCount(g, pid, k0); const cs = p.library.splice(Math.max(0, p.library.length - k), k).reverse(); ctx.chosen.push(...cs); const gy: Card[] = []; for (const c of cs) { const dest = applyToGyRepl(g, c, 'library', false); if (dest === 'exile') { valgavothExile(g, c, p); log(g, `${nm(c)} is exiled instead of being put into the graveyard.`); } else if (dest === 'library') { p.library.push(c); shuffle(g, p.library); } else { p.graveyard.push(c); gy.push(c); emit(g, 'enterGy', { player: pid, from: 'library' }, c); } recordMove(g, { card: c, from: 'library', to: dest }); } if (cs.length) log(g, `${p.name} mills ${cs.length}: ${cs.map(nm).join(', ')}.`); } return true; }
 
     case 'scry': case 'surveil': {
       if (e.pl && e.pl !== 'you') { const pids = refPlayers(g, ctx, e.pl); if (pids.length !== 1 || pids[0] !== me) { for (const q of pids) exec(g, { ...ctx, item: { ...ctx.item, controller: q } }, { ...e, pl: undefined }, `${key}:p${q}`); return true; } }
@@ -210,8 +211,8 @@ export function exec_zones(g: Game, ctx: ResCtx, e: Effect, key: string, env: Ex
 
     case 'exileTop': { // impulse draw: exile top N, may play them this turn
       const k = n(); const cs = P.library.splice(Math.max(0, P.library.length - k), k);
-      for (const c of cs) { c.mayPlay = e.until === 'yourNext' ? g.turn + alive(g).length : g.turn; P.exile.push(c); }
-      log(g, `${P.name} exiles ${cs.map(nm).join(', ')} from the top of their library (may play ${e.until === 'yourNext' ? 'until their next turn ends' : 'this turn'}).`); return true;
+      for (const c of cs) { c.mayPlay = e.until === 'yourNext' ? g.turn + alive(g).length : g.turn; if (e.nextEnd) { c.mayPlay = 1e9; c.playEnd = { pid: me, after: g.active === me && (g.step === 'end' || g.step === 'cleanup') ? g.turn : g.turn - 1 }; } P.exile.push(c); }
+      log(g, `${P.name} exiles ${cs.map(nm).join(', ')} from the top of their library (may play ${e.until === 'yourNext' ? 'until their next turn ends' : e.nextEnd ? 'until the beginning of their next end step' : 'this turn'}).`); return true;
     }
 
     case 'exileCastIf': {

@@ -1,4 +1,5 @@
 import { AI, CARDS, COLORS, FACE_DOWN_RULES, acted, addCounters, amt, answerDecision, anyFlash, attackers, canTapNow, cmc, condOk, continueRes, costOf, creatures, ctl, ctlCommander, ctr, def, describeTarget, discardCard, emit, emitTargeted, enter, exileCard, findCard, flashSpellOk, flipFace, frontDef, frontFace, hasKw, hasPStatic, hideMorphSpell, hooksReady, isCommander, isPermanentCard, isType, isTypeOrSub, layer, liveSources, locate, log, loseLife, matches, moveCard, nm, oppIds, opponents, overloadId, pathScry, pay, payPlan, planPayment, power, putInGy, sacrifice, slotOf, slotTargets, slotsFillable, subtypes, toughness, validSlot, withFused } from '../engine';
+import { recordMove } from './zone-events';
 import type { ActAbility, Card, CardDef, Cost, Effect, Filter, Game, Modes, PRef, Payment, Pending, Player, Ref, StackItem, TCtx, TSlot, Target, TriggerDef } from '../engine';
 
 // ---------------- casting & abilities ----------------
@@ -21,6 +22,7 @@ export function playLand(g: Game, pid: number, uid: number, back = false) {
   const c = [...p.hand, ...p.exile, ...p.graveyard, ...(top ? [top] : [])].find(x => x.uid === uid); if (!c || !canPlayLand(g, pid, c, back)) return false;
   if (back) flipFace(c); const fromEx = p.exile.includes(c); const fromLib = p.library[p.library.length - 1] === c;
   p.hand = p.hand.filter(x => x !== c); p.exile = p.exile.filter(x => x !== c); p.graveyard = p.graveyard.filter(x => x !== c); if (fromLib) p.library.pop(); delete c.mayPlay; delete c.playBy; delete c.playFree; delete c.anyMana; if (fromEx) emit(g, 'playExile', { player: pid }, c);
+  recordMove(g, { card: c, from: fromEx ? 'exile' : fromLib ? 'library' : p.graveyard.includes(c) ? 'graveyard' : 'hand', to: 'battlefield', ctlAfter: pid, played: true });
   p.landPlayed = true; p.landsPlayed = (p.landsPlayed ?? 0) + 1; if (p.graveyard.includes(c) && muldrothaOn(g, pid)) markMuldrotha(g, pid, c); log(g, `${p.name} plays ${nm(c)}.`); enter(g, c, pid, {}); emit(g, 'landPlayed', { player: pid }, c); acted(g); return true;
 }
 /** Foretell (special action, your turn): pay {2}, exile it face down; cast it on a later turn for its foretell cost. */
@@ -814,8 +816,10 @@ export function activate(g: Game, pid: number, uid: number, i: number, opt?: Tar
 const onceTrigMap = new WeakMap<Card, { turn: number; keys: Set<string> }>();
 const onceKey = (t: TriggerDef) => `${t.ev ?? ''}|${t.label ?? ''}`;
 function onceTrigUsed(src: Card, t: TriggerDef, turn: number) { const m = onceTrigMap.get(src); return !!m && m.turn === turn && m.keys.has(onceKey(t)); }
+/** Phase 2b: a batched zone trigger whose batch has no matching cards did not trigger, so it is not counted as used. */
+function unmarkOnceTrig(src: Card, t: TriggerDef, turn: number) { const m = onceTrigMap.get(src); if (m && m.turn === turn) m.keys.delete(onceKey(t)); }
 function markOnceTrig(src: Card, t: TriggerDef, turn: number) { let m = onceTrigMap.get(src); if (!m || m.turn !== turn) { m = { turn, keys: new Set() }; onceTrigMap.set(src, m); } m.keys.add(onceKey(t)); }
 export {
-  checkTargets, lvOf, markOnceTrig, modesOk, onceTrigUsed, oppCreatureActBlocked, payWardExtra, valueOf, wardCost, wardExtras, wardLifeCost,
+  checkTargets, lvOf, markOnceTrig, unmarkOnceTrig, modesOk, onceTrigUsed, oppCreatureActBlocked, payWardExtra, valueOf, wardCost, wardExtras, wardLifeCost,
 };
 

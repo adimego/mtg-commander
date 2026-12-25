@@ -13,6 +13,7 @@ import { runB3 } from '../b3';
 import { runB4 } from '../b4';
 import { recordActivated } from '../b4d-run';
 import { b4gScan, applyB4gLayers } from '../b4g-run';
+import { flushZoneBatches } from '../rules/zone-events';
 
 registerScriptRunner('frc', runFrc);
 registerScriptRunner('trek', runTrek);
@@ -23,4 +24,4 @@ registerScriptRunner('eoc', runEoc);
 registerScriptRunner('fdc', runFdc);
 registerScriptRunner('b3', runB3);
 registerScriptRunner('b4', runB4);
-registerEngineHooks({ afterEffect: b4gScan, onSba: b4gScan, onLayer: applyB4gLayers, onActivated: recordActivated, incubatorId: ensureIncubator });
+registerEngineHooks({ afterEffect: g => { b4gScan(g); flushZoneBatches(g); }, onSba: g => { b4gScan(g); flushZoneBatches(g); }, onLayer: applyB4gLayers, onActivated: recordActivated, incubatorId: ensureIncubator });

@@ -297,7 +297,7 @@ export function refCards(g: Game, ctx: ResCtx, r: Ref | undefined): Card[] {
   if (r === 'self') { const s = srcOf(g, ctx); return s ? [s] : []; }
   if (r.startsWith('uid:')) { const l = locate(g, +r.slice(4)); return l ? [l.c] : []; }
   if (r === 'ev') return ctx.item.evCard ? [locate(g, ctx.item.evCard.uid)?.c ?? ctx.item.evCard] : [];
-  if (r === 'evAll') { const es = (ctx.item as { evCards?: Card[] }).evCards ?? (ctx.item.evCard ? [ctx.item.evCard] : []); return es.map(c => locate(g, c.uid)?.c ?? c); }
+  if (r === 'evAll') { const es = (ctx.item as { b4gCards?: Card[] }).b4gCards ?? (ctx.item as { evCards?: Card[] }).evCards ?? (ctx.item.evCard ? [ctx.item.evCard] : []); return es.map(c => locate(g, c.uid)?.c ?? c); }
   if (r === 'created') return ctx.created;
   if (r === 'chosen') return ctx.chosen;
   if (r === 'attached') { const s = findCard(g, ctx.item.sourceUid); const h = s?.attachedTo !== undefined ? findCard(g, s.attachedTo) : undefined; return h ? [h] : []; }
