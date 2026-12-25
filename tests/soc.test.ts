@@ -3,7 +3,7 @@ import { compileScry } from '../src/import/classify';
 import { loadPrecons, isOfficialPrecon } from '../src/import/precons';
 import { def, newGame, startGame, isType, canBeCommander, ctr, pass, answerDecision, layer, addCounters, isCommander } from '../src/engine/engine';
 import type { ScryCard } from '../src/import/scryfall';
-import preconData from '../src/data/precons.json';
+import { preconsData as preconData } from '../src/data/deckData';
 const cards = (preconData as unknown as { cards: Record<string, ScryCard> }).cards;
 
 const ps = loadPrecons();

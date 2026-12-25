@@ -1,9 +1,6 @@
 /** Prints supported/total per built-in precon with each unsupported card's unparsed text. Usage: npx vite-node scripts/precon-check.ts */
 import { classify as compileScry } from '../src/import/classify';
-import P from '../src/data/precons.json';
-import namor from '../src/data/namor.json';
-import zurgo from '../src/data/zurgo.json';
-import krenko from '../src/data/krenko.json';
+import { preconsData as P, namorData as namor, zurgoData as zurgo, krenkoData as krenko } from '../src/data/deckData';
 const merged = { decks: [...(P as any).decks, ...(namor as any).decks, ...(zurgo as any).decks, ...(krenko as any).decks], cards: { ...(P as any).cards, ...(namor as any).cards, ...(zurgo as any).cards, ...(krenko as any).cards } };
 for (const d of merged.decks) {
   let ok = 0, n = 0; const bad: string[] = [];

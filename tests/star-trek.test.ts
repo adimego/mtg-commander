@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { compileScry } from '../src/import/classify';
 import { loadPrecons, isOfficialPrecon } from '../src/import/precons';
 import type { ScryCard } from '../src/import/scryfall';
-import precons from '../src/data/precons.json';
+import { preconsData as precons } from '../src/data/deckData';
 import {
   activate, addCounters, answerDecision, canActivate, canCast, ctr, def, enter, faceCommanders, flushTriggers, isCommander,
   isType, layer, newGame, offBfEff, pass, planPayment, power, registerCards, restrOk, startGame, DECKS, toughness, draw, castSpell,

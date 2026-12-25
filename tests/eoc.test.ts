@@ -9,7 +9,7 @@ import {
 import type { Game, Card } from '../src/engine/engine';
 import type { CardDef } from '../src/engine/types';
 import type { ScryCard } from '../src/import/scryfall';
-import preconData from '../src/data/precons.json';
+import { preconsData as preconData } from '../src/data/deckData';
 
 const cards = (preconData as unknown as { cards: Record<string, ScryCard> }).cards;
 const ps = loadPrecons();

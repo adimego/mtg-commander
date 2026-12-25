@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { compileScry } from '../src/import/classify';
 import { loadPrecons } from '../src/import/precons';
 import type { ScryCard } from '../src/import/scryfall';
-import krenkoData from '../src/data/krenko.json';
+import { krenkoData } from '../src/data/deckData';
 import {
   activate, addCounters, answerDecision, canActivate, canCast, canUnlockDoor, castSpell, chooseTriggerTargets,
   createToken, ctr, dealDamage, declareAttackers, declareBlockers, DECKS, def, destroy, emit, enter, findCard,
