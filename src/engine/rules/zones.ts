@@ -1,6 +1,7 @@
 import { CARDS, COLORS, LAND_BASIC, LAND_COLOR, aiType, amtStatic, applyReplacements, bannerCounters, chosenProt, cmc, cmdKey, condOk, ctl, ctr, def, draw, emit, findCard, flipFace, frontFace, hasKw, hasPStatic, isCommander, isType, isTypeOrSub, layer, leftKey, liveSources, locate, log, matches, nextTs, nm, offBfEff, onBf, oppIds, opponents, planTokenEventFull, power, setChosen, setDayNight, shuffle, subtypes, syncDaybound, toughness, typeOptions } from '../engine';
 import type { CardDef, Color, Cost, Effect, TokenSpec } from '../engine';
 import type { Card, Decision, Game, Player, ResCtx } from '../engine';
+import { recordMove, recordDiscard } from './zone-events';
 
 // ---------------- zones ----------------
 function leave(g: Game, c: Card) {
@@ -57,6 +58,7 @@ function queueRecover(g: Game, pid: number, died: Card) {
 function prettyCost(c: Cost) { const parts = []; if (c.generic) parts.push(`{${c.generic}}`); for (const k of ['W','U','B','R','G','C'] as const) for (let i = 0; i < (c[k] ?? 0); i++) parts.push(`{${k}}`); return parts.join('') || '{0}'; }
 export function moveCard(g: Game, c: Card, dest: 'hand' | 'graveyard' | 'exile' | 'top' | 'bottom' | 'battlefield', o: { tapped?: boolean; ctl?: number; quiet?: boolean; why?: string; transformed?: boolean; skipRepl?: boolean } = {}) {
   delete c.fbT;
+  const zbCtl = ctl(c);
   const l = locate(g, c.uid); if (l) (c as Card & { fromZone?: string }).fromZone = l.zone; const wasBf = l?.zone === 'battlefield'; const leftGy = l?.zone === 'graveyard' ? l.p.id : undefined;
   if (dest === 'graveyard' && !o.skipRepl) {
     const asDie = wasBf && wouldDie(c);
@@ -68,6 +70,7 @@ export function moveCard(g: Game, c: Card, dest: 'hand' | 'graveyard' | 'exile' 
       frontFace(c);
       own.library.push(c); shuffle(g, own.library);
       if (wasBf) emit(g, 'ltb', { player: c.owner, from: 'battlefield' }, c);
+      recordMove(g, { card: c, from: l?.zone ?? 'none', to: 'library', ctlBefore: zbCtl });
       return;
     }
   }
@@ -81,8 +84,8 @@ export function moveCard(g: Game, c: Card, dest: 'hand' | 'graveyard' | 'exile' 
   if (eb && (dest === 'graveyard' || dest === 'exile') && !c.token) g.pending.push({ controller: c.owner, sourceId: c.id, sourceUid: c.uid, trig: { on: 'x', label: `return ${nm(c)} to the battlefield tapped (earthbend)`, effects: [{ op: 'earthReturn', n: c.uid }] }, event: { player: c.owner } });
   const owner = g.players[c.owner];
   if (wasBf && c.linkRet !== undefined) { g.pending.push({ controller: c.owner, sourceId: c.id, sourceUid: c.uid, trig: { on: 'x', label: 'put the exiled card into your hand', effects: [{ op: 'linkHand', n: c.linkRet }] }, event: { player: c.owner } }); delete c.linkRet; }
-  if (dest === 'battlefield') { if (o.transformed) flipFace(c); enter(g, c, o.ctl ?? c.owner, { tapped: o.tapped }); return; }
-  if (c.token) { if (wasBf) { (c as Card & { leftTo?: string }).leftTo = dest; emit(g, 'ltb', { player: c.owner, from: 'battlefield' }, c); } return; }
+  if (dest === 'battlefield') { if (o.transformed) flipFace(c); enter(g, c, o.ctl ?? c.owner, { tapped: o.tapped }); recordMove(g, { card: c, from: l?.zone ?? 'none', to: 'battlefield', ctlBefore: zbCtl, ctlAfter: o.ctl ?? c.owner }); return; }
+  if (c.token) { if (wasBf) { (c as Card & { leftTo?: string }).leftTo = dest; emit(g, 'ltb', { player: c.owner, from: 'battlefield' }, c); recordMove(g, { card: c, from: l?.zone ?? 'none', to: dest, ctlBefore: zbCtl }); } return; }
   // CR 903.9a: a commander that goes to a graveyard or exile is put there; its owner may move it to the command zone
   // when state-based actions are next checked (see commanderSBA).
   if (wasBf) (c as Card & { leftTo?: string }).leftTo = dest;
@@ -92,6 +95,7 @@ export function moveCard(g: Game, c: Card, dest: 'hand' | 'graveyard' | 'exile' 
   if (dest === 'graveyard') emit(g, 'enterGy', { player: c.owner, from: wasBf ? 'battlefield' : (l?.zone ?? 'other') }, c);
   if (dest === 'graveyard' && wasBf && isType(c, 'Creature')) queueRecover(g, c.owner, c);
   if (leftGy !== undefined) emit(g, 'leaveGy', { player: leftGy, from: 'graveyard' }, c);
+  recordMove(g, { card: c, from: l?.zone ?? 'none', to: c.token && wasBf ? 'gone' : dest === 'top' || dest === 'bottom' ? 'library' : dest, ctlBefore: zbCtl });
   if (wasBf && g.oRing?.some(r => r.src === c.uid)) {
     const back = g.oRing.filter(r => r.src === c.uid); g.oRing = g.oRing.filter(r => r.src !== c.uid);
     for (const r of back) { const l = locate(g, r.uid); if (l?.zone === 'exile' && !l.c.token) { log(g, `${nm(l.c)} returns from exile.`); moveCard(g, l.c, 'battlefield', { ctl: l.c.owner }); } }
@@ -276,6 +280,7 @@ export function putInGy(g: Game, c: Card, from: string, stackCtl?: number): void
   if (dest === 'exile') { valgavothExile(g, c, o); log(g, `${nm(c)} is exiled instead of being put into the graveyard.`); }
   else if (dest === 'library') { o.library.push(c); shuffle(g, o.library); log(g, `${nm(c)} is shuffled into ${o.name}'s library instead of being put into the graveyard.`); }
   else { o.graveyard.push(c); emit(g, 'enterGy', { player: c.owner, from }, c); }
+  recordMove(g, { card: c, from, to: dest });
 }
 /** Who controlled a card just before it would go to a graveyard (Valgavoth). On the battlefield the controller is the
  * player whose battlefield holds it (owner, which control changes rewrite); on the stack it is the spell's controller. */
@@ -299,6 +304,7 @@ function putUnzonedInGy(g: Game, c: Card, from: string | undefined): void {
   if (dest === 'exile') { valgavothExile(g, c, o); log(g, `${nm(c)} is exiled instead of being put into the graveyard.`); }
   else if (dest === 'library') { o.library.push(c); shuffle(g, o.library); log(g, `${nm(c)} is shuffled into ${o.name}'s library.`); }
   else { o.graveyard.push(c); emit(g, 'enterGy', { player: c.owner, from: from ?? 'other' }, c); }
+  recordMove(g, { card: c, from: from ?? 'other', to: dest });
 }
 function toGraveyardOrCommand(g: Game, c: Card, stackCtl?: number) { frontFace(c); const dest = applyToGyRepl(g, c, 'stack', false, stackCtl); const o = g.players[c.owner]; // CR 903.9a: commanders go to the graveyard/exile here; the owner may move them to the command zone at the next SBA check.
   if (dest === 'exile') { valgavothExile(g, c, o); log(g, `${nm(c)} is exiled instead.`); }
@@ -360,6 +366,7 @@ export function sacrifice(g: Game, c: Card) {
   destroy(g, c, 'sacrifice');
 }
 export function discardCard(g: Game, c: Card) { const p = g.players[c.owner]; p.hand = p.hand.filter(x => x !== c); c.discarded = g.turn; p.discN = p.discT === g.turn ? (p.discN ?? 0) + 1 : 1; p.discT = g.turn; log(g, `${p.name} discards ${nm(c)}.`); emit(g, 'discard', { player: c.owner }, c);
+  recordDiscard(g, c, c.owner);
   if (def(c).madness && g.started) {
     p.exile.push(c);
     g.pending.push({ controller: c.owner, sourceId: c.id, sourceUid: c.uid, trig: { on: 'x', label: `Madness — you may cast ${nm(c)} for its madness cost.`, effects: [{ op: 'script', kind: 'madnessCast' }] }, event: { player: c.owner }, evCard: c });

@@ -1,3 +1,4 @@
+import { recordMove } from '../rules/zone-events';
 /** Shared toolkit for hand-written script runtime bodies (engine cleanup Phase 0c).
  * One copy of the small helpers that the batch run files used to each define for themselves.
  * Every helper here is the same code as the local copy it replaces; helpers whose local copies differed
@@ -55,7 +56,7 @@ export const isHistoric = (c: Card) => { const d = def(c); return d.types.includ
 /** mill n cards: the top n cards of pid's library go to their graveyard (the Batch 4f/4g local mill) */
 export function mill(g: Game, pid: number, n: number) {
   const p = g.players[pid]; const cs = p.library.splice(Math.max(0, p.library.length - n), n).reverse();
-  for (const c of cs) p.graveyard.push(c);
+  for (const c of cs) { p.graveyard.push(c); recordMove(g, { card: c, from: 'library', to: 'graveyard' }); }
   if (cs.length) log(g, `${p.name} mills ${cs.length}: ${cs.map(nm).join(', ')}.`);
   return cs;
 }
